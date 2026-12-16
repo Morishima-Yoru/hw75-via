@@ -75,9 +75,10 @@ export async function syncStore(): Promise<DefinitionIndex> {
       return currentDefinitionIndex;
     }
     // Get definition index file
-    const response = await fetch('/definitions/supported_kbs.json', {
-      cache: 'reload',
-    });
+    const response = await fetch(
+      `${import.meta.env.BASE_URL}definitions/supported_kbs.json`,
+      {cache: 'reload'},
+    );
     const json: KeyboardDefinitionIndex = await response.json();
 
     // TODO: maybe we should just export this shape from keyboards repo
@@ -123,7 +124,7 @@ export const getMissingDefinition = async <
   version: K,
 ): Promise<[DefinitionVersionMap[K], K]> => {
   const vpid = getVendorProductId(device.vendorId, device.productId);
-  const url = `/definitions/${version}/${vpid}.json`;
+  const url = `${import.meta.env.BASE_URL}definitions/${version}/${vpid}.json`;
   const response = await fetch(url);
   const json: DefinitionVersionMap[K] = await response.json();
   let definitions = deviceStore.get('definitions');
