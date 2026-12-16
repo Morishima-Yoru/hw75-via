@@ -76,10 +76,11 @@ export default () => {
         <Home
           hasHIDSupport={hasHIDSupport}
           allowWithoutHID={
-            hasUSBSupport &&
-            (firmwareActive ||
-              location === '/settings' ||
-              location === '/firmware')
+            location === '/dynamic' ||
+            (hasUSBSupport &&
+              (firmwareActive ||
+                location === '/settings' ||
+                location === '/firmware'))
           }
         >
           {!firmwareLocked && RouteComponents}

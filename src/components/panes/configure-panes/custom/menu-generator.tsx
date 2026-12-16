@@ -22,6 +22,14 @@ import type {
 import {useAppDispatch, useAppSelector} from 'src/store/hooks';
 import {getSelectedDefinition} from 'src/store/definitionsSlice';
 import {
+  getIsSelectedDeviceReady,
+  getSelectedConnectedDevice,
+  getSelectedKeyboardAPI,
+} from 'src/store/devicesSlice';
+import {getSelectedFirmwareVersion} from 'src/store/firmwareSlice';
+import {supportsHW75Mapping} from './hw75-led-map';
+import {HW75LedMapping} from './hw75-led-mapping';
+import {
   getSelectedCustomMenuData,
   getCustomRangeControls,
   updateCustomMenuValue,
@@ -195,10 +203,25 @@ export const Pane: React.FC<Props> = (props: any) => {
 
   const menus = categoryGenerator(childProps, t);
 
-  const [selectedCategory, setSelectedCategory] = useState(
-    menus[0] || {label: '', Menu: () => <div />},
+  const mappingApi = useAppSelector((state) =>
+    getIsSelectedDeviceReady(state) &&
+    supportsHW75Mapping(
+      props.viaMenu,
+      getSelectedConnectedDevice(state),
+      getSelectedFirmwareVersion(state),
+    )
+      ? getSelectedKeyboardAPI(state)
+      : null,
   );
-  const SelectedMenu = selectedCategory.Menu;
+  if (mappingApi && menus.length) {
+    menus.push({
+      label: 'LED Mapping',
+      Menu: () => <HW75LedMapping key={mappingApi.kbAddr} api={mappingApi} />,
+    });
+  }
+
+  // Resolve the current menu rather than retaining another device's API.
+  const [selectedLabel, setSelectedLabel] = useState(menus[0]?.label);
 
   if (!selectedDefinition || !selectedCustomMenuData) {
     return null;
@@ -225,6 +248,9 @@ export const Pane: React.FC<Props> = (props: any) => {
     );
   }
 
+  const selectedCategory =
+    menus.find((menu) => menu.label === selectedLabel) ?? menus[0];
+  const SelectedMenu = selectedCategory.Menu;
   return (
     <>
       <SubmenuOverflowCell>
@@ -232,7 +258,7 @@ export const Pane: React.FC<Props> = (props: any) => {
           {menus.map((menu) => (
             <SubmenuRow
               $selected={selectedCategory.label === menu.label}
-              onClick={() => !menu.isHidden && setSelectedCategory(menu)}
+              onClick={() => !menu.isHidden && setSelectedLabel(menu.label)}
               key={menu.label}
               style={{
                 opacity: menu.isHidden ? 0.5 : 1,
@@ -262,7 +288,8 @@ export type IntersectKey<A, B extends keyof A, C> = A & {
   [K in B]: MapIntoArr<A[B], C>;
 };
 export type TagWithId<A, B extends {content: any}> =
-  (IdTag & A) | IntersectKey<B, 'content', IdTag>;
+  | (IdTag & A)
+  | IntersectKey<B, 'content', IdTag>;
 
 export const MenuContainer = styled.div`
   padding: 15px 10px 20px 10px;
@@ -318,9 +345,7 @@ export const makeCustomMenu = (menu: VIAMenu, idx: number) => {
   return {
     Title: menu.label,
     Icon: () => (
-      <FontAwesomeIcon
-        icon={getCustomMenuIcon(menu.label, menu.icon)}
-      />
+      <FontAwesomeIcon icon={getCustomMenuIcon(menu.label, menu.icon)} />
     ),
     Pane: (props: any) => (
       <Pane {...props} key={`${menu.label}-${idx}`} viaMenu={menu} />

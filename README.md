@@ -1,3 +1,12 @@
+> **Unofficial private HW75 fork · modified 2026-12-16 · GPLv3 retained**
+>
+> This fork uses a manual GitHub Pages workflow; publishing a site from this private repository may make the built site publicly accessible. Confirm the repository's Pages visibility before running it. Do not run upstream deployment scripts. Use `upstream` for fetch only; review and test updates before integrating them.
+>
+> - Recommended: Node.js 22+ and Bun. From `hw75-via`, run `bun install --frozen-lockfile`, then `bun run dev`.
+> - The bundled `definitions/hw75.json` is the single source of truth for HW75 `firmwareVersion` 4. Authorize the VIA keyboard and Dynamic module separately in WebHID.
+> - Under **Lighting**, use **LED Mapping**, **Top**, **Bottom** and **Right Strip**. Enable global lighting before identifying LEDs. Press **Save** to persist the mapping; unassigned LEDs keep following global lighting.
+> - Tests: `bun run test`. The Pages build is manual; see **GitHub Pages** below.
+
 # [VIA Web Application](https://usevia.app) - Your keyboards best friend
 
 ![android-chrome-192x192](https://user-images.githubusercontent.com/1714072/222621960-ddfb8ee6-a486-4c66-8852-b204ba7c807b.png)
@@ -5,6 +14,18 @@
 [![Azure Static Web Apps CI/CD](https://github.com/the-via/app/actions/workflows/azure.yml/badge.svg)](https://github.com/the-via/app/actions/workflows/azure.yml)
 
 VIA is a powerful, open-source web-based interface for configuring your [QMK](https://qmk.fm)-powered mechanical keyboard. It allows you to customize your keymaps, create macros, and adjust RGB settings (if it has RGB) on the fly, without needing to recompile your keyboard's firmware. This makes keyboard customization easier and more accessible for everyone.
+
+## HW-75 Dynamic E-Ink (local only)
+
+On localhost in Chrome or Edge, open **Dynamic E-Ink** (image icon, `/dynamic`). No VIA keyboard is needed. Choose a local PNG/JPEG, adjust the 128 × 296 monochrome preview, then **Connect Dynamic** and select `HW-75 Dynamic` in normal USB mode. Only **Upload image** sends the full frame, directly over WebHID. Images are processed in memory, not sent to a server.
+
+The panel requires the [ZMKX HID protocol](https://github.com/xingrz/zmkx.app/tree/6c96c76fad539664240cbd532ea988e72d32e683) and a [compatible VERSION reply](https://github.com/xingrz/zmk-config_helloword_hw-75/tree/bbd8a484aa7d1bfba8b700dd62f35f09c082d549/config/app/usb_comm) with `features.eink`. It cannot identify A/B panels, flash firmware, or verify a physical refresh. Check the display after an ID acknowledgement. Leaving the page disconnects; after an interrupted transfer, unplug and reconnect the module before retrying. No automatic retries.
+
+## GitHub Pages
+
+The `Deploy GitHub Pages` workflow is manual (`workflow_dispatch`). First set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**, then run the workflow from the Actions tab. It builds the project at the repository path and includes a `404.html` fallback for routes such as `/dynamic`.
+
+This repository is private. GitHub Pages may publish the built application publicly even when its source repository is private; do not run the workflow unless that visibility is acceptable. The site is not published until the repository enables Pages and the workflow completes.
 
 ## Getting VIA to support your keyboard
 

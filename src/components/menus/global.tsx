@@ -55,7 +55,7 @@ export const UnconnectedGlobalMenu = ({
   const Panes = useMemo(() => {
     return PANES.filter((pane) => pane.key !== ErrorsPaneConfig.key).map(
       (pane) => {
-        if (usbOnly && !['firmware', 'settings'].includes(pane.key))
+        if (usbOnly && !['firmware', 'settings', 'dynamic'].includes(pane.key))
           return null;
         if (
           pane.key === 'firmware' &&

@@ -1,0 +1,29 @@
+name: Triage issues
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const text = `${issue.title}\n${issue.body || ""}`.toLowerCase();
+            const labels = new Set(["triage"]);
+            if (/(crash|error|bug|broken|fail|freeze|disconnect)/.test(text)) labels.add("bug");
+            if (/(feature|request|add support|enhancement|roadmap)/.test(text)) labels.add("enhancement");
+            if (/(eink|dynamic|upload|image)/.test(text)) labels.add("dynamic-eink");
+            if (/(qmk|firmware|keyboard|rgb|led)/.test(text)) labels.add("firmware");
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: [...labels],
+            });

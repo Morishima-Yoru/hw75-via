@@ -1,0 +1,287 @@
+{
+  "name": "HelloWorld75",
+  "vendorId": "0x1337",
+  "productId": "0x0113",
+  "firmwareVersion": 4,
+  "menus": [
+    {
+      "label": "Lighting",
+      "content": [
+        {
+          "label": "Backlight",
+          "content": [
+            {
+              "label": "Brightness",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_qmk_rgb_matrix_brightness", 3, 1],
+              "showIf": "{id_qmk_rgb_matrix_effect} != 0"
+            },
+            {
+              "label": "Effect",
+              "type": "dropdown",
+              "content": ["id_qmk_rgb_matrix_effect", 3, 2],
+              "options": [
+                "All Off",
+                "Solid Color",
+                "Breathing",
+                "Cycle All",
+                "Cycle Left/Right",
+                "Rainbow Moving Chevron",
+                "Solid Reactive Simple"
+              ]
+            },
+            {
+              "label": "Effect Speed",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_qmk_rgb_matrix_effect_speed", 3, 3],
+              "showIf": "{id_qmk_rgb_matrix_effect} != 0 && {id_qmk_rgb_matrix_effect} != 1"
+            },
+            {
+              "label": "Color",
+              "type": "color",
+              "content": ["id_qmk_rgb_matrix_color", 3, 4],
+              "showIf": "{id_qmk_rgb_matrix_effect} != 0"
+            }
+          ]
+        },
+        {
+          "label": "Top",
+          "content": [
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off"], "content": ["id_hw75_top_mode", 0, 7]},
+            {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_top_brightness", 0, 8], "showIf": "{id_hw75_top_mode} != 2"},
+            {"label": "Color", "type": "color", "content": ["id_hw75_top_color", 0, 9], "showIf": "{id_hw75_top_mode} == 1"}
+          ]
+        },
+        {
+          "label": "Bottom",
+          "content": [
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off"], "content": ["id_hw75_bottom_mode", 0, 10]},
+            {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_bottom_brightness", 0, 11], "showIf": "{id_hw75_bottom_mode} != 2"},
+            {"label": "Color", "type": "color", "content": ["id_hw75_bottom_color", 0, 12], "showIf": "{id_hw75_bottom_mode} == 1"}
+          ]
+        },
+        {
+          "label": "Right Strip",
+          "content": [
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off"], "content": ["id_hw75_right_mode", 0, 13]},
+            {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_right_brightness", 0, 14], "showIf": "{id_hw75_right_mode} != 2"},
+            {"label": "Color", "type": "color", "content": ["id_hw75_right_color", 0, 15], "showIf": "{id_hw75_right_mode} == 1"}
+          ]
+        },
+        {
+          "label": "White Balance",
+          "content": [
+            {
+              "label": "Red gain (255 = 1.0x)",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_hw75_rgb_gain_red", 0, 1]
+            },
+            {
+              "label": "Green gain (255 = 1.0x)",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_hw75_rgb_gain_green", 0, 2]
+            },
+            {
+              "label": "Blue gain (255 = 1.0x)",
+              "type": "range",
+              "options": [0, 255],
+              "content": ["id_hw75_rgb_gain_blue", 0, 3]
+            },
+            {
+              "label": "Save calibration",
+              "type": "button",
+              "options": [1],
+              "content": ["id_hw75_rgb_save", 0, 4]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "matrix": {
+    "rows": 6,
+    "cols": 16
+  },
+  "layouts": {
+    "keymap": [
+      [
+        "0,0",
+        {
+          "x": 1.0
+        },
+        "0,1",
+        "0,2",
+        "0,3",
+        "0,4",
+        {
+          "x": 0.5
+        },
+        "0,5",
+        "0,6",
+        "0,7",
+        "0,8",
+        {
+          "x": 0.5
+        },
+        "0,9",
+        "0,10",
+        "0,11",
+        "0,12",
+        {
+          "x": 0.5
+        },
+        "0,13"
+      ],
+      [
+        {
+          "y": 0.25
+        },
+        "1,0",
+        "1,1",
+        "1,2",
+        "1,3",
+        "1,4",
+        "1,5",
+        "1,6",
+        "1,7",
+        "1,8",
+        "1,9",
+        "1,10",
+        "1,11",
+        "1,12",
+        {
+          "w": 2.0
+        },
+        "1,13",
+        {
+          "x": 0.5
+        },
+        "1,14"
+      ],
+      [
+        {
+          "w": 1.5
+        },
+        "2,0",
+        "2,1",
+        "2,2",
+        "2,3",
+        "2,4",
+        "2,5",
+        "2,6",
+        "2,7",
+        "2,8",
+        "2,9",
+        "2,10",
+        "2,11",
+        "2,12",
+        {
+          "w": 1.5
+        },
+        "2,13",
+        {
+          "x": 0.5
+        },
+        "2,14"
+      ],
+      [
+        {
+          "w": 1.75
+        },
+        "3,0",
+        "3,1",
+        "3,2",
+        "3,3",
+        "3,4",
+        "3,5",
+        "3,6",
+        "3,7",
+        "3,8",
+        "3,9",
+        "3,10",
+        "3,11",
+        {
+          "w": 2.25
+        },
+        "3,12",
+        {
+          "x": 0.5
+        },
+        "3,13"
+      ],
+      [
+        {
+          "w": 2.25
+        },
+        "4,0",
+        "4,1",
+        "4,2",
+        "4,3",
+        "4,4",
+        "4,5",
+        "4,6",
+        "4,7",
+        "4,8",
+        "4,9",
+        "4,10",
+        {
+          "w": 1.75
+        },
+        "4,11",
+        {
+          "x": 0.25,
+          "y": 0.25
+        },
+        "4,12",
+        {
+          "x": 0.25,
+          "y": -0.25
+        },
+        "4,13"
+      ],
+      [
+        {
+          "w": 1.25
+        },
+        "5,0",
+        {
+          "w": 1.25
+        },
+        "5,1",
+        {
+          "w": 1.25
+        },
+        "5,2",
+        {
+          "w": 6.25
+        },
+        "5,3",
+        "5,4",
+        "5,5",
+        "5,6",
+        {
+          "x": 0.25,
+          "y": 0.25
+        },
+        "5,7",
+        "5,8",
+        "5,9"
+      ],
+      [
+        {
+          "x": 3.875
+        },
+        "5,10",
+        "5,11",
+        "5,12",
+        "5,13",
+        "5,14",
+        "5,15"
+      ]
+    ]
+  }
+}

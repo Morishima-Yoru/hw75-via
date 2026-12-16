@@ -6,9 +6,11 @@ import {createHtmlPlugin} from 'vite-plugin-html';
 import fs from 'fs';
 
 const hash = fs.readFileSync('public/definitions/hash.json', 'utf8');
+const base = process.env.VITE_BASE_PATH || '/';
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  base,
   plugins: [
     react(),
     createHtmlPlugin({

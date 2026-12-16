@@ -114,7 +114,9 @@ export const NonSuspenseCanvasRouter = () => {
   const showAuthorizeButton = 'hid' in navigator || OVERRIDE_HID_CHECK;
   const hideCanvasScene =
     !showAuthorizeButton ||
-    ['/settings', '/errors', '/console', '/firmware'].includes(path) ||
+    ['/settings', '/errors', '/console', '/firmware', '/dynamic'].includes(
+      path,
+    ) ||
     hideDesignScene ||
     hideConfigureScene;
   const configureKeyboardIsSelectable = useAppSelector(
@@ -133,8 +135,8 @@ export const NonSuspenseCanvasRouter = () => {
             ? !hideTerrainBG
               ? 'translateY(-500px)'
               : !dimensions
-              ? ''
-              : `translateY(${-300 + dimensions!.height / 2}px)`
+                ? ''
+                : `translateY(${-300 + dimensions!.height / 2}px)`
             : '',
           position: hideCanvasScene && !hideTerrainBG ? 'absolute' : 'relative',
           overflow: 'visible',
@@ -169,7 +171,9 @@ export const NonSuspenseCanvasRouter = () => {
               !selectedDefinition ? (
                 <AccentButtonLarge
                   onClick={() =>
-                    dispatch(reloadConnectedDevices({requestAuthorization: true}))
+                    dispatch(
+                      reloadConnectedDevices({requestAuthorization: true}),
+                    )
                   }
                   style={{width: 'max-content'}}
                 >

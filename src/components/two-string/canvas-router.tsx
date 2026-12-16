@@ -87,7 +87,9 @@ export const CanvasRouter = () => {
   const showAuthorizeButton = 'hid' in navigator || OVERRIDE_HID_CHECK;
   const hideCanvasScene =
     !showAuthorizeButton ||
-    ['/settings', '/errors', '/console', '/firmware'].includes(path) ||
+    ['/settings', '/errors', '/console', '/firmware', '/dynamic'].includes(
+      path,
+    ) ||
     hideDesignScene ||
     showLoader;
   const configureKeyboardIsSelectable = useAppSelector(
@@ -106,8 +108,8 @@ export const CanvasRouter = () => {
             ? !hideTerrainBG
               ? 'translateY(-500px)'
               : !dimensions
-              ? ''
-              : `translateY(${-300 + dimensions!.height / 2}px)`
+                ? ''
+                : `translateY(${-300 + dimensions!.height / 2}px)`
             : '',
           position: hideCanvasScene && !hideTerrainBG ? 'absolute' : 'relative',
           overflow: 'visible',
