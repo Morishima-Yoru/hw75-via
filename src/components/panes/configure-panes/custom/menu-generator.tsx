@@ -213,10 +213,17 @@ export const Pane: React.FC<Props> = (props: any) => {
       ? getSelectedKeyboardAPI(state)
       : null,
   );
-  if (mappingApi && menus.length) {
+  if (mappingApi && menus.length && selectedDefinition) {
     menus.push({
       label: 'LED Mapping',
-      Menu: () => <HW75LedMapping key={mappingApi.kbAddr} api={mappingApi} />,
+      Menu: () => (
+        <HW75LedMapping
+          key={mappingApi.kbAddr}
+          api={mappingApi}
+          keyLayout={selectedDefinition.layouts.keys}
+          matrixColumns={selectedDefinition.matrix.cols}
+        />
+      ),
     });
   }
 

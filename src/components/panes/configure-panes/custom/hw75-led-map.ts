@@ -8,11 +8,29 @@ import type {
 import type {ConnectedDevice} from 'src/types/types';
 import type {KeyboardAPI} from 'src/utils/keyboard-api';
 
-const LED_COUNT = 104;
-const MAP_BYTES = LED_COUNT / 4;
-const SIGNATURE = [0x75, 4, LED_COUNT];
+export const HW75_LED_COUNT = 104;
+const LED_COUNT = HW75_LED_COUNT;
+const MAP_BYTES = Math.ceil(LED_COUNT / 4);
+const SIGNATURE = [0x75, 5, LED_COUNT];
 const MAP_ID = 20;
 const IDENTIFY_ID = 21;
+const LAYOUT_ID = 22;
+const LAYOUT_CHUNK_LEDS = 6;
+const LAYOUT_BYTES_PER_LED = 4;
+const LAYOUT_VERSION = 1;
+const LAYOUT_VERSION_OFFSET = 1 + LAYOUT_CHUNK_LEDS * LAYOUT_BYTES_PER_LED;
+const MATRIX_COLUMNS = 16;
+const MATRIX_CELLS = 6 * MATRIX_COLUMNS;
+
+export type HW75LedPosition = {
+  index: number;
+  x: number;
+  y: number;
+  matrixCode: number | null;
+  flags: number;
+};
+
+export type HW75LedRegion = 'top' | 'bottom' | 'right' | 'unclassified';
 
 type MappingAPI = Pick<
   KeyboardAPI,
@@ -37,10 +55,61 @@ export function supportsHW75Mapping(
     device?.vendorId === 0x1337 &&
     device.productId === 0x0113 &&
     device.protocol >= 11 &&
-    firmwareVersion === 4 &&
+    firmwareVersion === 5 &&
     menu.label === 'Lighting' &&
     hasTopMode(menu)
   );
+}
+
+export async function readHW75LedLayout(
+  api: Pick<MappingAPI, 'getCustomMenuValue'>,
+): Promise<HW75LedPosition[]> {
+  const positions: HW75LedPosition[] = [];
+  for (let start = 0; start < LED_COUNT; start += LAYOUT_CHUNK_LEDS) {
+    const reply = await api.getCustomMenuValue([0, LAYOUT_ID, start]);
+    if (
+      reply.length < LAYOUT_VERSION_OFFSET + 1 ||
+      reply[0] !== start ||
+      reply[LAYOUT_VERSION_OFFSET] !== LAYOUT_VERSION ||
+      reply.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
+    ) {
+      throw new Error('Invalid HW75 LED layout response. Check firmware v5.');
+    }
+    const count = Math.min(LAYOUT_CHUNK_LEDS, LED_COUNT - start);
+    for (let i = 0; i < count; i++) {
+      const offset = 1 + i * LAYOUT_BYTES_PER_LED;
+      const [x, y, matrixCode, flags] = reply.slice(
+        offset,
+        offset + LAYOUT_BYTES_PER_LED,
+      );
+      if (
+        x > 224 ||
+        y > 64 ||
+        (matrixCode !== 255 && matrixCode >= MATRIX_CELLS)
+      ) {
+        throw new Error(`Invalid HW75 LED position for LED ${start + i}.`);
+      }
+      positions.push({
+        index: start + i,
+        x,
+        y,
+        matrixCode: matrixCode === 255 ? null : matrixCode,
+        flags,
+      });
+    }
+  }
+  return positions;
+}
+
+export function getHW75LedRegion(led: HW75LedPosition): HW75LedRegion {
+  if (led.matrixCode !== null) return 'top';
+  if (led.index >= 82 && led.index <= 84 && (led.flags & 8) !== 0) {
+    return 'right';
+  }
+  if (led.index >= 85 && led.index <= 99 && (led.flags & 2) !== 0) {
+    return 'bottom';
+  }
+  return 'unclassified';
 }
 
 export class HW75LedMap {
@@ -58,7 +127,7 @@ export class HW75LedMap {
       !SIGNATURE.every((byte, i) => reply[1 + MAP_BYTES + i] === byte) ||
       Array.from(reply).some((b) => !Number.isInteger(b) || b < 0 || b > 255)
     ) {
-      throw new Error('Invalid HW75 LED mapping response. Check firmware v4.');
+      throw new Error('Invalid HW75 LED mapping response. Check firmware v5.');
     }
     const zones = Array.from(
       {length: LED_COUNT},

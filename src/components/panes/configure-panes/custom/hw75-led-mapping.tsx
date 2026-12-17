@@ -1,9 +1,16 @@
 import {useEffect, useRef, useState} from 'react';
+import type {KeyboardEvent} from 'react';
 import styled from 'styled-components';
+import type {VIAKey} from '@the-via/reader';
 import type {KeyboardAPI} from 'src/utils/keyboard-api';
 import {AccentButton, PrimaryAccentButton} from '../../../inputs/accent-button';
 import {ControlRow} from '../../grid';
-import {HW75LedMap} from './hw75-led-map';
+import {
+  getHW75LedRegion,
+  HW75LedMap,
+  readHW75LedLayout,
+  type HW75LedPosition,
+} from './hw75-led-map';
 
 const ZONES = ['Unassigned', 'Top', 'Bottom', 'Right strip'];
 
@@ -49,8 +56,181 @@ const Row = styled(ControlRow)`
   line-height: 1.4;
 `;
 
-export function HW75LedMapping({api}: {api: KeyboardAPI}) {
+const KeyboardMap = styled.svg`
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 8px 0;
+  border: 1px solid var(--color_accent);
+  border-radius: 8px;
+  background: var(--bg_control);
+
+  .keycap {
+    fill: rgba(128, 128, 128, 0.16);
+    stroke: var(--color_accent);
+    stroke-width: 0.35;
+  }
+
+  .led-marker {
+    cursor: pointer;
+  }
+
+  .led-marker:focus circle {
+    stroke: var(--color_label-highlighted);
+    stroke-width: 1.4;
+  }
+
+  .led-label {
+    fill: white;
+    font-size: 2.8px;
+    font-weight: 700;
+    pointer-events: none;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+`;
+
+const UnclassifiedList = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+`;
+
+const ZONE_COLORS = ['#64748b', '#2878b8', '#d18723', '#8a5db0'];
+const KEY_UNIT_WIDTH = 13;
+const KEY_UNIT_HEIGHT = 10;
+const KEYBOARD_Y_OFFSET = 14;
+
+function HW75LedDiagram({
+  leds,
+  keyLayout,
+  matrixColumns,
+  selectedIndex,
+  zones,
+  busy,
+  onSelect,
+}: {
+  leds: readonly HW75LedPosition[];
+  keyLayout: readonly VIAKey[];
+  matrixColumns: number;
+  selectedIndex: number;
+  zones: readonly number[];
+  busy: boolean;
+  onSelect: (index: number, identify?: boolean) => void;
+}) {
+  const byRegion = {
+    top: leds.filter((led) => getHW75LedRegion(led) === 'top'),
+    bottom: leds.filter((led) => getHW75LedRegion(led) === 'bottom'),
+    right: leds.filter((led) => getHW75LedRegion(led) === 'right'),
+    unclassified: leds.filter(
+      (led) => getHW75LedRegion(led) === 'unclassified',
+    ),
+  };
+  const keys = keyLayout.filter(({row, col}) => row !== 5 || col < 10);
+  const mappedLeds = [...byRegion.top, ...byRegion.bottom, ...byRegion.right];
+
+  return (
+    <>
+      <p>
+        Click a numbered LED to identify it. The bottom and right-strip groups
+        are the requested target layout; verify their indices on the keyboard
+        before assigning zones. TouchBar keys are omitted, and LEDs 100–103 stay
+        visible below the map as unclassified.
+      </p>
+      <KeyboardMap
+        viewBox="-6 -6 250 102"
+        role="group"
+        aria-label="HW75 keyboard LED positions"
+      >
+        <g aria-hidden="true">
+          {keys.map((key) => (
+            <rect
+              key={`${key.row},${key.col}`}
+              className="keycap"
+              x={key.x * KEY_UNIT_WIDTH}
+              y={key.y * KEY_UNIT_HEIGHT + KEYBOARD_Y_OFFSET}
+              width={key.w * KEY_UNIT_WIDTH - 1}
+              height={key.h * KEY_UNIT_HEIGHT - 1}
+              rx="1"
+            />
+          ))}
+        </g>
+        {mappedLeds.map((led) => {
+          const region = getHW75LedRegion(led);
+          const x = led.x;
+          const y = led.y + (region === 'bottom' ? 0 : KEYBOARD_Y_OFFSET);
+          const matrixPosition =
+            led.matrixCode === null
+              ? ''
+              : `, matrix row ${Math.floor(led.matrixCode / matrixColumns)}, column ${led.matrixCode % matrixColumns}`;
+          const label = `LED ${led.index}${matrixPosition}, ${ZONES[zones[led.index]]}`;
+          return (
+            <g
+              key={led.index}
+              className="led-marker"
+              role="button"
+              tabIndex={busy ? -1 : 0}
+              aria-label={label}
+              aria-pressed={selectedIndex === led.index}
+              aria-disabled={busy}
+              onClick={() => !busy && onSelect(led.index, true)}
+              onKeyDown={(event: KeyboardEvent<SVGGElement>) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  if (!busy) onSelect(led.index, true);
+                }
+              }}
+            >
+              <title>{label}</title>
+              <circle
+                cx={x}
+                cy={y}
+                r={selectedIndex === led.index ? 5.7 : 4.7}
+                fill={ZONE_COLORS[zones[led.index]]}
+                stroke="white"
+                strokeWidth={selectedIndex === led.index ? 1.2 : 0.45}
+              />
+              <text className="led-label" x={x} y={y}>
+                {led.index}
+              </text>
+            </g>
+          );
+        })}
+      </KeyboardMap>
+      <p>
+        Top {byRegion.top.length} · Bottom {byRegion.bottom.length} · Right
+        strip {byRegion.right.length} · Unclassified {byRegion.unclassified.length}
+      </p>
+      {byRegion.unclassified.length > 0 && (
+        <UnclassifiedList aria-label="Unclassified LEDs">
+          {byRegion.unclassified.map((led) => (
+            <AccentButton
+              key={led.index}
+              disabled={busy}
+              aria-pressed={selectedIndex === led.index}
+              onClick={() => onSelect(led.index, true)}
+            >
+              LED {led.index} — {ZONES[zones[led.index]]}
+            </AccentButton>
+          ))}
+        </UnclassifiedList>
+      )}
+    </>
+  );
+}
+
+export function HW75LedMapping({
+  api,
+  keyLayout,
+  matrixColumns,
+}: {
+  api: KeyboardAPI;
+  keyLayout: readonly VIAKey[];
+  matrixColumns: number;
+}) {
   const [mapping, setMapping] = useState<HW75LedMap>();
+  const [ledLayout, setLedLayout] = useState<readonly HW75LedPosition[]>();
   const [draft, setDraft] = useState<readonly number[]>();
   const [index, setIndex] = useState(0);
   const [pending, setPending] = useState('Reading LED mapping…');
@@ -77,7 +257,12 @@ export function HW75LedMapping({api}: {api: KeyboardAPI}) {
 
   function load() {
     return run('Reading LED mapping…', async () => {
-      setMapping(await HW75LedMap.load(api));
+      const [nextMapping, nextLayout] = await Promise.all([
+        HW75LedMap.load(api),
+        readHW75LedLayout(api),
+      ]);
+      setMapping(nextMapping);
+      setLedLayout(nextLayout);
     });
   }
 
@@ -112,7 +297,7 @@ export function HW75LedMapping({api}: {api: KeyboardAPI}) {
     };
   }, [mapping]);
 
-  if (!mapping) {
+  if (!mapping || !ledLayout) {
     return (
       <Editor>
         {pending && <p role="status">{pending}</p>}
@@ -179,6 +364,15 @@ export function HW75LedMapping({api}: {api: KeyboardAPI}) {
         seconds of inactivity. Leave uncertain LEDs unassigned to follow global
         lighting.
       </p>
+      <HW75LedDiagram
+        leds={ledLayout}
+        keyLayout={keyLayout}
+        matrixColumns={matrixColumns}
+        selectedIndex={index}
+        zones={zones}
+        busy={busy}
+        onSelect={select}
+      />
       <Row>
         <label>
           LED index{' '}
