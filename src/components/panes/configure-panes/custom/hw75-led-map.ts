@@ -1,6 +1,7 @@
 import type {
   VIAItem,
   VIAItemSlice,
+  VIAKey,
   VIAMenu,
   VIASubmenu,
   VIASubmenuSlice,
@@ -11,7 +12,7 @@ import type {KeyboardAPI} from 'src/utils/keyboard-api';
 export const HW75_LED_COUNT = 104;
 const LED_COUNT = HW75_LED_COUNT;
 const MAP_BYTES = Math.ceil(LED_COUNT / 4);
-const SIGNATURE = [0x75, 5, LED_COUNT];
+const SIGNATURE = [0x75, 6, LED_COUNT];
 const MAP_ID = 20;
 const IDENTIFY_ID = 21;
 const LAYOUT_ID = 22;
@@ -31,6 +32,26 @@ export type HW75LedPosition = {
 };
 
 export type HW75LedRegion = 'top' | 'bottom' | 'right' | 'unclassified';
+export type HW75VIAKeyPosition = Pick<
+  VIAKey,
+  'row' | 'col' | 'x' | 'y' | 'w' | 'h'
+>;
+
+export function getHW75LedKeyCenter(
+  led: HW75LedPosition,
+  keyLayout: readonly HW75VIAKeyPosition[],
+  matrixColumns: number,
+): {x: number; y: number} | undefined {
+  if (led.matrixCode === null) return undefined;
+  const row = Math.floor(led.matrixCode / matrixColumns);
+  const col = led.matrixCode % matrixColumns;
+  const key = keyLayout.find(
+    (position) => position.row === row && position.col === col,
+  );
+  return key
+    ? {x: key.x + key.w / 2, y: key.y + key.h / 2}
+    : undefined;
+}
 
 type MappingAPI = Pick<
   KeyboardAPI,
@@ -55,7 +76,7 @@ export function supportsHW75Mapping(
     device?.vendorId === 0x1337 &&
     device.productId === 0x0113 &&
     device.protocol >= 11 &&
-    firmwareVersion === 5 &&
+    firmwareVersion === 6 &&
     menu.label === 'Lighting' &&
     hasTopMode(menu)
   );
@@ -73,7 +94,7 @@ export async function readHW75LedLayout(
       reply[LAYOUT_VERSION_OFFSET] !== LAYOUT_VERSION ||
       reply.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
     ) {
-      throw new Error('Invalid HW75 LED layout response. Check firmware v5.');
+      throw new Error('Invalid HW75 LED layout response. Check firmware v6.');
     }
     const count = Math.min(LAYOUT_CHUNK_LEDS, LED_COUNT - start);
     for (let i = 0; i < count; i++) {
@@ -127,7 +148,7 @@ export class HW75LedMap {
       !SIGNATURE.every((byte, i) => reply[1 + MAP_BYTES + i] === byte) ||
       Array.from(reply).some((b) => !Number.isInteger(b) || b < 0 || b > 255)
     ) {
-      throw new Error('Invalid HW75 LED mapping response. Check firmware v5.');
+      throw new Error('Invalid HW75 LED mapping response. Check firmware v6.');
     }
     const zones = Array.from(
       {length: LED_COUNT},

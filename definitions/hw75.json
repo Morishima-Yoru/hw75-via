@@ -2,7 +2,7 @@
   "name": "HelloWorld75",
   "vendorId": "0x1337",
   "productId": "0x0113",
-  "firmwareVersion": 5,
+  "firmwareVersion": 6,
   "menus": [
     {
       "label": "Lighting",

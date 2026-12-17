@@ -6,6 +6,7 @@ import type {KeyboardAPI} from 'src/utils/keyboard-api';
 import {AccentButton, PrimaryAccentButton} from '../../../inputs/accent-button';
 import {ControlRow} from '../../grid';
 import {
+  getHW75LedKeyCenter,
   getHW75LedRegion,
   HW75LedMap,
   readHW75LedLayout,
@@ -75,7 +76,12 @@ const KeyboardMap = styled.svg`
     cursor: pointer;
   }
 
-  .led-marker:focus circle {
+  .led-marker .led-hit-area {
+    fill: transparent;
+    pointer-events: all;
+  }
+
+  .led-marker:focus .led-dot {
     stroke: var(--color_label-highlighted);
     stroke-width: 1.4;
   }
@@ -101,6 +107,10 @@ const ZONE_COLORS = ['#64748b', '#2878b8', '#d18723', '#8a5db0'];
 const KEY_UNIT_WIDTH = 13;
 const KEY_UNIT_HEIGHT = 10;
 const KEYBOARD_Y_OFFSET = 14;
+const LED_HIT_RADIUS = 6;
+const LED_BOTTOM_HIT_RADIUS = 3.5;
+const LED_MARKER_RADIUS = 3.4;
+const LED_SELECTED_RADIUS = 4.2;
 
 function HW75LedDiagram({
   leds,
@@ -128,18 +138,19 @@ function HW75LedDiagram({
     ),
   };
   const keys = keyLayout.filter(({row, col}) => row !== 5 || col < 10);
+  const keyboardWidth = Math.max(...keys.map(({x, w}) => x + w));
   const mappedLeds = [...byRegion.top, ...byRegion.bottom, ...byRegion.right];
 
   return (
     <>
       <p>
-        Click a numbered LED to identify it. The bottom and right-strip groups
-        are the requested target layout; verify their indices on the keyboard
-        before assigning zones. TouchBar keys are omitted, and LEDs 100–103 stay
-        visible below the map as unclassified.
+        Click a numbered LED to identify it. Matrix LEDs are centered on their
+        matching VIA keys; the bottom strip has 11 LEDs across the F row with
+        two LEDs extending down each side. TouchBar keys are omitted, and LEDs
+        100–103 stay visible below the map as unclassified.
       </p>
       <KeyboardMap
-        viewBox="-6 -6 250 102"
+        viewBox="-8 -14 248 106"
         role="group"
         aria-label="HW75 keyboard LED positions"
       >
@@ -158,8 +169,16 @@ function HW75LedDiagram({
         </g>
         {mappedLeds.map((led) => {
           const region = getHW75LedRegion(led);
-          const x = led.x;
-          const y = led.y + (region === 'bottom' ? 0 : KEYBOARD_Y_OFFSET);
+          const keyCenter = getHW75LedKeyCenter(led, keys, matrixColumns);
+          const x = keyCenter
+            ? keyCenter.x * KEY_UNIT_WIDTH
+            : (led.x / 224) * keyboardWidth * KEY_UNIT_WIDTH +
+              (region === 'right' ? KEY_UNIT_WIDTH : 0);
+          const y = keyCenter
+            ? keyCenter.y * KEY_UNIT_HEIGHT + KEYBOARD_Y_OFFSET
+            : region === 'bottom'
+              ? led.y * 2 - 8
+              : led.y + KEYBOARD_Y_OFFSET;
           const matrixPosition =
             led.matrixCode === null
               ? ''
@@ -184,9 +203,22 @@ function HW75LedDiagram({
             >
               <title>{label}</title>
               <circle
+                className="led-hit-area"
                 cx={x}
                 cy={y}
-                r={selectedIndex === led.index ? 5.7 : 4.7}
+                r={region === 'bottom' ? LED_BOTTOM_HIT_RADIUS : LED_HIT_RADIUS}
+                fill="transparent"
+                pointerEvents="all"
+              />
+              <circle
+                className="led-dot"
+                cx={x}
+                cy={y}
+                r={
+                  selectedIndex === led.index
+                    ? LED_SELECTED_RADIUS
+                    : LED_MARKER_RADIUS
+                }
                 fill={ZONE_COLORS[zones[led.index]]}
                 stroke="white"
                 strokeWidth={selectedIndex === led.index ? 1.2 : 0.45}

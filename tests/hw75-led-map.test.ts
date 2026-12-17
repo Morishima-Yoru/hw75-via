@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test';
 import type {VIAMenu} from '@the-via/reader';
 import {
+  getHW75LedKeyCenter,
   getHW75LedRegion,
   HW75LedMap,
   readHW75LedLayout,
@@ -30,7 +31,7 @@ function makeLayoutReply(start: number) {
 }
 
 function keyboard(
-  reply = [20, ...Array(26).fill(0), 0x75, 5, 104],
+  reply = [20, ...Array(26).fill(0), 0x75, 6, 104],
   getLayoutReply = makeLayoutReply,
 ) {
   const calls: (string | number)[][] = [];
@@ -50,7 +51,7 @@ function keyboard(
   };
 }
 
-test('requires the marked Lighting menu and connected HW75 firmware v5', () => {
+test('requires the marked Lighting menu and connected HW75 firmware v6', () => {
   const menu: VIAMenu = {
     label: 'Lighting',
     content: [
@@ -63,15 +64,15 @@ test('requires the marked Lighting menu and connected HW75 firmware v5', () => {
     ],
   };
   const device = {vendorId: 0x1337, productId: 0x0113, protocol: 11};
-  expect(supportsHW75Mapping(menu, device, 5)).toBe(true);
-  for (const version of [undefined, 3, 4]) {
+  expect(supportsHW75Mapping(menu, device, 6)).toBe(true);
+  for (const version of [undefined, 3, 4, 5]) {
     expect(supportsHW75Mapping(menu, device, version)).toBe(false);
   }
   for (const other of [{vendorId: 0}, {productId: 0}, {protocol: 9}]) {
-    expect(supportsHW75Mapping(menu, {...device, ...other}, 5)).toBe(false);
+    expect(supportsHW75Mapping(menu, {...device, ...other}, 6)).toBe(false);
   }
-  expect(supportsHW75Mapping({...menu, content: []}, device, 5)).toBe(false);
-  expect(supportsHW75Mapping({...menu, label: 'Other'}, device, 5)).toBe(false);
+  expect(supportsHW75Mapping({...menu, content: []}, device, 6)).toBe(false);
+  expect(supportsHW75Mapping({...menu, label: 'Other'}, device, 6)).toBe(false);
 });
 
 test('reads index, matrix, flag and relative-position data in HID-sized chunks', async () => {
@@ -104,6 +105,34 @@ test('reads index, matrix, flag and relative-position data in HID-sized chunks',
   expect(api.calls.filter((call) => call[0] === 'GET')).toEqual(
     Array.from({length: 18}, (_, i) => ['GET', 0, 22, i * 6]),
   );
+});
+
+test('maps matrix LEDs to the centers of their VIA key positions', () => {
+  const keyLayout = [
+    {row: 0, col: 13, x: 15.5, y: 0, w: 1, h: 1},
+    {row: 1, col: 0, x: 0, y: 1.25, w: 1.5, h: 1},
+  ];
+  expect(
+    getHW75LedKeyCenter(
+      {index: 0, x: 217, y: 5, matrixCode: 13, flags: 4},
+      keyLayout,
+      16,
+    ),
+  ).toEqual({x: 16, y: 0.5});
+  expect(
+    getHW75LedKeyCenter(
+      {index: 14, x: 7, y: 19, matrixCode: 16, flags: 4},
+      keyLayout,
+      16,
+    ),
+  ).toEqual({x: 0.75, y: 1.75});
+  expect(
+    getHW75LedKeyCenter(
+      {index: 82, x: 224, y: 48, matrixCode: null, flags: 8},
+      keyLayout,
+      16,
+    ),
+  ).toBeUndefined();
 });
 
 test('rejects an invalid coordinate or layout version', async () => {
