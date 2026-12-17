@@ -221,7 +221,6 @@ export const Pane: React.FC<Props> = (props: any) => {
           key={mappingApi.kbAddr}
           api={mappingApi}
           keyLayout={selectedDefinition.layouts.keys}
-          matrixColumns={selectedDefinition.matrix.cols}
         />
       ),
     });

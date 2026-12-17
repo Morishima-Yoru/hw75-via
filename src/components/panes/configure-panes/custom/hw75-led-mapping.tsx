@@ -6,7 +6,7 @@ import type {KeyboardAPI} from 'src/utils/keyboard-api';
 import {AccentButton, PrimaryAccentButton} from '../../../inputs/accent-button';
 import {ControlRow} from '../../grid';
 import {
-  getHW75LedKeyCenter,
+  getHW75LedDiagramPosition,
   getHW75LedRegion,
   HW75LedMap,
   readHW75LedLayout,
@@ -115,7 +115,6 @@ const LED_SELECTED_RADIUS = 4.2;
 function HW75LedDiagram({
   leds,
   keyLayout,
-  matrixColumns,
   selectedIndex,
   zones,
   busy,
@@ -123,7 +122,6 @@ function HW75LedDiagram({
 }: {
   leds: readonly HW75LedPosition[];
   keyLayout: readonly VIAKey[];
-  matrixColumns: number;
   selectedIndex: number;
   zones: readonly number[];
   busy: boolean;
@@ -144,9 +142,11 @@ function HW75LedDiagram({
   return (
     <>
       <p>
-        Click a numbered LED to identify it. Matrix LEDs are centered on their
-        matching VIA keys; the bottom strip has 11 LEDs across the F row with
-        two LEDs extending down each side. TouchBar keys are omitted, and LEDs
+        Click a numbered LED to identify it. Marker positions use each LED
+        index's firmware coordinates, not its key-matrix position. Manually
+        remap coordinates in the HW75 QMK RGB matrix layout, then flash the
+        updated firmware. The bottom strip has 11 LEDs across the F row with two
+        LEDs extending down each side. TouchBar keys are omitted, and LEDs
         100–103 stay visible below the map as unclassified.
       </p>
       <KeyboardMap
@@ -169,21 +169,12 @@ function HW75LedDiagram({
         </g>
         {mappedLeds.map((led) => {
           const region = getHW75LedRegion(led);
-          const keyCenter = getHW75LedKeyCenter(led, keys, matrixColumns);
-          const x = keyCenter
-            ? keyCenter.x * KEY_UNIT_WIDTH
-            : (led.x / 224) * keyboardWidth * KEY_UNIT_WIDTH +
-              (region === 'right' ? KEY_UNIT_WIDTH : 0);
-          const y = keyCenter
-            ? keyCenter.y * KEY_UNIT_HEIGHT + KEYBOARD_Y_OFFSET
-            : region === 'bottom'
-              ? led.y * 2 - 8
-              : led.y + KEYBOARD_Y_OFFSET;
-          const matrixPosition =
-            led.matrixCode === null
-              ? ''
-              : `, matrix row ${Math.floor(led.matrixCode / matrixColumns)}, column ${led.matrixCode % matrixColumns}`;
-          const label = `LED ${led.index}${matrixPosition}, ${ZONES[zones[led.index]]}`;
+          const {x, y} = getHW75LedDiagramPosition(
+            led,
+            keyboardWidth * KEY_UNIT_WIDTH,
+            KEY_UNIT_WIDTH,
+          );
+          const label = `LED ${led.index}, firmware position (${led.x}, ${led.y}), ${ZONES[zones[led.index]]}`;
           return (
             <g
               key={led.index}
@@ -255,11 +246,9 @@ function HW75LedDiagram({
 export function HW75LedMapping({
   api,
   keyLayout,
-  matrixColumns,
 }: {
   api: KeyboardAPI;
   keyLayout: readonly VIAKey[];
-  matrixColumns: number;
 }) {
   const [mapping, setMapping] = useState<HW75LedMap>();
   const [ledLayout, setLedLayout] = useState<readonly HW75LedPosition[]>();
@@ -399,7 +388,6 @@ export function HW75LedMapping({
       <HW75LedDiagram
         leds={ledLayout}
         keyLayout={keyLayout}
-        matrixColumns={matrixColumns}
         selectedIndex={index}
         zones={zones}
         busy={busy}

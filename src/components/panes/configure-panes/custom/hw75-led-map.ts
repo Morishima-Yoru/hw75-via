@@ -1,7 +1,6 @@
 import type {
   VIAItem,
   VIAItemSlice,
-  VIAKey,
   VIAMenu,
   VIASubmenu,
   VIASubmenuSlice,
@@ -32,25 +31,27 @@ export type HW75LedPosition = {
 };
 
 export type HW75LedRegion = 'top' | 'bottom' | 'right' | 'unclassified';
-export type HW75VIAKeyPosition = Pick<
-  VIAKey,
-  'row' | 'col' | 'x' | 'y' | 'w' | 'h'
->;
 
-export function getHW75LedKeyCenter(
+const LED_COORDINATE_WIDTH = 224;
+const KEYBOARD_Y_OFFSET = 14;
+const BOTTOM_LED_Y_SCALE = 2;
+const BOTTOM_LED_Y_OFFSET = 8;
+
+export function getHW75LedDiagramPosition(
   led: HW75LedPosition,
-  keyLayout: readonly HW75VIAKeyPosition[],
-  matrixColumns: number,
-): {x: number; y: number} | undefined {
-  if (led.matrixCode === null) return undefined;
-  const row = Math.floor(led.matrixCode / matrixColumns);
-  const col = led.matrixCode % matrixColumns;
-  const key = keyLayout.find(
-    (position) => position.row === row && position.col === col,
-  );
-  return key
-    ? {x: key.x + key.w / 2, y: key.y + key.h / 2}
-    : undefined;
+  displayWidth: number,
+  keyUnitWidth: number,
+): {x: number; y: number} {
+  const region = getHW75LedRegion(led);
+  return {
+    x:
+      (led.x / LED_COORDINATE_WIDTH) * displayWidth +
+      (region === 'right' ? keyUnitWidth : 0),
+    y:
+      region === 'bottom'
+        ? led.y * BOTTOM_LED_Y_SCALE - BOTTOM_LED_Y_OFFSET
+        : led.y + KEYBOARD_Y_OFFSET,
+  };
 }
 
 type MappingAPI = Pick<

@@ -4,7 +4,7 @@
 >
 > - Recommended: Node.js 22+ and Bun. From `hw75-via`, run `bun install --frozen-lockfile`, then `bun run dev`.
 > - The bundled `definitions/hw75.json` is the single source of truth for HW75 `firmwareVersion` 6. Authorize the VIA keyboard and Dynamic module separately in WebHID.
-> - Under **Lighting**, use **LED Mapping** to identify LEDs from the HW75 diagram. The map reads coordinates and key relationships from the firmware; TouchBar keys are omitted and LED slots 100–103 remain visible as unclassified. Verify each physical LED before assigning a zone. Press **Save** to persist zone assignments; unassigned LEDs keep following global lighting.
+> - Under **Lighting**, use **LED Mapping** to identify LEDs from the HW75 diagram. Marker positions use per-index coordinates reported by firmware, not VIA matrix positions. To manually remap locations, edit the corresponding entries in the HW75 QMK `rgb_matrix.layout`, rebuild, and flash the firmware. TouchBar keys are omitted and LED slots 100–103 remain visible as unclassified. Verify each physical LED before assigning a zone. Press **Save** to persist zone assignments; unassigned LEDs keep following global lighting.
 > - Tests: `bun run test`. The Pages build is manual; see **GitHub Pages** below.
 
 # [VIA Web Application](https://usevia.app) - Your keyboards best friend

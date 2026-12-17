@@ -1,7 +1,7 @@
 import {expect, test} from 'bun:test';
 import type {VIAMenu} from '@the-via/reader';
 import {
-  getHW75LedKeyCenter,
+  getHW75LedDiagramPosition,
   getHW75LedRegion,
   HW75LedMap,
   readHW75LedLayout,
@@ -107,32 +107,33 @@ test('reads index, matrix, flag and relative-position data in HID-sized chunks',
   );
 });
 
-test('maps matrix LEDs to the centers of their VIA key positions', () => {
-  const keyLayout = [
-    {row: 0, col: 13, x: 15.5, y: 0, w: 1, h: 1},
-    {row: 1, col: 0, x: 0, y: 1.25, w: 1.5, h: 1},
-  ];
+test('positions LED markers by firmware coordinates, not matrix positions', () => {
+  const led = {index: 0, x: 112, y: 5, matrixCode: 13, flags: 4};
+  const position = getHW75LedDiagramPosition(led, 214.5, 13);
+  expect(position).toEqual({x: 107.25, y: 19});
   expect(
-    getHW75LedKeyCenter(
-      {index: 0, x: 217, y: 5, matrixCode: 13, flags: 4},
-      keyLayout,
-      16,
+    getHW75LedDiagramPosition({...led, matrixCode: 32}, 214.5, 13),
+  ).toEqual(position);
+  expect(
+    getHW75LedDiagramPosition({...led, x: 56, y: 24}, 214.5, 13),
+  ).toEqual({x: 53.625, y: 38});
+});
+
+test('positions bottom and right strip LEDs from firmware coordinates', () => {
+  expect(
+    getHW75LedDiagramPosition(
+      {index: 85, x: 0, y: 8, matrixCode: null, flags: 2},
+      214.5,
+      13,
     ),
-  ).toEqual({x: 16, y: 0.5});
+  ).toEqual({x: 0, y: 8});
   expect(
-    getHW75LedKeyCenter(
-      {index: 14, x: 7, y: 19, matrixCode: 16, flags: 4},
-      keyLayout,
-      16,
-    ),
-  ).toEqual({x: 0.75, y: 1.75});
-  expect(
-    getHW75LedKeyCenter(
+    getHW75LedDiagramPosition(
       {index: 82, x: 224, y: 48, matrixCode: null, flags: 8},
-      keyLayout,
-      16,
+      214.5,
+      13,
     ),
-  ).toBeUndefined();
+  ).toEqual({x: 227.5, y: 62});
 });
 
 test('rejects an invalid coordinate or layout version', async () => {
