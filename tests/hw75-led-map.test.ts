@@ -4,7 +4,9 @@ import {
   getHW75LedDiagramPosition,
   getHW75LedRegion,
   HW75LedMap,
+  isValidHW75LedCalibration,
   readHW75LedLayout,
+  remapHW75LedIndex,
   supportsHW75Mapping,
 } from '../src/components/panes/configure-panes/custom/hw75-led-map';
 
@@ -31,19 +33,42 @@ function makeLayoutReply(start: number) {
 }
 
 function keyboard(
-  reply = [20, ...Array(26).fill(0), 0x75, 6, 104],
+  reply = [20, ...Array(26).fill(0), 0x75, 7, 104],
   getLayoutReply = makeLayoutReply,
+  initialCalibration = Array.from({length: 104}, (_, index) => index),
 ) {
   const calls: (string | number)[][] = [];
+  const state = {
+    calibration: [...initialCalibration],
+    stagedCalibration: [...initialCalibration],
+  };
   return {
     calls,
     reply,
+    state,
     async getCustomMenuValue(command: number[]) {
       calls.push(['GET', ...command]);
-      return command[1] === 22 ? getLayoutReply(command[2]) : reply;
+      if (command[1] === 22) return getLayoutReply(command[2]);
+      if (command[1] === 23) {
+        const start = command[2];
+        const values = Array<number>(27).fill(255);
+        for (let i = 0; i < Math.min(27, 104 - start); i++) {
+          values[i] = state.calibration[start + i];
+        }
+        return [start, ...values, 1];
+      }
+      return reply;
     },
     async setCustomMenuValue(...bytes: number[]) {
       calls.push(['SET', ...bytes]);
+      if (bytes[1] === 23) {
+        const start = bytes[2];
+        for (let i = 0; i < Math.min(27, 104 - start); i++) {
+          state.stagedCalibration[start + i] = bytes[i + 3];
+        }
+      } else if (bytes[1] === 24 && bytes[2] === 1) {
+        state.calibration = [...state.stagedCalibration];
+      }
     },
     async commitCustomMenu(channel: number) {
       calls.push(['SAVE', channel]);
@@ -51,7 +76,7 @@ function keyboard(
   };
 }
 
-test('requires the marked Lighting menu and connected HW75 firmware v6', () => {
+test('requires the marked Lighting menu and connected HW75 firmware v7', () => {
   const menu: VIAMenu = {
     label: 'Lighting',
     content: [
@@ -64,15 +89,15 @@ test('requires the marked Lighting menu and connected HW75 firmware v6', () => {
     ],
   };
   const device = {vendorId: 0x1337, productId: 0x0113, protocol: 11};
-  expect(supportsHW75Mapping(menu, device, 6)).toBe(true);
-  for (const version of [undefined, 3, 4, 5]) {
+  expect(supportsHW75Mapping(menu, device, 7)).toBe(true);
+  for (const version of [undefined, 3, 4, 5, 6]) {
     expect(supportsHW75Mapping(menu, device, version)).toBe(false);
   }
   for (const other of [{vendorId: 0}, {productId: 0}, {protocol: 9}]) {
-    expect(supportsHW75Mapping(menu, {...device, ...other}, 6)).toBe(false);
+    expect(supportsHW75Mapping(menu, {...device, ...other}, 7)).toBe(false);
   }
-  expect(supportsHW75Mapping({...menu, content: []}, device, 6)).toBe(false);
-  expect(supportsHW75Mapping({...menu, label: 'Other'}, device, 6)).toBe(false);
+  expect(supportsHW75Mapping({...menu, content: []}, device, 7)).toBe(false);
+  expect(supportsHW75Mapping({...menu, label: 'Other'}, device, 7)).toBe(false);
 });
 
 test('reads index, matrix, flag and relative-position data in HID-sized chunks', async () => {
@@ -80,14 +105,14 @@ test('reads index, matrix, flag and relative-position data in HID-sized chunks',
   const positions = await readHW75LedLayout(api);
   expect(positions).toHaveLength(104);
   expect(positions[0]).toEqual({
-    index: 0,
+    slot: 0,
     x: 0,
     y: 0,
     matrixCode: 0,
     flags: 4,
   });
   expect(positions[82]).toEqual({
-    index: 82,
+    slot: 82,
     x: 82,
     y: 17,
     matrixCode: null,
@@ -108,7 +133,7 @@ test('reads index, matrix, flag and relative-position data in HID-sized chunks',
 });
 
 test('positions LED markers by firmware coordinates, not matrix positions', () => {
-  const led = {index: 0, x: 112, y: 5, matrixCode: 13, flags: 4};
+  const led = {slot: 0, x: 112, y: 5, matrixCode: 13, flags: 4};
   const position = getHW75LedDiagramPosition(led, 214.5, 13);
   expect(position).toEqual({x: 107.25, y: 19});
   expect(
@@ -122,14 +147,14 @@ test('positions LED markers by firmware coordinates, not matrix positions', () =
 test('positions bottom and right strip LEDs from firmware coordinates', () => {
   expect(
     getHW75LedDiagramPosition(
-      {index: 85, x: 0, y: 8, matrixCode: null, flags: 2},
+      {slot: 85, x: 0, y: 8, matrixCode: null, flags: 2},
       214.5,
       13,
     ),
   ).toEqual({x: 0, y: 8});
   expect(
     getHW75LedDiagramPosition(
-      {index: 82, x: 224, y: 48, matrixCode: null, flags: 8},
+      {slot: 82, x: 224, y: 48, matrixCode: null, flags: 8},
       214.5,
       13,
     ),
@@ -161,11 +186,54 @@ test('bad length, ID, data or signature never permits writes', async () => {
   ]) {
     const api = keyboard(invalid);
     await expect(HW75LedMap.load(api)).rejects.toThrow('Invalid HW75');
-    expect(api.calls).toEqual([['GET', 0, 20]]);
+    expect(api.calls.some((call) => call[0] === 'SET')).toBe(false);
   }
 });
 
-test('identify is temporary, bounds checked and never committed', async () => {
+test('calibration remaps a physical slot and swaps duplicate assignments', () => {
+  const identity = Array.from({length: 104}, (_, index) => index);
+  const calibrated = remapHW75LedIndex(identity, 99, 100);
+  expect(calibrated[99]).toBe(100);
+  expect(calibrated[100]).toBe(99);
+  expect(isValidHW75LedCalibration(calibrated)).toBe(true);
+  expect(isValidHW75LedCalibration(calibrated.with(100, 100))).toBe(false);
+  expect(() => remapHW75LedIndex(identity, 104, 0)).toThrow('position');
+});
+
+test('loads, saves and verifies the position-to-index calibration', async () => {
+  const api = keyboard();
+  const map = await HW75LedMap.load(api);
+  const calibration = remapHW75LedIndex(map.slotToLedIndex, 99, 100);
+  const saved = await map.saveCalibration(calibration);
+  expect(saved.slotToLedIndex).toEqual(calibration);
+  expect(api.state.calibration).toEqual(calibration);
+  expect(
+    api.calls
+      .filter((call) => call[0] === 'SET' && call[2] === 23)
+      .map((call) => call[3]),
+  ).toEqual([0, 27, 54, 81]);
+  expect(
+    api.calls.filter((call) => call[0] === 'SET' && call[2] === 24),
+  ).toEqual([['SET', 0, 24, 1]]);
+});
+
+test('rejects incomplete or duplicate calibrations before writing', async () => {
+  const api = keyboard();
+  const map = await HW75LedMap.load(api);
+  const duplicate = map.slotToLedIndex.with(103, 102);
+  expect(isValidHW75LedCalibration(duplicate)).toBe(false);
+  await expect(map.saveCalibration(duplicate)).rejects.toThrow('calibration');
+  expect(api.calls.some((call) => call[0] === 'SET')).toBe(false);
+
+  const invalidKeyboard = keyboard(
+    undefined,
+    makeLayoutReply,
+    map.slotToLedIndex.with(103, 102),
+  );
+  await expect(HW75LedMap.load(invalidKeyboard)).rejects.toThrow('complete index');
+});
+
+test('identify addresses actual LED indices and never commits', async () => {
   const api = keyboard();
   const map = await HW75LedMap.load(api);
   for (const index of [-1, 0.5, 104]) {
@@ -174,15 +242,14 @@ test('identify is temporary, bounds checked and never committed', async () => {
   await map.identify(0);
   await map.identify(103);
   await map.identify(null);
-  expect(api.calls).toEqual([
-    ['GET', 0, 20],
+  expect(api.calls.filter((call) => call[0] === 'SET')).toEqual([
     ['SET', 0, 21, 0],
     ['SET', 0, 21, 103],
     ['SET', 0, 21, 255],
   ]);
 });
 
-test('saves all 104 LEDs low bits first, commits once and checks readback', async () => {
+test('saves all 104 LED zones low bits first and verifies readback', async () => {
   const api = keyboard();
   const map = await HW75LedMap.load(api);
   expect(map.zones).toEqual(Array(104).fill(0));
@@ -190,12 +257,13 @@ test('saves all 104 LEDs low bits first, commits once and checks readback', asyn
   api.reply[1] = 0xe4;
   api.reply[26] = 0x9b;
   expect((await map.save(zones)).zones).toEqual(zones);
-  expect(api.calls).toEqual([
-    ['GET', 0, 20],
-    ['SET', 0, ...api.reply],
-    ['SAVE', 0],
-    ['GET', 0, 20],
-  ]);
+  expect(
+    api.calls.filter((call) => call[0] === 'SET' && call[2] === 20),
+  ).toEqual([['SET', 0, ...api.reply]]);
+  expect(api.calls.filter((call) => call[0] === 'SAVE')).toEqual([['SAVE', 0]]);
+  expect(
+    api.calls.filter((call) => call[0] === 'GET' && call[2] === 20),
+  ).toHaveLength(2);
 });
 
 test('does not commit after a failed SET', async () => {
@@ -205,15 +273,15 @@ test('does not commit after a failed SET', async () => {
     throw new Error('Disconnected');
   };
   await expect(map.save(map.zones.with(0, 1))).rejects.toThrow('Disconnected');
-  expect(api.calls).toEqual([['GET', 0, 20]]);
+  expect(api.calls.some((call) => call[0] === 'SAVE')).toBe(false);
 });
 
-test('rejects incomplete or invalid edits and unverified saves', async () => {
+test('rejects invalid zone edits and unverified saves', async () => {
   const api = keyboard();
   const map = await HW75LedMap.load(api);
   await expect(map.save(map.zones.slice(1))).rejects.toThrow('104');
   await expect(map.save(map.zones.with(1, 4))).rejects.toThrow('zone');
-  expect(api.calls).toEqual([['GET', 0, 20]]);
+  expect(api.calls.some((call) => call[0] === 'SET')).toBe(false);
   await expect(map.save(map.zones.with(103, 3))).rejects.toThrow('differs');
   api.reply[29] = 0;
   await expect(map.save(map.zones)).rejects.toThrow('Invalid HW75');

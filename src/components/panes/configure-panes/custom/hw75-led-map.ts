@@ -11,19 +11,25 @@ import type {KeyboardAPI} from 'src/utils/keyboard-api';
 export const HW75_LED_COUNT = 104;
 const LED_COUNT = HW75_LED_COUNT;
 const MAP_BYTES = Math.ceil(LED_COUNT / 4);
-const SIGNATURE = [0x75, 6, LED_COUNT];
+const SIGNATURE = [0x75, 7, LED_COUNT];
 const MAP_ID = 20;
 const IDENTIFY_ID = 21;
 const LAYOUT_ID = 22;
+const CALIBRATION_ID = 23;
+const CALIBRATION_COMMIT_ID = 24;
 const LAYOUT_CHUNK_LEDS = 6;
 const LAYOUT_BYTES_PER_LED = 4;
 const LAYOUT_VERSION = 1;
 const LAYOUT_VERSION_OFFSET = 1 + LAYOUT_CHUNK_LEDS * LAYOUT_BYTES_PER_LED;
+const CALIBRATION_CHUNK_LEDS = 27;
+const CALIBRATION_VERSION = 1;
+const CALIBRATION_VERSION_OFFSET = 1 + CALIBRATION_CHUNK_LEDS;
+const CALIBRATION_CHUNK_BYTES = CALIBRATION_VERSION_OFFSET + 1;
 const MATRIX_COLUMNS = 16;
 const MATRIX_CELLS = 6 * MATRIX_COLUMNS;
 
 export type HW75LedPosition = {
-  index: number;
+  slot: number;
   x: number;
   y: number;
   matrixCode: number | null;
@@ -77,7 +83,7 @@ export function supportsHW75Mapping(
     device?.vendorId === 0x1337 &&
     device.productId === 0x0113 &&
     device.protocol >= 11 &&
-    firmwareVersion === 6 &&
+    firmwareVersion === 7 &&
     menu.label === 'Lighting' &&
     hasTopMode(menu)
   );
@@ -95,7 +101,7 @@ export async function readHW75LedLayout(
       reply[LAYOUT_VERSION_OFFSET] !== LAYOUT_VERSION ||
       reply.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
     ) {
-      throw new Error('Invalid HW75 LED layout response. Check firmware v6.');
+      throw new Error('Invalid HW75 LED layout response. Check firmware v7.');
     }
     const count = Math.min(LAYOUT_CHUNK_LEDS, LED_COUNT - start);
     for (let i = 0; i < count; i++) {
@@ -109,10 +115,10 @@ export async function readHW75LedLayout(
         y > 64 ||
         (matrixCode !== 255 && matrixCode >= MATRIX_CELLS)
       ) {
-        throw new Error(`Invalid HW75 LED position for LED ${start + i}.`);
+        throw new Error(`Invalid HW75 LED position slot ${start + i}.`);
       }
       positions.push({
-        index: start + i,
+        slot: start + i,
         x,
         y,
         matrixCode: matrixCode === 255 ? null : matrixCode,
@@ -125,47 +131,121 @@ export async function readHW75LedLayout(
 
 export function getHW75LedRegion(led: HW75LedPosition): HW75LedRegion {
   if (led.matrixCode !== null) return 'top';
-  if (led.index >= 82 && led.index <= 84 && (led.flags & 8) !== 0) {
+  if (led.slot >= 82 && led.slot <= 84 && (led.flags & 8) !== 0) {
     return 'right';
   }
-  if (led.index >= 85 && led.index <= 99 && (led.flags & 2) !== 0) {
+  if (led.slot >= 85 && led.slot <= 99 && (led.flags & 2) !== 0) {
     return 'bottom';
   }
   return 'unclassified';
+}
+
+export function isValidHW75LedCalibration(
+  slotToLedIndex: readonly number[],
+): boolean {
+  if (slotToLedIndex.length !== LED_COUNT) return false;
+  const seen = new Set<number>();
+  for (const ledIndex of slotToLedIndex) {
+    if (
+      !Number.isInteger(ledIndex) ||
+      ledIndex < 0 ||
+      ledIndex >= LED_COUNT ||
+      seen.has(ledIndex)
+    ) {
+      return false;
+    }
+    seen.add(ledIndex);
+  }
+  return true;
+}
+
+export function remapHW75LedIndex(
+  slotToLedIndex: readonly number[],
+  slot: number,
+  ledIndex: number,
+): number[] {
+  if (!isValidHW75LedCalibration(slotToLedIndex)) {
+    throw new Error('Invalid HW75 LED calibration.');
+  }
+  if (!Number.isInteger(slot) || slot < 0 || slot >= LED_COUNT) {
+    throw new Error('Invalid HW75 LED position slot.');
+  }
+  if (!Number.isInteger(ledIndex) || ledIndex < 0 || ledIndex >= LED_COUNT) {
+    throw new Error('Invalid HW75 LED index.');
+  }
+  const remapped = [...slotToLedIndex];
+  const otherSlot = remapped.indexOf(ledIndex);
+  const previousLedIndex = remapped[slot];
+  remapped[slot] = ledIndex;
+  remapped[otherSlot] = previousLedIndex;
+  return remapped;
+}
+
+export async function readHW75LedCalibration(
+  api: Pick<MappingAPI, 'getCustomMenuValue'>,
+): Promise<number[]> {
+  const slotToLedIndex = new Array<number>(LED_COUNT);
+  for (let start = 0; start < LED_COUNT; start += CALIBRATION_CHUNK_LEDS) {
+    const reply = await api.getCustomMenuValue([0, CALIBRATION_ID, start]);
+    if (
+      reply.length !== CALIBRATION_CHUNK_BYTES ||
+      reply[0] !== start ||
+      reply[CALIBRATION_VERSION_OFFSET] !== CALIBRATION_VERSION ||
+      reply.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
+    ) {
+      throw new Error(
+        'Invalid HW75 LED calibration response. Check firmware v7.',
+      );
+    }
+    const count = Math.min(CALIBRATION_CHUNK_LEDS, LED_COUNT - start);
+    for (let i = 0; i < count; i++) {
+      slotToLedIndex[start + i] = reply[i + 1];
+    }
+  }
+  if (!isValidHW75LedCalibration(slotToLedIndex)) {
+    throw new Error(
+      'The HW75 LED calibration is not a complete index mapping.',
+    );
+  }
+  return slotToLedIndex;
 }
 
 export class HW75LedMap {
   private constructor(
     private readonly api: MappingAPI,
     readonly zones: readonly number[],
+    readonly slotToLedIndex: readonly number[],
   ) {}
 
   static async load(api: MappingAPI): Promise<HW75LedMap> {
     // KeyboardAPI strips the command and channel, but not the value ID.
-    const reply = await api.getCustomMenuValue([0, MAP_ID]);
+    const [reply, slotToLedIndex] = await Promise.all([
+      api.getCustomMenuValue([0, MAP_ID]),
+      readHW75LedCalibration(api),
+    ]);
     if (
       reply.length !== 1 + MAP_BYTES + SIGNATURE.length ||
       reply[0] !== MAP_ID ||
       !SIGNATURE.every((byte, i) => reply[1 + MAP_BYTES + i] === byte) ||
       Array.from(reply).some((b) => !Number.isInteger(b) || b < 0 || b > 255)
     ) {
-      throw new Error('Invalid HW75 LED mapping response. Check firmware v6.');
+      throw new Error('Invalid HW75 LED mapping response. Check firmware v7.');
     }
     const zones = Array.from(
       {length: LED_COUNT},
       (_, i) => (reply[1 + (i >> 2)] >> (2 * (i % 4))) & 3,
     );
-    return new HW75LedMap(api, zones);
+    return new HW75LedMap(api, zones, slotToLedIndex);
   }
 
-  async identify(index: number | null) {
+  async identify(ledIndex: number | null) {
     if (
-      index !== null &&
-      (!Number.isInteger(index) || index < 0 || index >= LED_COUNT)
+      ledIndex !== null &&
+      (!Number.isInteger(ledIndex) || ledIndex < 0 || ledIndex >= LED_COUNT)
     ) {
       throw new Error('Invalid HW75 LED index.');
     }
-    await this.api.setCustomMenuValue(0, IDENTIFY_ID, index ?? 255);
+    await this.api.setCustomMenuValue(0, IDENTIFY_ID, ledIndex ?? 255);
   }
 
   async save(zones: readonly number[]): Promise<HW75LedMap> {
@@ -184,5 +264,33 @@ export class HW75LedMap {
       throw new Error('The LED mapping read back from the keyboard differs.');
     }
     return verified;
+  }
+
+  async saveCalibration(
+    slotToLedIndex: readonly number[],
+  ): Promise<HW75LedMap> {
+    if (!isValidHW75LedCalibration(slotToLedIndex)) {
+      throw new Error('Invalid HW75 LED calibration.');
+    }
+    for (let start = 0; start < LED_COUNT; start += CALIBRATION_CHUNK_LEDS) {
+      const count = Math.min(CALIBRATION_CHUNK_LEDS, LED_COUNT - start);
+      const values = Array<number>(CALIBRATION_CHUNK_LEDS).fill(255);
+      for (let i = 0; i < count; i++) {
+        values[i] = slotToLedIndex[start + i];
+      }
+      await this.api.setCustomMenuValue(
+        0,
+        CALIBRATION_ID,
+        start,
+        ...values,
+        CALIBRATION_VERSION,
+      );
+    }
+    await this.api.setCustomMenuValue(0, CALIBRATION_COMMIT_ID, 1);
+    const verified = await readHW75LedCalibration(this.api);
+    if (slotToLedIndex.some((ledIndex, slot) => ledIndex !== verified[slot])) {
+      throw new Error('The LED calibration read back from the keyboard differs.');
+    }
+    return new HW75LedMap(this.api, this.zones, verified);
   }
 }
