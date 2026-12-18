@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import type {KeyboardEvent} from 'react';
+import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import type {VIAKey} from '@the-via/reader';
 import type {KeyboardAPI} from 'src/utils/keyboard-api';
@@ -14,7 +15,7 @@ import {
   type HW75LedPosition,
 } from './hw75-led-map';
 
-const ZONES = ['Unassigned', 'Top', 'Bottom', 'Right strip'];
+const ZONES = ['Unassigned', 'Top', 'Bottom', 'Right Strip'];
 
 const Editor = styled.div`
   width: 100%;
@@ -113,6 +114,11 @@ const LED_BOTTOM_HIT_RADIUS = 3.5;
 const LED_MARKER_RADIUS = 3.4;
 const LED_SELECTED_RADIUS = 4.2;
 
+type PendingMessage = {
+  key: string;
+  values?: Record<string, string | number>;
+};
+
 function HW75LedDiagram({
   leds,
   keyLayout,
@@ -132,6 +138,7 @@ function HW75LedDiagram({
   calibration: boolean;
   onSelect: (slot: number, identify?: boolean) => void;
 }) {
+  const {t} = useTranslation();
   const byRegion = {
     top: leds.filter((led) => getHW75LedRegion(led) === 'top'),
     bottom: leds.filter((led) => getHW75LedRegion(led) === 'bottom'),
@@ -147,19 +154,22 @@ function HW75LedDiagram({
   return (
     <>
       <p>
-        Circles are fixed physical positions; each label shows the assigned RGB
-        LED index. Click a circle to identify its LED
-        {calibration
-          ? ', then change the actual index below to calibrate it. Assignments swap automatically so each LED remains unique.'
-          : ', then assign a zone below.'}{' '}
-        Zone colors follow the assigned LED. The bottom strip has 11 LEDs above
-        the F row and two extending down each side. TouchBar keys are omitted,
-        and positions 100–103 remain visible below the map.
+        {t(
+          'Circles mark fixed physical positions; each label shows the assigned RGB LED index.',
+        )}{' '}
+        {t(
+          calibration
+            ? 'Click a circle to identify its LED, then change the actual index below to calibrate it. Assignments swap automatically so each LED remains unique.'
+            : 'Click a circle to identify its LED, then assign a zone below.',
+        )}{' '}
+        {t(
+          'Zone colors follow the assigned LED. The bottom strip has 11 LEDs above the F row and two extending down each side. Touch Bar keys are omitted, and positions 100–103 remain visible below the map.',
+        )}
       </p>
       <KeyboardMap
         viewBox="-8 -14 248 106"
         role="group"
-        aria-label="HW75 keyboard LED positions"
+        aria-label={t('HW75 keyboard LED positions')}
       >
         <g aria-hidden="true">
           {keys.map((key) => (
@@ -182,7 +192,16 @@ function HW75LedDiagram({
             KEY_UNIT_WIDTH,
           );
           const ledIndex = slotToLedIndex[led.slot];
-          const label = `Position ${led.slot}, RGB LED ${ledIndex}, firmware coordinates (${led.x}, ${led.y}), ${ZONES[zones[ledIndex]]}`;
+          const label = t(
+            'Position {{slot}}, RGB LED {{index}}, firmware coordinates ({{x}}, {{y}}), {{zone}}',
+            {
+              slot: led.slot,
+              index: ledIndex,
+              x: led.x,
+              y: led.y,
+              zone: t(ZONES[zones[ledIndex]]),
+            },
+          );
           return (
             <g
               key={led.slot}
@@ -230,11 +249,18 @@ function HW75LedDiagram({
         })}
       </KeyboardMap>
       <p>
-        Top {byRegion.top.length} · Bottom {byRegion.bottom.length} · Right
-        strip {byRegion.right.length} · Unclassified {byRegion.unclassified.length}
+        {t(
+          'Top: {{top}} · Bottom: {{bottom}} · Right strip: {{right}} · Unclassified: {{unclassified}}',
+          {
+            top: byRegion.top.length,
+            bottom: byRegion.bottom.length,
+            right: byRegion.right.length,
+            unclassified: byRegion.unclassified.length,
+          },
+        )}
       </p>
       {byRegion.unclassified.length > 0 && (
-        <UnclassifiedList aria-label="Unclassified LED positions">
+        <UnclassifiedList aria-label={t('Unclassified LED positions')}>
           {byRegion.unclassified.map((led) => {
             const ledIndex = slotToLedIndex[led.slot];
             return (
@@ -244,7 +270,11 @@ function HW75LedDiagram({
                 aria-pressed={selectedSlot === led.slot}
                 onClick={() => onSelect(led.slot, true)}
               >
-                Position {led.slot} — LED {ledIndex} — {ZONES[zones[ledIndex]]}
+                {t('Position {{slot}} — LED {{index}} — {{zone}}', {
+                  slot: led.slot,
+                  index: ledIndex,
+                  zone: t(ZONES[zones[ledIndex]]),
+                })}
               </AccentButton>
             );
           })}
@@ -263,12 +293,15 @@ export function HW75LedMapping({
   keyLayout: readonly VIAKey[];
   calibration?: boolean;
 }) {
+  const {t} = useTranslation();
   const [mapping, setMapping] = useState<HW75LedMap>();
   const [ledLayout, setLedLayout] = useState<readonly HW75LedPosition[]>();
   const [draftZones, setDraftZones] = useState<readonly number[]>();
   const [draftCalibration, setDraftCalibration] = useState<readonly number[]>();
   const [slot, setSlot] = useState(0);
-  const [pending, setPending] = useState('Reading LED mapping…');
+  const [pending, setPending] = useState<PendingMessage | undefined>({
+    key: 'Reading LED mapping…',
+  });
   const [error, setError] = useState('');
   const [zoneSaveState, setZoneSaveState] = useState<'verified' | 'failed'>();
   const [calibrationSaveState, setCalibrationSaveState] =
@@ -280,16 +313,32 @@ export function HW75LedMapping({
     setError(reason instanceof Error ? reason.message : String(reason));
   }
 
-  async function run(message: string, operation: () => Promise<void>) {
-    setPending(message);
+  async function run(
+    message: string,
+    operation: () => Promise<void>,
+    values?: PendingMessage['values'],
+  ) {
+    setPending({key: message, values});
     setError('');
     try {
       await operation();
     } catch (reason) {
       reportError(reason);
     } finally {
-      setPending('');
+      setPending(undefined);
     }
+  }
+
+  function translateError(message: string) {
+    const position = /^Invalid HW75 LED position slot (\d+)\.$/.exec(message);
+    if (position) {
+      return t('Invalid HW75 LED position slot {{slot}}.', {
+        slot: Number(position[1]),
+      });
+    }
+    const zone = /^Invalid zone for LED (\d+)\.$/.exec(message);
+    if (zone) return t('Invalid zone for LED {{index}}.', {index: Number(zone[1])});
+    return t(message);
   }
 
   function load() {
@@ -337,12 +386,16 @@ export function HW75LedMapping({
   if (!mapping || !ledLayout) {
     return (
       <Editor>
-        {pending && <p role="status">{pending}</p>}
-        {error && <p role="alert">{error}</p>}
-        {(draftZones || draftCalibration) && (
-          <p>Save not verified. Reload to check without losing edits.</p>
+        {pending && (
+          <p role="status">{t(pending.key, pending.values)}</p>
         )}
-        {!pending && <AccentButton onClick={load}>Reload mapping</AccentButton>}
+        {error && <p role="alert">{translateError(error)}</p>}
+        {(draftZones || draftCalibration) && (
+          <p>{t('Save not verified. Reload to check without losing edits.')}</p>
+        )}
+        {!pending && (
+          <AccentButton onClick={load}>{t('Reload mapping')}</AccentButton>
+        )}
       </Editor>
     );
   }
@@ -362,17 +415,21 @@ export function HW75LedMapping({
   const canSaveCalibration = !busy && (calibrationChanges > 0 || retryCalibration);
 
   const identify = (actualLedIndex: number) =>
-    void run(`Identifying LED ${actualLedIndex}…`, async () => {
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(clearProbe, 15000);
-      setIdentifying(true);
-      try {
-        await mapping.identify(actualLedIndex);
-      } catch (reason) {
-        await stop();
-        throw reason;
-      }
-    });
+    void run(
+      'Identifying LED {{index}}…',
+      async () => {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(clearProbe, 15000);
+        setIdentifying(true);
+        try {
+          await mapping.identify(actualLedIndex);
+        } catch (reason) {
+          await stop();
+          throw reason;
+        }
+      },
+      {index: actualLedIndex},
+    );
 
   const select = (nextSlot: number, light = identifying) => {
     setSlot(nextSlot);
@@ -429,9 +486,9 @@ export function HW75LedMapping({
   return (
     <Editor aria-busy={busy}>
       <p>
-        Identify one LED at a time in dim white. Identification stops after 15
-        seconds of inactivity. Leave uncertain LEDs unassigned to follow global
-        lighting.
+        {t(
+          'Identify one LED at a time in dim white. Identification stops after 15 seconds of inactivity. Leave uncertain LEDs unassigned to follow global lighting.',
+        )}
       </p>
       <HW75LedDiagram
         leds={ledLayout}
@@ -445,7 +502,7 @@ export function HW75LedMapping({
       />
       <Row>
         <label>
-          Physical position{' '}
+          {t('Physical position')}{' '}
           <select
             disabled={busy}
             value={slot}
@@ -453,14 +510,17 @@ export function HW75LedMapping({
           >
             {ledLayout.map((position) => (
               <option key={position.slot} value={position.slot}>
-                Position {position.slot} — LED {slotToLedIndex[position.slot]}
+                {t('Position {{slot}} — LED {{index}}', {
+                  slot: position.slot,
+                  index: slotToLedIndex[position.slot],
+                })}
               </option>
             ))}
           </select>
         </label>
         {calibration && (
           <label>
-            Actual RGB LED index{' '}
+            {t('Actual RGB LED index')}{' '}
             <select
               disabled={busy}
               value={ledIndex}
@@ -468,7 +528,7 @@ export function HW75LedMapping({
             >
               {slotToLedIndex.map((_, actualLedIndex) => (
                 <option key={actualLedIndex} value={actualLedIndex}>
-                  LED {actualLedIndex}
+                  {t('LED {{index}}', {index: actualLedIndex})}
                 </option>
               ))}
             </select>
@@ -478,13 +538,13 @@ export function HW75LedMapping({
           disabled={busy || slot === 0}
           onClick={() => select(slot - 1)}
         >
-          Previous position
+          {t('Previous position')}
         </AccentButton>
         <AccentButton
           disabled={busy || last}
           onClick={() => select(slot + 1)}
         >
-          Next position
+          {t('Next position')}
         </AccentButton>
         <AccentButton
           disabled={busy}
@@ -494,29 +554,32 @@ export function HW75LedMapping({
               : select(slot, true)
           }
         >
-          {identifying ? 'Stop identifying' : 'Identify assigned LED'}
+          {identifying ? t('Stop identifying') : t('Identify assigned LED')}
         </AccentButton>
       </Row>
       {!calibration && (
         <Row>
-          {last ? 'Assign zone' : 'Assign zone & next position'}
+          {last ? t('Assign zone') : t('Assign zone & next position')}
           {ZONES.map((name, zone) => (
             <AccentButton
               key={name}
               disabled={busy}
               onClick={() => assignZone(zone)}
             >
-              {name}
+              {t(name)}
             </AccentButton>
           ))}
         </Row>
       )}
       {!calibration && (
         <Row>
-          {zones.filter(Boolean).length} / {zones.length} LEDs assigned to zones ·{' '}
-          {retryZones
-            ? 'Save not verified'
-            : `${zoneChanges} unsaved zone changes`}
+          {t('{{assigned}} / {{total}} LEDs assigned to zones', {
+            assigned: zones.filter(Boolean).length,
+            total: zones.length,
+          })}{' '}
+          · {retryZones
+            ? t('Save not verified')
+            : t('{{count}} unsaved zone changes', {count: zoneChanges})}
           <AccentButton
             disabled={busy || (!draftZones && !retryZones)}
             onClick={() => {
@@ -524,19 +587,21 @@ export function HW75LedMapping({
               setZoneSaveState(undefined);
             }}
           >
-            Discard zone changes
+            {t('Discard zone changes')}
           </AccentButton>
           <PrimaryAccentButton disabled={!canSaveZones} onClick={saveZones}>
-            {retryZones ? 'Retry zone save' : 'Save zones'}
+            {retryZones ? t('Retry zone save') : t('Save zones')}
           </PrimaryAccentButton>
         </Row>
       )}
       {calibration && (
         <Row>
-          {calibrationChanges} position-to-index assignments changed ·{' '}
-          {retryCalibration
-            ? 'Save not verified'
-            : `${calibrationChanges} unsaved`}
+          {t('{{count}} position-to-index assignments changed', {
+            count: calibrationChanges,
+          })}{' '}
+          · {retryCalibration
+            ? t('Save not verified')
+            : t('{{count}} unsaved', {count: calibrationChanges})}
           <AccentButton
             disabled={busy || (!draftCalibration && !retryCalibration)}
             onClick={() => {
@@ -544,23 +609,26 @@ export function HW75LedMapping({
               setCalibrationSaveState(undefined);
             }}
           >
-            Discard calibration
+            {t('Discard calibration')}
           </AccentButton>
           <PrimaryAccentButton
             disabled={!canSaveCalibration}
             onClick={saveCalibration}
           >
-            {retryCalibration ? 'Retry calibration save' : 'Save calibration'}
+            {retryCalibration
+              ? t('Retry calibration save')
+              : t('Save calibration')}
           </PrimaryAccentButton>
         </Row>
       )}
       <div role="status">
-        {pending ||
-          (zoneSaveState === 'verified' && 'Zone mapping saved and verified.') ||
+        {(pending && t(pending.key, pending.values)) ||
+          (zoneSaveState === 'verified' &&
+            t('Zone mapping saved and verified.')) ||
           (calibrationSaveState === 'verified' &&
-            'LED calibration saved and verified.')}
+            t('LED calibration saved and verified.'))}
       </div>
-      {error && <div role="alert">{error}</div>}
+      {error && <div role="alert">{translateError(error)}</div>}
     </Editor>
   );
 }
