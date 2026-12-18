@@ -43,6 +43,26 @@ const KEYBOARD_Y_OFFSET = 14;
 const BOTTOM_LED_Y_SCALE = 2;
 const BOTTOM_LED_Y_OFFSET = 8;
 
+export const HW75_CALIBRATION_DEBUG_KEY = 'hw75_calibration_debug';
+
+export function isHW75CalibrationDebugEnabled(
+  search: string,
+  stored: string | null,
+): boolean {
+  const requested = new URLSearchParams(search).get(HW75_CALIBRATION_DEBUG_KEY);
+  return requested !== null ? requested === '1' : stored === '1';
+}
+
+export function readHW75CalibrationDebug(): boolean {
+  const search = window.location.search;
+  const enabled = isHW75CalibrationDebugEnabled(
+    search,
+    window.localStorage.getItem(HW75_CALIBRATION_DEBUG_KEY),
+  );
+  window.localStorage.setItem(HW75_CALIBRATION_DEBUG_KEY, enabled ? '1' : '0');
+  return enabled;
+}
+
 export function getHW75LedDiagramPosition(
   led: HW75LedPosition,
   displayWidth: number,

@@ -4,7 +4,8 @@
 >
 > - Recommended: Node.js 22+ and Bun. From `hw75-via`, run `bun install --frozen-lockfile`, then `bun run dev`.
 > - The bundled `definitions/hw75.json` is the single source of truth for HW75 `firmwareVersion` 7. Authorize the VIA keyboard and Dynamic module separately in WebHID.
-> - Under **Lighting → LED Mapping**, diagram circles are fixed positions and their labels show the assigned physical RGB LED indices. Identify each LED, choose its actual index to remap that circle (existing assignments swap), then **Save calibration** to persist the permutation in keyboard EEPROM. Zone colors and writes follow the assigned physical index; **Save zones** persists zone assignments separately. Unassigned LEDs keep following global lighting. TouchBar keys are omitted and positions 100–103 remain visible as unclassified.
+> - Under **Lighting → LED Mapping**, diagram circles are fixed positions and their labels show the assigned physical RGB LED indices. Select a LED, assign its zone, then **Save zones** to persist zone assignments; zone colors and writes follow the assigned physical index. Unassigned LEDs keep following global lighting. TouchBar keys are omitted and positions 100–103 remain visible as unclassified.
+> - Recalibration is a debug feature hidden by default. Open `?hw75_calibration_debug=1` to add the **LED Calibration** page (persisted in `localStorage`; `?hw75_calibration_debug=0` hides it again). There you can identify an LED, choose its actual RGB LED index to remap that circle (existing assignments swap), and **Save calibration** to persist the permutation in keyboard EEPROM. The calibrated mapping is also compiled into the firmware as its default.
 > - Tests: `bun run test`. The Pages build is manual; see **GitHub Pages** below.
 
 # [VIA Web Application](https://usevia.app) - Your keyboards best friend

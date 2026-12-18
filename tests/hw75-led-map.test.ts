@@ -4,6 +4,7 @@ import {
   getHW75LedDiagramPosition,
   getHW75LedRegion,
   HW75LedMap,
+  isHW75CalibrationDebugEnabled,
   isValidHW75LedCalibration,
   readHW75LedLayout,
   remapHW75LedIndex,
@@ -75,6 +76,19 @@ function keyboard(
     },
   };
 }
+
+test('keeps the calibration page behind an opt-in debug flag', () => {
+  expect(isHW75CalibrationDebugEnabled('', null)).toBe(false);
+  expect(isHW75CalibrationDebugEnabled('', '0')).toBe(false);
+  expect(isHW75CalibrationDebugEnabled('', '1')).toBe(true);
+  expect(
+    isHW75CalibrationDebugEnabled('?hw75_calibration_debug=1', '0'),
+  ).toBe(true);
+  expect(
+    isHW75CalibrationDebugEnabled('?hw75_calibration_debug=0', '1'),
+  ).toBe(false);
+  expect(isHW75CalibrationDebugEnabled('?other=1', '1')).toBe(true);
+});
 
 test('requires the marked Lighting menu and connected HW75 firmware v7', () => {
   const menu: VIAMenu = {

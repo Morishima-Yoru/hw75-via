@@ -120,6 +120,7 @@ function HW75LedDiagram({
   slotToLedIndex,
   zones,
   busy,
+  calibration,
   onSelect,
 }: {
   leds: readonly HW75LedPosition[];
@@ -128,6 +129,7 @@ function HW75LedDiagram({
   slotToLedIndex: readonly number[];
   zones: readonly number[];
   busy: boolean;
+  calibration: boolean;
   onSelect: (slot: number, identify?: boolean) => void;
 }) {
   const byRegion = {
@@ -146,11 +148,13 @@ function HW75LedDiagram({
     <>
       <p>
         Circles are fixed physical positions; each label shows the assigned RGB
-        LED index. Click a circle to identify its LED, then change the actual
-        index below to calibrate it. Assignments swap automatically so each LED
-        remains unique. Zone colors follow the assigned LED. The bottom strip
-        has 11 LEDs above the F row and two extending down each side. TouchBar
-        keys are omitted, and positions 100–103 remain visible below the map.
+        LED index. Click a circle to identify its LED
+        {calibration
+          ? ', then change the actual index below to calibrate it. Assignments swap automatically so each LED remains unique.'
+          : ', then assign a zone below.'}{' '}
+        Zone colors follow the assigned LED. The bottom strip has 11 LEDs above
+        the F row and two extending down each side. TouchBar keys are omitted,
+        and positions 100–103 remain visible below the map.
       </p>
       <KeyboardMap
         viewBox="-8 -14 248 106"
@@ -253,9 +257,11 @@ function HW75LedDiagram({
 export function HW75LedMapping({
   api,
   keyLayout,
+  calibration = false,
 }: {
   api: KeyboardAPI;
   keyLayout: readonly VIAKey[];
+  calibration?: boolean;
 }) {
   const [mapping, setMapping] = useState<HW75LedMap>();
   const [ledLayout, setLedLayout] = useState<readonly HW75LedPosition[]>();
@@ -434,6 +440,7 @@ export function HW75LedMapping({
         slotToLedIndex={slotToLedIndex}
         zones={zones}
         busy={busy}
+        calibration={calibration}
         onSelect={select}
       />
       <Row>
@@ -451,20 +458,22 @@ export function HW75LedMapping({
             ))}
           </select>
         </label>
-        <label>
-          Actual RGB LED index{' '}
-          <select
-            disabled={busy}
-            value={ledIndex}
-            onChange={(event) => assignLedIndex(Number(event.target.value))}
-          >
-            {slotToLedIndex.map((_, actualLedIndex) => (
-              <option key={actualLedIndex} value={actualLedIndex}>
-                LED {actualLedIndex}
-              </option>
-            ))}
-          </select>
-        </label>
+        {calibration && (
+          <label>
+            Actual RGB LED index{' '}
+            <select
+              disabled={busy}
+              value={ledIndex}
+              onChange={(event) => assignLedIndex(Number(event.target.value))}
+            >
+              {slotToLedIndex.map((_, actualLedIndex) => (
+                <option key={actualLedIndex} value={actualLedIndex}>
+                  LED {actualLedIndex}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <AccentButton
           disabled={busy || slot === 0}
           onClick={() => select(slot - 1)}
@@ -488,57 +497,63 @@ export function HW75LedMapping({
           {identifying ? 'Stop identifying' : 'Identify assigned LED'}
         </AccentButton>
       </Row>
-      <Row>
-        {last ? 'Assign zone' : 'Assign zone & next position'}
-        {ZONES.map((name, zone) => (
+      {!calibration && (
+        <Row>
+          {last ? 'Assign zone' : 'Assign zone & next position'}
+          {ZONES.map((name, zone) => (
+            <AccentButton
+              key={name}
+              disabled={busy}
+              onClick={() => assignZone(zone)}
+            >
+              {name}
+            </AccentButton>
+          ))}
+        </Row>
+      )}
+      {!calibration && (
+        <Row>
+          {zones.filter(Boolean).length} / {zones.length} LEDs assigned to zones ·{' '}
+          {retryZones
+            ? 'Save not verified'
+            : `${zoneChanges} unsaved zone changes`}
           <AccentButton
-            key={name}
-            disabled={busy}
-            onClick={() => assignZone(zone)}
+            disabled={busy || (!draftZones && !retryZones)}
+            onClick={() => {
+              setDraftZones(undefined);
+              setZoneSaveState(undefined);
+            }}
           >
-            {name}
+            Discard zone changes
           </AccentButton>
-        ))}
-      </Row>
-      <Row>
-        {zones.filter(Boolean).length} / {zones.length} LEDs assigned to zones ·{' '}
-        {retryZones
-          ? 'Save not verified'
-          : `${zoneChanges} unsaved zone changes`}
-        <AccentButton
-          disabled={busy || (!draftZones && !retryZones)}
-          onClick={() => {
-            setDraftZones(undefined);
-            setZoneSaveState(undefined);
-          }}
-        >
-          Discard zone changes
-        </AccentButton>
-        <PrimaryAccentButton disabled={!canSaveZones} onClick={saveZones}>
-          {retryZones ? 'Retry zone save' : 'Save zones'}
-        </PrimaryAccentButton>
-      </Row>
-      <Row>
-        {calibrationChanges} position-to-index assignments changed ·{' '}
-        {retryCalibration
-          ? 'Save not verified'
-          : `${calibrationChanges} unsaved`}
-        <AccentButton
-          disabled={busy || (!draftCalibration && !retryCalibration)}
-          onClick={() => {
-            setDraftCalibration(undefined);
-            setCalibrationSaveState(undefined);
-          }}
-        >
-          Discard calibration
-        </AccentButton>
-        <PrimaryAccentButton
-          disabled={!canSaveCalibration}
-          onClick={saveCalibration}
-        >
-          {retryCalibration ? 'Retry calibration save' : 'Save calibration'}
-        </PrimaryAccentButton>
-      </Row>
+          <PrimaryAccentButton disabled={!canSaveZones} onClick={saveZones}>
+            {retryZones ? 'Retry zone save' : 'Save zones'}
+          </PrimaryAccentButton>
+        </Row>
+      )}
+      {calibration && (
+        <Row>
+          {calibrationChanges} position-to-index assignments changed ·{' '}
+          {retryCalibration
+            ? 'Save not verified'
+            : `${calibrationChanges} unsaved`}
+          <AccentButton
+            disabled={busy || (!draftCalibration && !retryCalibration)}
+            onClick={() => {
+              setDraftCalibration(undefined);
+              setCalibrationSaveState(undefined);
+            }}
+          >
+            Discard calibration
+          </AccentButton>
+          <PrimaryAccentButton
+            disabled={!canSaveCalibration}
+            onClick={saveCalibration}
+          >
+            {retryCalibration ? 'Retry calibration save' : 'Save calibration'}
+          </PrimaryAccentButton>
+        </Row>
+      )}
       <div role="status">
         {pending ||
           (zoneSaveState === 'verified' && 'Zone mapping saved and verified.') ||

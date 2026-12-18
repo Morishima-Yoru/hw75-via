@@ -27,7 +27,10 @@ import {
   getSelectedKeyboardAPI,
 } from 'src/store/devicesSlice';
 import {getSelectedFirmwareVersion} from 'src/store/firmwareSlice';
-import {supportsHW75Mapping} from './hw75-led-map';
+import {
+  readHW75CalibrationDebug,
+  supportsHW75Mapping,
+} from './hw75-led-map';
 import {HW75LedMapping} from './hw75-led-mapping';
 import {
   getSelectedCustomMenuData,
@@ -213,6 +216,7 @@ export const Pane: React.FC<Props> = (props: any) => {
       ? getSelectedKeyboardAPI(state)
       : null,
   );
+  const [calibrationDebug] = useState(readHW75CalibrationDebug);
   if (mappingApi && menus.length && selectedDefinition) {
     menus.push({
       label: 'LED Mapping',
@@ -224,6 +228,19 @@ export const Pane: React.FC<Props> = (props: any) => {
         />
       ),
     });
+    if (calibrationDebug) {
+      menus.push({
+        label: 'LED Calibration',
+        Menu: () => (
+          <HW75LedMapping
+            key={mappingApi.kbAddr}
+            api={mappingApi}
+            keyLayout={selectedDefinition.layouts.keys}
+            calibration
+          />
+        ),
+      });
+    }
   }
 
   // Resolve the current menu rather than retaining another device's API.
