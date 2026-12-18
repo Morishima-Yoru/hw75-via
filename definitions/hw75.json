@@ -36,7 +36,7 @@
               "type": "range",
               "options": [0, 255],
               "content": ["id_qmk_rgb_matrix_effect_speed", 3, 3],
-              "showIf": "({id_qmk_rgb_matrix_effect} != 0 && {id_qmk_rgb_matrix_effect} != 1) || {id_hw75_bottom_mode} >= 3 || {id_hw75_right_mode} >= 3"
+              "showIf": "{id_qmk_rgb_matrix_effect} != 0 && {id_qmk_rgb_matrix_effect} != 1"
             },
             {
               "label": "Color",
@@ -57,17 +57,19 @@
         {
           "label": "Bottom",
           "content": [
-            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner"], "content": ["id_hw75_bottom_mode", 0, 10]},
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing"], "content": ["id_hw75_bottom_mode", 0, 10]},
             {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_bottom_brightness", 0, 11], "showIf": "{id_hw75_bottom_mode} != 2"},
-            {"label": "Color", "type": "color", "content": ["id_hw75_bottom_color", 0, 12], "showIf": "{id_hw75_bottom_mode} == 1 || {id_hw75_bottom_mode} == 3 || {id_hw75_bottom_mode} == 6"}
+            {"label": "Color", "type": "color", "content": ["id_hw75_bottom_color", 0, 12], "showIf": "{id_hw75_bottom_mode} == 1 || {id_hw75_bottom_mode} == 3 || {id_hw75_bottom_mode} == 6 || {id_hw75_bottom_mode} == 7 || {id_hw75_bottom_mode} == 8 || {id_hw75_bottom_mode} == 9 || {id_hw75_bottom_mode} == 10"},
+            {"label": "Speed (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_bottom_speed", 0, 17], "showIf": "{id_hw75_bottom_mode} >= 3"}
           ]
         },
         {
           "label": "Right Strip",
           "content": [
-            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner"], "content": ["id_hw75_right_mode", 0, 13]},
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing"], "content": ["id_hw75_right_mode", 0, 13]},
             {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_right_brightness", 0, 14], "showIf": "{id_hw75_right_mode} != 2"},
-            {"label": "Color", "type": "color", "content": ["id_hw75_right_color", 0, 15], "showIf": "{id_hw75_right_mode} == 1 || {id_hw75_right_mode} == 3 || {id_hw75_right_mode} == 6"}
+            {"label": "Color", "type": "color", "content": ["id_hw75_right_color", 0, 15], "showIf": "{id_hw75_right_mode} == 1 || {id_hw75_right_mode} == 3 || {id_hw75_right_mode} == 6 || {id_hw75_right_mode} == 7 || {id_hw75_right_mode} == 8 || {id_hw75_right_mode} == 9 || {id_hw75_right_mode} == 10"},
+            {"label": "Speed (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_right_speed", 0, 18], "showIf": "{id_hw75_right_mode} >= 3"}
           ]
         },
         {
