@@ -2,7 +2,7 @@
   "name": "HelloWorld75",
   "vendorId": "0x1337",
   "productId": "0x0113",
-  "firmwareVersion": 7,
+  "firmwareVersion": 8,
   "menus": [
     {
       "label": "Lighting",
@@ -60,7 +60,14 @@
             {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing"], "content": ["id_hw75_bottom_mode", 0, 10]},
             {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_bottom_brightness", 0, 11], "showIf": "{id_hw75_bottom_mode} != 2"},
             {"label": "Color", "type": "color", "content": ["id_hw75_bottom_color", 0, 12], "showIf": "{id_hw75_bottom_mode} == 1 || {id_hw75_bottom_mode} == 3 || {id_hw75_bottom_mode} == 6 || {id_hw75_bottom_mode} == 7 || {id_hw75_bottom_mode} == 8 || {id_hw75_bottom_mode} == 9 || {id_hw75_bottom_mode} == 10"},
-            {"label": "Speed (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_bottom_speed", 0, 17], "showIf": "{id_hw75_bottom_mode} >= 3"}
+            {
+              "showIf": "{id_firmware_version} >= 8",
+              "content": [
+                {"label": "Blink on time (ms)", "type": "range", "options": [50, 5000], "content": ["id_hw75_bottom_blink_on", 0, 25], "showIf": "{id_hw75_bottom_mode} == 7"},
+                {"label": "Blink off time (ms)", "type": "range", "options": [50, 5000], "content": ["id_hw75_bottom_blink_off", 0, 26], "showIf": "{id_hw75_bottom_mode} == 7"}
+              ]
+            },
+            {"label": "Speed (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_bottom_speed", 0, 17], "showIf": "{id_hw75_bottom_mode} >= 3 && {id_hw75_bottom_mode} != 7"}
           ]
         },
         {
@@ -69,7 +76,14 @@
             {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing"], "content": ["id_hw75_right_mode", 0, 13]},
             {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_right_brightness", 0, 14], "showIf": "{id_hw75_right_mode} != 2"},
             {"label": "Color", "type": "color", "content": ["id_hw75_right_color", 0, 15], "showIf": "{id_hw75_right_mode} == 1 || {id_hw75_right_mode} == 3 || {id_hw75_right_mode} == 6 || {id_hw75_right_mode} == 7 || {id_hw75_right_mode} == 8 || {id_hw75_right_mode} == 9 || {id_hw75_right_mode} == 10"},
-            {"label": "Speed (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_right_speed", 0, 18], "showIf": "{id_hw75_right_mode} >= 3"}
+            {
+              "showIf": "{id_firmware_version} >= 8",
+              "content": [
+                {"label": "Blink on time (ms)", "type": "range", "options": [50, 5000], "content": ["id_hw75_right_blink_on", 0, 27], "showIf": "{id_hw75_right_mode} == 7"},
+                {"label": "Blink off time (ms)", "type": "range", "options": [50, 5000], "content": ["id_hw75_right_blink_off", 0, 28], "showIf": "{id_hw75_right_mode} == 7"}
+              ]
+            },
+            {"label": "Speed (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_right_speed", 0, 18], "showIf": "{id_hw75_right_mode} >= 3 && {id_hw75_right_mode} != 7"}
           ]
         },
         {

@@ -11,7 +11,7 @@ import type {KeyboardAPI} from 'src/utils/keyboard-api';
 export const HW75_LED_COUNT = 104;
 const LED_COUNT = HW75_LED_COUNT;
 const MAP_BYTES = Math.ceil(LED_COUNT / 4);
-const SIGNATURE = [0x75, 7, LED_COUNT];
+const SIGNATURE = [0x75, 8, LED_COUNT];
 const MAP_ID = 20;
 const IDENTIFY_ID = 21;
 const LAYOUT_ID = 22;
@@ -103,7 +103,7 @@ export function supportsHW75Mapping(
     device?.vendorId === 0x1337 &&
     device.productId === 0x0113 &&
     device.protocol >= 11 &&
-    firmwareVersion === 7 &&
+    firmwareVersion === 8 &&
     menu.label === 'Lighting' &&
     hasTopMode(menu)
   );
@@ -121,7 +121,7 @@ export async function readHW75LedLayout(
       reply[LAYOUT_VERSION_OFFSET] !== LAYOUT_VERSION ||
       reply.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
     ) {
-      throw new Error('Invalid HW75 LED layout response. Check firmware v7.');
+      throw new Error('Invalid HW75 LED layout response. Check firmware v8.');
     }
     const count = Math.min(LAYOUT_CHUNK_LEDS, LED_COUNT - start);
     for (let i = 0; i < count; i++) {
@@ -214,7 +214,7 @@ export async function readHW75LedCalibration(
       reply.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
     ) {
       throw new Error(
-        'Invalid HW75 LED calibration response. Check firmware v7.',
+        'Invalid HW75 LED calibration response. Check firmware v8.',
       );
     }
     const count = Math.min(CALIBRATION_CHUNK_LEDS, LED_COUNT - start);
@@ -249,7 +249,7 @@ export class HW75LedMap {
       !SIGNATURE.every((byte, i) => reply[1 + MAP_BYTES + i] === byte) ||
       Array.from(reply).some((b) => !Number.isInteger(b) || b < 0 || b > 255)
     ) {
-      throw new Error('Invalid HW75 LED mapping response. Check firmware v7.');
+      throw new Error('Invalid HW75 LED mapping response. Check firmware v8.');
     }
     const zones = Array.from(
       {length: LED_COUNT},

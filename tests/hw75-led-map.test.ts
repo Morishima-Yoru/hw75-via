@@ -34,7 +34,7 @@ function makeLayoutReply(start: number) {
 }
 
 function keyboard(
-  reply = [20, ...Array(26).fill(0), 0x75, 7, 104],
+  reply = [20, ...Array(26).fill(0), 0x75, 8, 104],
   getLayoutReply = makeLayoutReply,
   initialCalibration = Array.from({length: 104}, (_, index) => index),
 ) {
@@ -90,7 +90,7 @@ test('keeps the calibration page behind an opt-in debug flag', () => {
   expect(isHW75CalibrationDebugEnabled('?other=1', '1')).toBe(true);
 });
 
-test('requires the marked Lighting menu and connected HW75 firmware v7', () => {
+test('requires the marked Lighting menu and connected HW75 firmware v8', () => {
   const menu: VIAMenu = {
     label: 'Lighting',
     content: [
@@ -103,8 +103,8 @@ test('requires the marked Lighting menu and connected HW75 firmware v7', () => {
     ],
   };
   const device = {vendorId: 0x1337, productId: 0x0113, protocol: 11};
-  expect(supportsHW75Mapping(menu, device, 7)).toBe(true);
-  for (const version of [undefined, 3, 4, 5, 6]) {
+  expect(supportsHW75Mapping(menu, device, 8)).toBe(true);
+  for (const version of [undefined, 3, 4, 5, 6, 7]) {
     expect(supportsHW75Mapping(menu, device, version)).toBe(false);
   }
   for (const other of [{vendorId: 0}, {productId: 0}, {protocol: 9}]) {
