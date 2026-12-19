@@ -29,21 +29,10 @@
                 "Cycle All",
                 "Cycle Left/Right",
                 "Cycle Up/Down",
-                "Rainbow Moving Chevron",
-                "Rainbow Beacon",
                 "Flower Blooming",
-                "Raindrops",
-                "Hue Breathing",
-                "Hue Pendulum",
-                "Hue Wave",
                 "Pixel Rain",
-                "Pixel Flow",
                 "Typing Heatmap",
-                "Digital Rain",
-                "Solid Reactive",
-                "Splash",
-                "Starlight",
-                "Riverflow"
+                "Splash"
               ]
             },
             {
@@ -64,9 +53,9 @@
         {
           "label": "Top",
           "content": [
-            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing", "Duotone split", "Plasma interference", "Radial ripple", "2D plasma drift", "Heartbeat", "Meteor shower", "Comet", "Fireflies", "Firework burst", "Ember flame", "Tide", "Aurora", "Radar sweep", "Snake", "Hacker terminal", "VU meter", "Key ripple", "Typing heat"], "content": ["id_hw75_top_mode", 0, 7]},
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing", "Duotone split", "Plasma interference", "Radial ripple", "2D plasma drift", "Heartbeat", "Meteor shower", "Comet", "Fireflies", "Firework burst", "Ember flame", "Tide", "Aurora", "Radar sweep", "Key ripple", "Typing heat"], "content": ["id_hw75_top_mode", 0, 7]},
             {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_top_brightness", 0, 8], "showIf": "{id_hw75_top_mode} != 0 && {id_hw75_top_mode} != 2"},
-            {"label": "Color", "type": "color", "content": ["id_hw75_top_color", 0, 9], "showIf": "{id_hw75_top_mode} == 1 || {id_hw75_top_mode} == 3 || {id_hw75_top_mode} == 6 || {id_hw75_top_mode} == 7 || {id_hw75_top_mode} == 8 || {id_hw75_top_mode} == 9 || {id_hw75_top_mode} == 10 || {id_hw75_top_mode} == 12 || {id_hw75_top_mode} == 13 || {id_hw75_top_mode} == 14 || {id_hw75_top_mode} == 15 || {id_hw75_top_mode} == 16 || {id_hw75_top_mode} == 17 || {id_hw75_top_mode} == 18 || {id_hw75_top_mode} == 19 || {id_hw75_top_mode} == 20 || {id_hw75_top_mode} == 21 || {id_hw75_top_mode} == 22 || {id_hw75_top_mode} == 23 || {id_hw75_top_mode} == 24 || {id_hw75_top_mode} == 25 || {id_hw75_top_mode} == 26 || {id_hw75_top_mode} == 27 || {id_hw75_top_mode} == 28 || {id_hw75_top_mode} == 29"},
+            {"label": "Color", "type": "color", "content": ["id_hw75_top_color", 0, 9], "showIf": "{id_hw75_top_mode} == 1 || {id_hw75_top_mode} == 3 || {id_hw75_top_mode} == 6 || {id_hw75_top_mode} == 7 || {id_hw75_top_mode} == 8 || {id_hw75_top_mode} == 9 || {id_hw75_top_mode} == 10 || {id_hw75_top_mode} == 12 || {id_hw75_top_mode} == 13 || {id_hw75_top_mode} == 14 || {id_hw75_top_mode} == 15 || {id_hw75_top_mode} == 16 || {id_hw75_top_mode} == 17 || {id_hw75_top_mode} == 18 || {id_hw75_top_mode} == 19 || {id_hw75_top_mode} == 20 || {id_hw75_top_mode} == 21 || {id_hw75_top_mode} == 22 || {id_hw75_top_mode} == 23 || {id_hw75_top_mode} == 24 || {id_hw75_top_mode} == 25 || {id_hw75_top_mode} == 26"},
             {
               "showIf": "{id_firmware_version} >= 8",
               "content": [
@@ -80,9 +69,9 @@
         {
           "label": "Bottom",
           "content": [
-            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing", "Duotone split", "Plasma interference", "Radial ripple", "2D plasma drift", "Heartbeat", "Meteor shower", "Comet", "Fireflies", "Firework burst", "Ember flame", "Tide", "Aurora", "Radar sweep", "Snake", "Hacker terminal", "VU meter", "Key ripple", "Typing heat"], "content": ["id_hw75_bottom_mode", 0, 10]},
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing", "Duotone split", "Plasma interference", "Radial ripple", "2D plasma drift", "Heartbeat", "Meteor shower", "Comet", "Fireflies", "Firework burst", "Ember flame", "Tide", "Aurora", "Radar sweep", "Key ripple", "Typing heat"], "content": ["id_hw75_bottom_mode", 0, 10]},
             {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_bottom_brightness", 0, 11], "showIf": "{id_hw75_bottom_mode} != 0 && {id_hw75_bottom_mode} != 2"},
-            {"label": "Color", "type": "color", "content": ["id_hw75_bottom_color", 0, 12], "showIf": "{id_hw75_bottom_mode} == 1 || {id_hw75_bottom_mode} == 3 || {id_hw75_bottom_mode} == 6 || {id_hw75_bottom_mode} == 7 || {id_hw75_bottom_mode} == 8 || {id_hw75_bottom_mode} == 9 || {id_hw75_bottom_mode} == 10 || {id_hw75_bottom_mode} == 12 || {id_hw75_bottom_mode} == 13 || {id_hw75_bottom_mode} == 14 || {id_hw75_bottom_mode} == 15 || {id_hw75_bottom_mode} == 16 || {id_hw75_bottom_mode} == 17 || {id_hw75_bottom_mode} == 18 || {id_hw75_bottom_mode} == 19 || {id_hw75_bottom_mode} == 20 || {id_hw75_bottom_mode} == 21 || {id_hw75_bottom_mode} == 22 || {id_hw75_bottom_mode} == 23 || {id_hw75_bottom_mode} == 24 || {id_hw75_bottom_mode} == 25 || {id_hw75_bottom_mode} == 26 || {id_hw75_bottom_mode} == 27 || {id_hw75_bottom_mode} == 28 || {id_hw75_bottom_mode} == 29"},
+            {"label": "Color", "type": "color", "content": ["id_hw75_bottom_color", 0, 12], "showIf": "{id_hw75_bottom_mode} == 1 || {id_hw75_bottom_mode} == 3 || {id_hw75_bottom_mode} == 6 || {id_hw75_bottom_mode} == 7 || {id_hw75_bottom_mode} == 8 || {id_hw75_bottom_mode} == 9 || {id_hw75_bottom_mode} == 10 || {id_hw75_bottom_mode} == 12 || {id_hw75_bottom_mode} == 13 || {id_hw75_bottom_mode} == 14 || {id_hw75_bottom_mode} == 15 || {id_hw75_bottom_mode} == 16 || {id_hw75_bottom_mode} == 17 || {id_hw75_bottom_mode} == 18 || {id_hw75_bottom_mode} == 19 || {id_hw75_bottom_mode} == 20 || {id_hw75_bottom_mode} == 21 || {id_hw75_bottom_mode} == 22 || {id_hw75_bottom_mode} == 23 || {id_hw75_bottom_mode} == 24 || {id_hw75_bottom_mode} == 25 || {id_hw75_bottom_mode} == 26"},
             {
               "showIf": "{id_firmware_version} >= 8",
               "content": [
@@ -96,9 +85,9 @@
         {
           "label": "Right Strip",
           "content": [
-            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing", "Duotone split", "Plasma interference", "Radial ripple", "2D plasma drift", "Heartbeat", "Meteor shower", "Comet", "Fireflies", "Firework burst", "Ember flame", "Tide", "Aurora", "Radar sweep", "Snake", "Hacker terminal", "VU meter", "Key ripple", "Typing heat"], "content": ["id_hw75_right_mode", 0, 13]},
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing", "Duotone split", "Plasma interference", "Radial ripple", "2D plasma drift", "Heartbeat", "Meteor shower", "Comet", "Fireflies", "Firework burst", "Ember flame", "Tide", "Aurora", "Radar sweep", "Key ripple", "Typing heat"], "content": ["id_hw75_right_mode", 0, 13]},
             {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_right_brightness", 0, 14], "showIf": "{id_hw75_right_mode} != 0 && {id_hw75_right_mode} != 2"},
-            {"label": "Color", "type": "color", "content": ["id_hw75_right_color", 0, 15], "showIf": "{id_hw75_right_mode} == 1 || {id_hw75_right_mode} == 3 || {id_hw75_right_mode} == 6 || {id_hw75_right_mode} == 7 || {id_hw75_right_mode} == 8 || {id_hw75_right_mode} == 9 || {id_hw75_right_mode} == 10 || {id_hw75_right_mode} == 12 || {id_hw75_right_mode} == 13 || {id_hw75_right_mode} == 14 || {id_hw75_right_mode} == 15 || {id_hw75_right_mode} == 16 || {id_hw75_right_mode} == 17 || {id_hw75_right_mode} == 18 || {id_hw75_right_mode} == 19 || {id_hw75_right_mode} == 20 || {id_hw75_right_mode} == 21 || {id_hw75_right_mode} == 22 || {id_hw75_right_mode} == 23 || {id_hw75_right_mode} == 24 || {id_hw75_right_mode} == 25 || {id_hw75_right_mode} == 26 || {id_hw75_right_mode} == 27 || {id_hw75_right_mode} == 28 || {id_hw75_right_mode} == 29"},
+            {"label": "Color", "type": "color", "content": ["id_hw75_right_color", 0, 15], "showIf": "{id_hw75_right_mode} == 1 || {id_hw75_right_mode} == 3 || {id_hw75_right_mode} == 6 || {id_hw75_right_mode} == 7 || {id_hw75_right_mode} == 8 || {id_hw75_right_mode} == 9 || {id_hw75_right_mode} == 10 || {id_hw75_right_mode} == 12 || {id_hw75_right_mode} == 13 || {id_hw75_right_mode} == 14 || {id_hw75_right_mode} == 15 || {id_hw75_right_mode} == 16 || {id_hw75_right_mode} == 17 || {id_hw75_right_mode} == 18 || {id_hw75_right_mode} == 19 || {id_hw75_right_mode} == 20 || {id_hw75_right_mode} == 21 || {id_hw75_right_mode} == 22 || {id_hw75_right_mode} == 23 || {id_hw75_right_mode} == 24 || {id_hw75_right_mode} == 25 || {id_hw75_right_mode} == 26"},
             {
               "showIf": "{id_firmware_version} >= 8",
               "content": [
