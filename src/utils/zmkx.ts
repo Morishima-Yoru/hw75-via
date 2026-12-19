@@ -3,6 +3,7 @@ import type {
   DynamicVersion,
   KnobConfig,
   KnobDemoConfig,
+  KnobLayout,
   KnobPref,
   KnobPrefUpdate,
   MotorState,
@@ -17,6 +18,7 @@ export type {
   DynamicVersion,
   KnobConfig,
   KnobDemoConfig,
+  KnobLayout,
   KnobMode,
   KnobPref,
   KnobPrefUpdate,
@@ -36,6 +38,7 @@ import {
   imageRequest,
   INVALID_REPLY,
   readKnobConfigReply,
+  readKnobLayoutReply,
   readKnobPrefReply,
   readKnobSetConfigReply,
   readMotorStateReply,
@@ -51,6 +54,7 @@ import {
   reports,
   rgbControlRequest,
   setKnobConfigRequest,
+  setKnobLayoutRequest,
   setRgbIndicatorRequest,
   setRgbStateRequest,
   updateKnobPrefRequest,
@@ -80,6 +84,7 @@ export type DynamicDriver = {
   knob: {
     getConfig(): Promise<KnobConfig>;
     setDemoConfig(config: KnobDemoConfig): Promise<KnobConfig>;
+    setLayout(layout: KnobLayout): Promise<KnobConfig>;
     updatePref(pref: KnobPrefUpdate): Promise<KnobPref>;
   };
   rgb: {
@@ -338,6 +343,14 @@ export async function connectDynamic(
         return exchange(
           setKnobConfigRequest(config),
           readKnobSetConfigReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async setLayout(layout) {
+        requireFeature('knobLayout', 'knob layout');
+        return exchange(
+          setKnobLayoutRequest(layout),
+          readKnobLayoutReply,
           COMMAND_TIMEOUT_MS,
         );
       },

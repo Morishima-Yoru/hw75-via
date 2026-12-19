@@ -9,6 +9,7 @@ import {
   getRgbStateRequest,
   imageRequest,
   readKnobConfigReply,
+  readKnobLayoutReply,
   readKnobPrefReply,
   readKnobSetConfigReply,
   readMotorStateReply,
@@ -22,6 +23,7 @@ import {
   reports,
   rgbControlRequest,
   setKnobConfigRequest,
+  setKnobLayoutRequest,
   setRgbIndicatorRequest,
   setRgbStateRequest,
   updateKnobPrefRequest,
@@ -90,7 +92,7 @@ const fullVersion = replyMessage(1, 3, [
   ...pbText(3, 'A'),
   ...pbBytes(
     4,
-    [1, 5, 6, 2, 3, 4, 7, 8].flatMap((id) => pbBool(id, true)),
+    [1, 5, 6, 2, 3, 4, 7, 8, 9].flatMap((id) => pbBool(id, true)),
   ),
 ]);
 
@@ -363,6 +365,9 @@ test('encodes typed requests for the existing ZMKX actions', () => {
   expect([...setKnobConfigRequest({demo: true, mode: 4})]).toEqual([
     8, 8, 4, 26, 4, 8, 1, 16, 4,
   ]);
+  expect([...setKnobLayoutRequest({order: [2, 0, 1], disabled: [1]})]).toEqual([
+    12, 8, 12, 74, 8, 8, 2, 8, 0, 8, 1, 16, 1,
+  ]);
   expect([
     ...updateKnobPrefRequest({
       layerId: 2,
@@ -377,6 +382,18 @@ test('encodes typed requests for the existing ZMKX actions', () => {
 test('validates request inputs before encoding', () => {
   expect(() => setKnobConfigRequest({demo: true, mode: 8})).toThrow(
     'Invalid knob mode',
+  );
+  expect(() => setKnobLayoutRequest({order: [], disabled: []})).toThrow(
+    'knob layer order',
+  );
+  expect(() => setKnobLayoutRequest({order: [0, 0], disabled: []})).toThrow(
+    'knob layer order',
+  );
+  expect(() => setKnobLayoutRequest({order: [0], disabled: [1, 1]})).toThrow(
+    'knob layer disabled list',
+  );
+  expect(() => setKnobLayoutRequest({order: [0], disabled: [-1]})).toThrow(
+    'knob layer disabled list',
   );
   expect(() =>
     updateKnobPrefRequest({layerId: 0, active: true, ppr: 7}),
@@ -481,6 +498,42 @@ test('decodes motor, knob, RGB and indicator replies', () => {
     mode: 2,
     ppr: 24,
     torqueLimit: 1.5,
+  });
+  const layoutFields = [
+    ...pbBool(1, false),
+    ...pbUint(2, 2),
+    ...pbBytes(5, [
+      ...pbUint(1, 1),
+      ...pbText(2, 'Scroll'),
+      ...pbBool(3, false),
+      ...pbBool(7, true),
+    ]),
+    ...pbBytes(5, [
+      ...pbUint(1, 0),
+      ...pbText(2, 'Volume'),
+      ...pbBool(3, false),
+      ...pbBool(7, false),
+    ]),
+  ];
+  expect(
+    readKnobLayoutReply(Uint8Array.from(replyBody(12, 10, layoutFields))),
+  ).toEqual({
+    demo: false,
+    mode: 2,
+    prefs: [
+      {
+        layerId: 1,
+        layerName: 'Scroll',
+        active: false,
+        disabled: true,
+      },
+      {
+        layerId: 0,
+        layerName: 'Volume',
+        active: false,
+        disabled: false,
+      },
+    ],
   });
 
   const rgbFields = [
@@ -606,7 +659,8 @@ test('driver serializes concurrent commands and decodes every capability', async
   const driver = await connectDynamic(hid, session);
   expect(driver.supports('rgb')).toBe(true);
   expect(driver.supports('knobPrefs')).toBe(true);
-  expect([...driver.rawFeatures]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(driver.supports('knobLayout')).toBe(true);
+  expect([...driver.rawFeatures]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   expect([...driver.features]).toEqual([
     'rgb',
     'eink',
@@ -616,6 +670,7 @@ test('driver serializes concurrent commands and decodes every capability', async
     'rgbIndicator',
     'knobProfileSwitch',
     'knobSpringReport',
+    'knobLayout',
   ]);
 
   const motorFields = [
@@ -655,6 +710,7 @@ test('driver serializes concurrent commands and decodes every capability', async
     replyMessage(3, 5, knobFields),
     replyMessage(4, 5, knobFields),
     replyMessage(9, 8, prefFields),
+    replyMessage(12, 10, knobFields),
     replyMessage(5, 6, rgbFields),
     replyMessage(6, 6, rgbFields),
     replyMessage(8, 6, rgbFields),
@@ -681,6 +737,7 @@ test('driver serializes concurrent commands and decodes every capability', async
       ppr: 24,
       torqueLimit: 1.5,
     }),
+    driver.knob.setLayout({order: [0], disabled: [0]}),
     driver.rgb.control(12),
     driver.rgb.getState(),
     driver.rgb.setState({
@@ -724,20 +781,21 @@ test('driver serializes concurrent commands and decodes every capability', async
     ppr: 24,
     torqueLimit: 1.5,
   });
-  for (let index = 4; index <= 6; index++) {
+  expect(results[4].prefs[0].layerId).toBe(0);
+  for (let index = 5; index <= 7; index++) {
     expect(results[index]).toEqual({
       on: true,
       color: {h: 120, s: 80, b: 60},
       effect: 1,
     });
   }
-  expect(results[7]).toEqual({
+  expect(results[8]).toEqual({
     enable: true,
     brightnessActive: 200,
     brightnessInactive: 12,
   });
-  expect(results[8]).toEqual(results[7]);
-  expect(requestActions).toEqual([2, 3, 4, 9, 5, 6, 8, 10, 11]);
+  expect(results[9]).toEqual(results[8]);
+  expect(requestActions).toEqual([2, 3, 4, 9, 12, 5, 6, 8, 10, 11]);
   session.abort();
 });
 
@@ -747,6 +805,7 @@ test('driver validates capabilities and inputs without closing the session', asy
   for (const call of [
     () => driver.motor.getState(),
     () => driver.knob.getConfig(),
+    () => driver.knob.setLayout({order: [0], disabled: []}),
     () => driver.rgb.getState(),
     () => driver.rgb.getIndicator(),
   ]) {
@@ -760,6 +819,9 @@ test('driver validates capabilities and inputs without closing the session', asy
   await expect(
     fullDriver.knob.updatePref({layerId: 0, active: true, ppr: 1}),
   ).rejects.toThrow('PPR');
+  await expect(
+    fullDriver.knob.setLayout({order: [], disabled: []}),
+  ).rejects.toThrow('knob layer order');
   await expect(fullDriver.rgb.setIndicator({})).rejects.toThrow(
     'No RGB indicator',
   );

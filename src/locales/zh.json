@@ -1258,5 +1258,10 @@
   "Please disable test mode before making settings.": "請先關閉測試模式以進行設定。",
   "No knob layer preferences available.": "沒有可用的旋鈕圖層偏好設定。",
   "Unknown feature IDs: {{ids}}": "未知功能 ID：{{ids}}",
-  "This feature is only for testing the motor in different modes. When enabled, the knob will pause reporting keys to prevent accidental input.": "這個功能僅用於測試馬達在不同模式下是否正常運作。啟用後，旋鈕將暫停回報按鍵，以避免誤操作。"
+  "This feature is only for testing the motor in different modes. When enabled, the knob will pause reporting keys to prevent accidental input.": "這個功能僅用於測試馬達在不同模式下是否正常運作。啟用後，旋鈕將暫停回報按鍵，以避免誤操作。",
+  "Knob functions": "旋鈕功能",
+  "Move earlier": "往前移",
+  "Move later": "往後移",
+  "Cannot update knob layout.": "無法更新旋鈕功能設定。",
+  "This knob function is disabled.": "此旋鈕功能已停用。"
 }

@@ -82,6 +82,7 @@ export const FEATURE_IDS = {
   rgbIndicator: 6,
   knobProfileSwitch: 7,
   knobSpringReport: 8,
+  knobLayout: 9,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -94,6 +95,7 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   6: 'rgbIndicator',
   7: 'knobProfileSwitch',
   8: 'knobSpringReport',
+  9: 'knobLayout',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -133,12 +135,18 @@ export type KnobPref = {
   mode?: KnobMode;
   ppr?: number;
   torqueLimit?: number;
+  disabled?: boolean;
 };
 
 export type KnobConfig = {
   demo: boolean;
   mode: KnobMode;
   prefs: KnobPref[];
+};
+
+export type KnobLayout = {
+  order: number[];
+  disabled: number[];
 };
 
 export type KnobDemoConfig = {
@@ -348,6 +356,7 @@ function readKnobPref(fields: WireField[]): KnobPref {
   const mode = enumField(fields, 4, KNOB_MODES, false);
   const ppr = uintField(fields, 5, false);
   const torqueLimit = floatField(fields, 6, false);
+  const disabled = boolField(fields, 7, false);
   return {
     layerId: uintField(fields, 1, true)!,
     ...(layerName !== undefined ? {layerName} : {}),
@@ -355,6 +364,7 @@ function readKnobPref(fields: WireField[]): KnobPref {
     ...(mode !== undefined ? {mode} : {}),
     ...(ppr !== undefined ? {ppr} : {}),
     ...(torqueLimit !== undefined ? {torqueLimit} : {}),
+    ...(disabled !== undefined ? {disabled} : {}),
   };
 }
 
@@ -384,6 +394,10 @@ export function readKnobSetConfigReply(body: Uint8Array): KnobConfig {
 
 export function readKnobPrefReply(body: Uint8Array): KnobPref {
   return readKnobPref(replyPayload(body, 9, 8));
+}
+
+export function readKnobLayoutReply(body: Uint8Array): KnobConfig {
+  return readKnobConfig(replyPayload(body, 12, 10));
 }
 
 function readRgbState(fields: WireField[]): RgbState {
@@ -520,6 +534,33 @@ export function setKnobConfigRequest(config: KnobDemoConfig) {
   appendBoolField(payload, 1, config.demo);
   appendUintField(payload, 2, config.mode);
   return request(4, 3, new Uint8Array(payload));
+}
+
+export function setKnobLayoutRequest(layout: KnobLayout) {
+  if (!layout || typeof layout !== 'object') {
+    throw new Error('Invalid knob layout.');
+  }
+  const layerIds = (value: unknown, label: string, allowEmpty: boolean) => {
+    if (!Array.isArray(value) || (!allowEmpty && value.length === 0)) {
+      throw new Error(`Invalid knob layer ${label}.`);
+    }
+    const ids: number[] = [];
+    const seen = new Set<number>();
+    for (const id of value) {
+      if (!Number.isInteger(id) || id < 0 || id > 0xffffffff || seen.has(id)) {
+        throw new Error(`Invalid knob layer ${label}.`);
+      }
+      seen.add(id);
+      ids.push(id);
+    }
+    return ids;
+  };
+  const order = layerIds(layout.order, 'order', false);
+  const disabled = layerIds(layout.disabled, 'disabled list', true);
+  const payload: number[] = [];
+  for (const layerId of order) appendUintField(payload, 1, layerId);
+  for (const layerId of disabled) appendUintField(payload, 2, layerId);
+  return request(12, 9, new Uint8Array(payload));
 }
 
 export function updateKnobPrefRequest(pref: KnobPrefUpdate) {

@@ -1258,5 +1258,10 @@
   "Please disable test mode before making settings.": "Please disable test mode before making settings.",
   "No knob layer preferences available.": "No knob layer preferences available.",
   "Unknown feature IDs: {{ids}}": "Unknown feature IDs: {{ids}}",
-  "This feature is only for testing the motor in different modes. When enabled, the knob will pause reporting keys to prevent accidental input.": "This feature is only for testing the motor in different modes. When enabled, the knob will pause reporting keys to prevent accidental input."
+  "This feature is only for testing the motor in different modes. When enabled, the knob will pause reporting keys to prevent accidental input.": "This feature is only for testing the motor in different modes. When enabled, the knob will pause reporting keys to prevent accidental input.",
+  "Knob functions": "Knob functions",
+  "Move earlier": "Move earlier",
+  "Move later": "Move later",
+  "Cannot update knob layout.": "Cannot update knob layout.",
+  "This knob function is disabled.": "This knob function is disabled."
 }

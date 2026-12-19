@@ -32,12 +32,13 @@ const FEATURE_NAMES: readonly {key: string; label: string}[] = [
   {key: 'knobPrefs', label: 'Knob preferences'},
   {key: 'knobProfileSwitch', label: 'Knob profile switch'},
   {key: 'knobSpringReport', label: 'Knob spring report'},
+  {key: 'knobLayout', label: 'Knob layout'},
 ];
 
 export function DynamicDeviceTab({driver}: {driver: DynamicDriver}) {
   const {t} = useTranslation();
   const hex = (value: number) => value.toString(16).padStart(4, '0');
-  const unknownFeatures = [...driver.rawFeatures].filter((id) => id > 8);
+  const unknownFeatures = [...driver.rawFeatures].filter((id) => id > 9);
 
   return (
     <div style={{display: 'grid', gap: '16px'}}>

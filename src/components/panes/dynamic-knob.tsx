@@ -65,6 +65,43 @@ const ChartLegend = styled.div`
   opacity: 0.9;
 `;
 
+const FunctionList = styled.div`
+  display: grid;
+  gap: 8px;
+  width: 100%;
+`;
+
+const FunctionRow = styled.div<{$selected: boolean; $disabled: boolean}>`
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid
+    ${({$selected}) =>
+      $selected ? 'var(--color_accent)' : 'var(--border_color_cell)'};
+  border-radius: 6px;
+  background: ${({$selected}) =>
+    $selected ? 'var(--bg_outside-accent)' : 'transparent'};
+  opacity: ${({$disabled}) => ($disabled ? 0.72 : 1)};
+`;
+
+const FunctionActions = styled.div`
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+`;
+
+const InlineLabel = styled.label`
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+  cursor: pointer;
+`;
+
 const LegendItem = styled.span<{$color: string}>`
   &::before {
     content: '';
@@ -101,14 +138,17 @@ function radToDeg(rad: number) {
 export function DynamicKnobTab({driver, signal}: ParentProps) {
   const {t} = useTranslation();
   const hasPrefs = driver.supports('knobPrefs');
+  const hasLayout = driver.supports('knobLayout');
   const [config, setConfig] = useState<KnobConfig>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [layoutBusy, setLayoutBusy] = useState(false);
   const [subtab, setSubtab] = useState<'prefs' | 'demo'>(
     hasPrefs ? 'prefs' : 'demo',
   );
   const [selectedId, setSelectedId] = useState(0);
   const alive = useRef(true);
+  const layoutBusyRef = useRef(false);
   const prefVersion = useRef(0);
   const pendingPref = useRef<KnobPrefUpdate>();
   const prefTimer = useRef<number>();
@@ -200,6 +240,48 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     } else if (prefTimer.current === undefined) {
       prefTimer.current = window.setTimeout(flushPref, 100);
     }
+  }
+
+  async function applyLayout(nextPrefs: KnobPref[]) {
+    if (!hasLayout || layoutBusyRef.current) return;
+    flushPref();
+    layoutBusyRef.current = true;
+    setLayoutBusy(true);
+    setError('');
+    try {
+      const updated = await driver.knob.setLayout({
+        order: nextPrefs.map((pref) => pref.layerId),
+        disabled: nextPrefs
+          .filter((pref) => pref.disabled)
+          .map((pref) => pref.layerId),
+      });
+      if (alive.current && !signal.aborted) setConfig(updated);
+    } catch (err) {
+      if (alive.current && !signal.aborted) {
+        setError(errorMessage(err, 'Cannot update knob layout.'));
+      }
+    } finally {
+      layoutBusyRef.current = false;
+      if (alive.current && !signal.aborted) setLayoutBusy(false);
+    }
+  }
+
+  function movePref(index: number, delta: number) {
+    if (!config) return;
+    const target = index + delta;
+    if (target < 0 || target >= config.prefs.length) return;
+    const next = [...config.prefs];
+    [next[index], next[target]] = [next[target], next[index]];
+    void applyLayout(next);
+  }
+
+  function setPrefDisabled(layerId: number, disabled: boolean) {
+    if (!config) return;
+    void applyLayout(
+      config.prefs.map((pref) =>
+        pref.layerId === layerId ? {...pref, disabled} : pref,
+      ),
+    );
   }
 
   useEffect(() => {
@@ -318,30 +400,83 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
           )}
           {!config.demo && (
             <>
-              <Field>
-                <span>{t('Layer')}</span>
+              <Field as="div">
+                <span>{t('Knob functions')}</span>
                 <FieldBody>
-                  <Segmented>
-                    {config.prefs.map((pref) => (
-                      <SmallButton
-                        key={pref.layerId}
-                        type="button"
-                        $active={selectedLayer === pref.layerId}
-                        onClick={() => {
-                          flushPref();
-                          setSelectedId(pref.layerId);
-                        }}
-                      >
-                        {pref.layerName ?? `Layer ${pref.layerId}`}
-                      </SmallButton>
-                    ))}
-                  </Segmented>
+                  <FunctionList>
+                    {config.prefs.map((pref, index) => {
+                      const name = pref.layerName ?? `Layer ${pref.layerId}`;
+                      const disabled = Boolean(pref.disabled);
+                      return (
+                        <FunctionRow
+                          key={pref.layerId}
+                          $selected={selectedLayer === pref.layerId}
+                          $disabled={disabled}
+                        >
+                          <SmallButton
+                            type="button"
+                            $active={selectedLayer === pref.layerId}
+                            aria-pressed={selectedLayer === pref.layerId}
+                            onClick={() => {
+                              flushPref();
+                              setSelectedId(pref.layerId);
+                            }}
+                          >
+                            {name}
+                          </SmallButton>
+                          {hasLayout && (
+                            <FunctionActions>
+                              <SmallButton
+                                type="button"
+                                disabled={layoutBusy || index === 0}
+                                aria-label={`${t('Move earlier')}: ${name}`}
+                                title={t('Move earlier')}
+                                onClick={() => movePref(index, -1)}
+                              >
+                                ↑
+                              </SmallButton>
+                              <SmallButton
+                                type="button"
+                                disabled={
+                                  layoutBusy ||
+                                  index === config.prefs.length - 1
+                                }
+                                aria-label={`${t('Move later')}: ${name}`}
+                                title={t('Move later')}
+                                onClick={() => movePref(index, 1)}
+                              >
+                                ↓
+                              </SmallButton>
+                              <InlineLabel>
+                                <Checkbox
+                                  checked={disabled}
+                                  disabled={layoutBusy}
+                                  aria-label={`${t('Disabled')}: ${name}`}
+                                  onChange={(e) =>
+                                    setPrefDisabled(
+                                      pref.layerId,
+                                      e.currentTarget.checked,
+                                    )
+                                  }
+                                />
+                                {t('Disabled')}
+                              </InlineLabel>
+                            </FunctionActions>
+                          )}
+                        </FunctionRow>
+                      );
+                    })}
+                  </FunctionList>
                 </FieldBody>
               </Field>
+              {selectedPref?.disabled && (
+                <Notice>{t('This knob function is disabled.')}</Notice>
+              )}
               {selectedPref ? (
                 <KnobPrefsEditor
                   pref={selectedPref}
                   modes={prefModes}
+                  disabled={Boolean(selectedPref.disabled)}
                   onQueue={queuePref}
                 />
               ) : (
@@ -369,10 +504,16 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
 type PrefsEditorProps = {
   pref: KnobPref;
   modes: readonly {value: KnobMode; label: string}[];
+  disabled?: boolean;
   onQueue: (patch: KnobPrefUpdate, immediate?: boolean) => void;
 };
 
-function KnobPrefsEditor({pref, modes, onQueue}: PrefsEditorProps) {
+function KnobPrefsEditor({
+  pref,
+  modes,
+  disabled = false,
+  onQueue,
+}: PrefsEditorProps) {
   const {t} = useTranslation();
   const mode = pref.mode ?? MODE_DISABLE;
   const showSteps = mode !== MODE_SPRING && mode !== MODE_SWITCH;
@@ -385,6 +526,7 @@ function KnobPrefsEditor({pref, modes, onQueue}: PrefsEditorProps) {
         <FieldBody>
           <Checkbox
             checked={pref.active}
+            disabled={disabled}
             onChange={(e) =>
               onQueue({
                 layerId: pref.layerId,
@@ -404,7 +546,7 @@ function KnobPrefsEditor({pref, modes, onQueue}: PrefsEditorProps) {
                 key={item.value}
                 type="button"
                 $active={mode === item.value}
-                disabled={!pref.active}
+                disabled={disabled || !pref.active}
                 onClick={() =>
                   onQueue({
                     layerId: pref.layerId,
@@ -427,7 +569,7 @@ function KnobPrefsEditor({pref, modes, onQueue}: PrefsEditorProps) {
               min={8}
               max={96}
               value={pref.ppr ?? 24}
-              disabled={!pref.active}
+              disabled={disabled || !pref.active}
               onChange={(e) =>
                 onQueue({
                   layerId: pref.layerId,
@@ -449,7 +591,7 @@ function KnobPrefsEditor({pref, modes, onQueue}: PrefsEditorProps) {
               max={3}
               step={0.1}
               value={pref.torqueLimit ?? 0}
-              disabled={!pref.active}
+              disabled={disabled || !pref.active}
               onChange={(e) =>
                 onQueue({
                   layerId: pref.layerId,
