@@ -173,11 +173,11 @@ test('positions bottom and right strip LEDs from firmware coordinates', () => {
       13,
     ),
   ).toEqual({x: 227.5, y: 62});
-  const led86 = {slot: 100, x: 213, y: 2, matrixCode: null, flags: 2};
+  const led86 = {slot: 100, x: 213, y: 0, matrixCode: null, flags: 2};
   expect(getHW75LedRegion(led86)).toBe('bottom');
   expect(getHW75LedDiagramPosition(led86, 224, 13)).toEqual({
     x: 213,
-    y: -4,
+    y: -8,
   });
 });
 
