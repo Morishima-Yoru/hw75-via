@@ -85,13 +85,17 @@ type MappingAPI = Pick<
   'getCustomMenuValue' | 'setCustomMenuValue' | 'commitCustomMenu'
 >;
 
-function hasTopMode(
+function hasControlId(
   node: VIAMenu | VIASubmenu | VIASubmenuSlice | VIAItem | VIAItemSlice,
+  id: string,
 ): boolean {
   if ('type' in node) {
-    return node.content[0] === 'id_hw75_top_mode' && node.content[1] === 0;
+    return node.content[0] === id;
   }
-  return typeof node.content !== 'string' && node.content.some(hasTopMode);
+  return (
+    typeof node.content !== 'string' &&
+    node.content.some((child) => hasControlId(child, id))
+  );
 }
 
 export function supportsHW75Mapping(
@@ -104,8 +108,8 @@ export function supportsHW75Mapping(
     device.productId === 0x0113 &&
     device.protocol >= 11 &&
     firmwareVersion === 8 &&
-    menu.label === 'Lighting' &&
-    hasTopMode(menu)
+    menu.label === 'Diagnose' &&
+    hasControlId(menu, 'id_hw75_rgb_gain_red')
   );
 }
 

@@ -90,8 +90,25 @@ test('keeps the calibration page behind an opt-in debug flag', () => {
   expect(isHW75CalibrationDebugEnabled('?other=1', '1')).toBe(true);
 });
 
-test('requires the marked Lighting menu and connected HW75 firmware v8', () => {
+test('requires the marked Diagnose menu and connected HW75 firmware v8', () => {
   const menu: VIAMenu = {
+    label: 'Diagnose',
+    icon: 'wrench-icon',
+    content: [
+      {
+        label: 'White Balance',
+        content: [
+          {
+            label: 'Red gain (relative)',
+            type: 'range',
+            options: [0, 255],
+            content: ['id_hw75_rgb_gain_red', 0, 1],
+          },
+        ],
+      },
+    ],
+  };
+  const lightingMenu: VIAMenu = {
     label: 'Lighting',
     content: [
       {
@@ -104,14 +121,15 @@ test('requires the marked Lighting menu and connected HW75 firmware v8', () => {
   };
   const device = {vendorId: 0x1337, productId: 0x0113, protocol: 11};
   expect(supportsHW75Mapping(menu, device, 8)).toBe(true);
-  for (const version of [undefined, 3, 4, 5, 6, 7]) {
+  expect(supportsHW75Mapping(lightingMenu, device, 8)).toBe(false);
+  for (const version of [undefined, 0, 3, 4, 5, 6, 7, 9]) {
     expect(supportsHW75Mapping(menu, device, version)).toBe(false);
   }
   for (const other of [{vendorId: 0}, {productId: 0}, {protocol: 9}]) {
-    expect(supportsHW75Mapping(menu, {...device, ...other}, 7)).toBe(false);
+    expect(supportsHW75Mapping(menu, {...device, ...other}, 8)).toBe(false);
   }
-  expect(supportsHW75Mapping({...menu, content: []}, device, 7)).toBe(false);
-  expect(supportsHW75Mapping({...menu, label: 'Other'}, device, 7)).toBe(false);
+  expect(supportsHW75Mapping({...menu, content: []}, device, 8)).toBe(false);
+  expect(supportsHW75Mapping({...menu, label: 'Other'}, device, 8)).toBe(false);
 });
 
 test('reads index, matrix, flag and relative-position data in HID-sized chunks', async () => {
