@@ -154,7 +154,7 @@ export function getHW75LedRegion(led: HW75LedPosition): HW75LedRegion {
   if (led.slot >= 82 && led.slot <= 84 && (led.flags & 8) !== 0) {
     return 'right';
   }
-  if (led.slot >= 85 && led.slot <= 99 && (led.flags & 2) !== 0) {
+  if (led.slot >= 85 && led.slot <= 100 && (led.flags & 2) !== 0) {
     return 'bottom';
   }
   return 'unclassified';

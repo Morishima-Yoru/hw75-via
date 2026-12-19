@@ -163,7 +163,7 @@ function HW75LedDiagram({
             : 'Click a circle to identify its LED, then assign a zone below.',
         )}{' '}
         {t(
-          'Zone colors follow the assigned LED. The bottom strip has 11 LEDs above the F row and two extending down each side. Touch Bar keys are omitted, and positions 100–103 remain visible below the map.',
+          'Zone colors follow the assigned LED. The bottom strip has 11 LEDs above the F row, two extending down each side, and LED 86 between LEDs 87 and 85. Touch Bar keys are omitted, and positions 101–103 remain visible below the map.',
         )}
       </p>
       <KeyboardMap
