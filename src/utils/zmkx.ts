@@ -10,6 +10,23 @@ import type {
   RgbIndicator,
   RgbState,
 } from './zmkx-protocol';
+
+export type {
+  ControlMode,
+  DynamicFeature,
+  DynamicVersion,
+  KnobConfig,
+  KnobDemoConfig,
+  KnobMode,
+  KnobPref,
+  KnobPrefUpdate,
+  MotorState,
+  RgbColor,
+  RgbCommand,
+  RgbEffect,
+  RgbIndicator,
+  RgbState,
+} from './zmkx-protocol';
 import {
   checkImageReply,
   getKnobConfigRequest,
@@ -44,6 +61,11 @@ const COMMAND_TIMEOUT_MS = 5000;
 const UPLOAD_TIMEOUT_MS = 20000;
 
 export type DynamicDriver = {
+  readonly device: {
+    readonly productName?: string;
+    readonly vendorId: number;
+    readonly productId: number;
+  };
   readonly version: DynamicVersion;
   readonly features: ReadonlySet<DynamicFeature>;
   readonly rawFeatures: ReadonlySet<number>;
@@ -273,6 +295,11 @@ export async function connectDynamic(
   }
 
   return {
+    device: {
+      productName: device.productName,
+      vendorId: device.vendorId,
+      productId: device.productId,
+    },
     version,
     features,
     rawFeatures,

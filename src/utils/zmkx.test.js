@@ -163,6 +163,11 @@ test('preview, threshold and MSB-first white pixels agree across rows', async ()
   expect([...pixels.slice(0, 8)]).toEqual([255, 255, 255, 255, 0, 0, 0, 255]);
   expect(monochrome(rgba, 128, true).bits[0]).toBe(0x5e);
   expect(monochrome(rgba, 129, false).bits[0]).toBe(0);
+  const dithered = monochrome(rgba, 128, false, true);
+  expect(dithered.bits.length).toBe(4736);
+  expect(dithered.pixels.length).toBe(rgba.length);
+  expect(dithered.bits.some((byte) => byte !== 0)).toBe(true);
+  expect([...new Set(dithered.pixels)].sort((a, b) => a - b)).toEqual([0, 255]);
   await expect(loadImage(new File(['<svg/>'], 'fake.png'))).rejects.toThrow(
     'PNG',
   );
@@ -247,6 +252,11 @@ test('no upload capability without a matching VERSION reply and features.eink', 
 test('only VERSION until explicit upload; matching ID required for completion', async () => {
   const {hid, session, device, sent, respond} = fakeHid();
   const dynamic = await connectDynamic(hid, session);
+  expect(dynamic.device).toEqual({
+    productName: 'HW-75 Dynamic',
+    vendorId: 0x1d50,
+    productId: 0x615e,
+  });
   expect(dynamic.version).toEqual({zephyr: 'Z', zmk: 'M', app: 'A'});
   expect([...dynamic.features]).toEqual(['eink']);
   expect([...dynamic.rawFeatures]).toEqual([2]);
