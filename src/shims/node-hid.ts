@@ -110,6 +110,7 @@ const ExtendedHID = {
     productName: string = '';
     path: string = '';
     openPromise: Promise<void> = Promise.resolve();
+    listenersSetup: boolean = false;
     constructor(path: string) {
       this._hidDevice = ExtendedHID._cache[path];
       // TODO: seperate open attempt from constructor as it's async
@@ -133,6 +134,7 @@ const ExtendedHID = {
     }
     async open() {
       if (this._hidDevice && !this._hidDevice._device.opened) {
+        globalBuffer[this.path] = [];
         this.openPromise = this._hidDevice._device.open();
         this.setupListeners();
         await this.openPromise;
@@ -141,7 +143,8 @@ const ExtendedHID = {
     }
     // Should we unsubscribe at some point of time
     setupListeners() {
-      if (this._hidDevice) {
+      if (this._hidDevice && !this.listenersSetup) {
+        this.listenersSetup = true;
         this._hidDevice._device.addEventListener('inputreport', (e) => {
           const message = new Uint8Array(e.data.buffer);
           const wasHandled = inputReportHandlers[this.path].some((handler) =>
