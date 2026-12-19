@@ -69,9 +69,17 @@
         {
           "label": "Top",
           "content": [
-            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off"], "content": ["id_hw75_top_mode", 0, 7]},
-            {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_top_brightness", 0, 8], "showIf": "{id_hw75_top_mode} == 1"},
-            {"label": "Color", "type": "color", "content": ["id_hw75_top_color", 0, 9], "showIf": "{id_hw75_top_mode} == 1"}
+            {"label": "Mode", "type": "dropdown", "options": ["Follow global", "Fixed color", "Off", "Breathing", "Rainbow cycle", "Rainbow wave", "Scanner", "Blink", "Color wave", "Chase", "Twinkle", "Rainbow breathing"], "content": ["id_hw75_top_mode", 0, 7]},
+            {"label": "Brightness (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_top_brightness", 0, 8], "showIf": "{id_hw75_top_mode} != 0 && {id_hw75_top_mode} != 2"},
+            {"label": "Color", "type": "color", "content": ["id_hw75_top_color", 0, 9], "showIf": "{id_hw75_top_mode} == 1 || {id_hw75_top_mode} == 3 || {id_hw75_top_mode} == 6 || {id_hw75_top_mode} == 7 || {id_hw75_top_mode} == 8 || {id_hw75_top_mode} == 9 || {id_hw75_top_mode} == 10"},
+            {
+              "showIf": "{id_firmware_version} >= 8",
+              "content": [
+                {"label": "Blink on time (ms)", "type": "range", "options": [50, 5000], "content": ["id_hw75_top_blink_on", 0, 29], "showIf": "{id_hw75_top_mode} == 7"},
+                {"label": "Blink off time (ms)", "type": "range", "options": [50, 5000], "content": ["id_hw75_top_blink_off", 0, 30], "showIf": "{id_hw75_top_mode} == 7"}
+              ]
+            },
+            {"label": "Speed (%)", "type": "range", "options": [0, 100], "content": ["id_hw75_top_speed", 0, 16], "showIf": "{id_hw75_top_mode} >= 3 && {id_hw75_top_mode} != 7"}
           ]
         },
         {
