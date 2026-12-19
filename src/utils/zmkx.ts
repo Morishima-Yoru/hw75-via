@@ -1,14 +1,73 @@
+import type {
+  DynamicFeature,
+  DynamicVersion,
+  KnobConfig,
+  KnobDemoConfig,
+  KnobPref,
+  KnobPrefUpdate,
+  MotorState,
+  RgbCommand,
+  RgbIndicator,
+  RgbState,
+} from './zmkx-protocol';
 import {
   checkImageReply,
+  getKnobConfigRequest,
+  getMotorStateRequest,
+  getRgbIndicatorRequest,
+  getRgbStateRequest,
   imageRequest,
   INVALID_REPLY,
+  readKnobConfigReply,
+  readKnobPrefReply,
+  readKnobSetConfigReply,
+  readMotorStateReply,
+  readRgbControlReply,
+  readRgbIndicatorReply,
+  readRgbSetIndicatorReply,
+  readRgbSetStateReply,
+  readRgbStateReply,
   readVersion,
   replyBuffer,
   REPORT_BYTES,
   REPORT_ID,
   reports,
+  rgbControlRequest,
+  setKnobConfigRequest,
+  setRgbIndicatorRequest,
+  setRgbStateRequest,
+  updateKnobPrefRequest,
   VERSION_REQUEST,
 } from './zmkx-protocol';
+
+const COMMAND_TIMEOUT_MS = 5000;
+const UPLOAD_TIMEOUT_MS = 20000;
+
+export type DynamicDriver = {
+  readonly version: DynamicVersion;
+  readonly features: ReadonlySet<DynamicFeature>;
+  readonly rawFeatures: ReadonlySet<number>;
+  supports(feature: DynamicFeature): boolean;
+  upload(
+    bits: Uint8Array,
+    progress?: (percent: number) => void,
+  ): Promise<number>;
+  motor: {
+    getState(): Promise<MotorState>;
+  };
+  knob: {
+    getConfig(): Promise<KnobConfig>;
+    setDemoConfig(config: KnobDemoConfig): Promise<KnobConfig>;
+    updatePref(pref: KnobPrefUpdate): Promise<KnobPref>;
+  };
+  rgb: {
+    getState(): Promise<RgbState>;
+    setState(state: RgbState): Promise<RgbState>;
+    control(command: RgbCommand): Promise<RgbState>;
+    getIndicator(): Promise<RgbIndicator>;
+    setIndicator(indicator: RgbIndicator): Promise<RgbIndicator>;
+  };
+};
 
 const filter = {
   vendorId: 0x1d50,
@@ -21,12 +80,9 @@ function validReport(list?: HIDReportInfo[]) {
   if (list?.length !== 1 || list[0].reportId !== REPORT_ID) return false;
   const items = list[0].items;
   return (
-    !items ||
-    items.reduce(
-      (sum, item) => sum + (item.reportSize ?? 0) * (item.reportCount ?? 0),
-      0,
-    ) ===
-      REPORT_BYTES * 8
+    items?.length === 1 &&
+    items[0].reportSize === 8 &&
+    items[0].reportCount === REPORT_BYTES
   );
 }
 
@@ -43,7 +99,10 @@ function isDynamic(device: HIDDevice) {
   );
 }
 
-export async function connectDynamic(hid: HID, session: AbortController) {
+export async function connectDynamic(
+  hid: HID,
+  session: AbortController,
+): Promise<DynamicDriver> {
   const {signal} = session;
   signal.throwIfAborted();
   const devices = await hid.requestDevice({filters: [filter]});
@@ -76,21 +135,29 @@ export async function connectDynamic(hid: HID, session: AbortController) {
     {once: true},
   );
 
-  let busy = false;
-  async function exchange<T>(
+  try {
+    await device.open();
+    if (signal.aborted) {
+      close();
+      throw signal.reason;
+    }
+  } catch (error) {
+    if (!signal.aborted) session.abort(error);
+    throw error;
+  }
+
+  async function performExchange<T>(
     request: Uint8Array,
     decode: (body: Uint8Array) => T,
+    timeoutMs: number,
     progress?: (percent: number) => void,
   ) {
     signal.throwIfAborted();
-    if (busy) throw new Error('Transfer already in progress.');
-    busy = true;
     const listeners = new AbortController();
     const options = {signal: listeners.signal};
-    const version = request === VERSION_REQUEST;
     const timer = setTimeout(
       () => session.abort(new Error('HW-75 Dynamic timed out.')),
-      version ? 5000 : 20000,
+      timeoutMs,
     );
     const cancelled = new Promise<never>((_, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), options);
@@ -120,10 +187,6 @@ export async function connectDynamic(hid: HID, session: AbortController) {
     });
 
     async function send() {
-      if (version) {
-        await device.open();
-        if (signal.aborted) close();
-      }
       if (!isDynamic(device))
         throw new Error('Invalid HW-75 Dynamic interface.');
       const chunks = Array.from(reports(request));
@@ -151,20 +214,156 @@ export async function connectDynamic(hid: HID, session: AbortController) {
     } finally {
       clearTimeout(timer);
       listeners.abort();
-      busy = false;
     }
   }
 
-  const version = await exchange(VERSION_REQUEST, readVersion);
+  let active = false;
+  const queue: Array<() => void> = [];
+  function pump() {
+    if (active || !queue.length) return;
+    active = true;
+    queue.shift()!();
+  }
+  function next() {
+    active = false;
+    pump();
+  }
+  function exchange<T>(
+    request: Uint8Array,
+    decode: (body: Uint8Array) => T,
+    timeoutMs: number,
+    progress?: (percent: number) => void,
+  ): Promise<T> {
+    signal.throwIfAborted();
+    return new Promise<T>((resolve, reject) => {
+      queue.push(() => {
+        if (signal.aborted) {
+          reject(signal.reason);
+          next();
+          return;
+        }
+        performExchange(request, decode, timeoutMs, progress).then(
+          (value) => {
+            resolve(value);
+            next();
+          },
+          (error) => {
+            reject(error);
+            next();
+          },
+        );
+      });
+      pump();
+    });
+  }
+
+  const info = await exchange(VERSION_REQUEST, readVersion, COMMAND_TIMEOUT_MS);
+  const version: DynamicVersion = {
+    zephyr: info.zephyr,
+    zmk: info.zmk,
+    app: info.app,
+  };
+  const features = new Set(info.features);
+  const rawFeatures = new Set(info.rawFeatures);
+
+  function requireFeature(feature: DynamicFeature, label: string) {
+    if (!features.has(feature)) {
+      throw new Error(`HW-75 Dynamic does not support ${label}.`);
+    }
+  }
+
   return {
     version,
-    upload(bits: Uint8Array, progress: (percent: number) => void) {
+    features,
+    rawFeatures,
+    supports: (feature) => features.has(feature),
+    async upload(bits, progress) {
+      requireFeature('eink', 'E-Ink upload');
       const id = crypto.getRandomValues(new Uint32Array(1))[0];
       return exchange(
         imageRequest(id, bits),
         (body) => checkImageReply(body, id),
+        UPLOAD_TIMEOUT_MS,
         progress,
       );
+    },
+    motor: {
+      async getState() {
+        requireFeature('knob', 'knob motor telemetry');
+        return exchange(
+          getMotorStateRequest(),
+          readMotorStateReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+    },
+    knob: {
+      async getConfig() {
+        requireFeature('knob', 'knob configuration');
+        return exchange(
+          getKnobConfigRequest(),
+          readKnobConfigReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async setDemoConfig(config) {
+        requireFeature('knob', 'knob configuration');
+        return exchange(
+          setKnobConfigRequest(config),
+          readKnobSetConfigReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async updatePref(pref) {
+        requireFeature('knobPrefs', 'knob preferences');
+        return exchange(
+          updateKnobPrefRequest(pref),
+          readKnobPrefReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+    },
+    rgb: {
+      async getState() {
+        requireFeature('rgb', 'RGB state');
+        return exchange(
+          getRgbStateRequest(),
+          readRgbStateReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async setState(state) {
+        requireFeature('rgb', 'RGB state');
+        return exchange(
+          setRgbStateRequest(state),
+          readRgbSetStateReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async control(command) {
+        requireFeature('rgb', 'RGB control');
+        return exchange(
+          rgbControlRequest(command),
+          readRgbControlReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async getIndicator() {
+        requireFeature('rgbIndicator', 'RGB indicator');
+        return exchange(
+          getRgbIndicatorRequest(),
+          readRgbIndicatorReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async setIndicator(indicator) {
+        requireFeature('rgbIndicator', 'RGB indicator');
+        return exchange(
+          setRgbIndicatorRequest(indicator),
+          readRgbSetIndicatorReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
     },
   };
 }

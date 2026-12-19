@@ -1,6 +1,6 @@
 import {FRAME_BYTES} from './eink-image';
 
-// ZMKX proto2: only VERSION (with an empty Nop) and full-frame EINK_SET_IMAGE.
+// ZMKX proto2 over delimited protobuf messages and 63-byte HID reports.
 export const VERSION_REQUEST = Uint8Array.of(4, 0x08, 1, 0x12, 0);
 export const REPORT_ID = 1;
 export const REPORT_BYTES = 63;
@@ -8,10 +8,13 @@ const PAYLOAD = REPORT_BYTES - 1;
 export const INVALID_REPLY = 'Invalid reply from HW-75 Dynamic.';
 
 function varint(value: number) {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+    throw new Error('Invalid protobuf value.');
+  }
   const bytes = [];
   while (value >= 128) {
-    bytes.push(0x80 | (value & 0x7f));
-    value >>>= 7;
+    bytes.push(0x80 | (value % 128));
+    value = Math.floor(value / 128);
   }
   return [...bytes, value];
 }
@@ -70,58 +73,552 @@ export function replyBuffer() {
   };
 }
 
-// These replies contain only singular uint32/bool and length-delimited fields.
-function fields(data: Uint8Array) {
-  const values = new Map<number, number | Uint8Array>();
+export const FEATURE_IDS = {
+  rgb: 1,
+  eink: 2,
+  knob: 3,
+  knobPrefs: 4,
+  rgbFullControl: 5,
+  rgbIndicator: 6,
+  knobProfileSwitch: 7,
+  knobSpringReport: 8,
+} as const;
+export type DynamicFeature = keyof typeof FEATURE_IDS;
+
+const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
+  1: 'rgb',
+  2: 'eink',
+  3: 'knob',
+  4: 'knobPrefs',
+  5: 'rgbFullControl',
+  6: 'rgbIndicator',
+  7: 'knobProfileSwitch',
+  8: 'knobSpringReport',
+};
+
+export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+export type KnobMode = (typeof KNOB_MODES)[number];
+export const RGB_EFFECTS = [0, 1, 2, 3] as const;
+export type RgbEffect = (typeof RGB_EFFECTS)[number];
+export const RGB_COMMANDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+export type RgbCommand = (typeof RGB_COMMANDS)[number];
+export const CONTROL_MODES = [0, 1, 2] as const;
+export type ControlMode = (typeof CONTROL_MODES)[number];
+
+export type DynamicVersion = {
+  zephyr: string;
+  zmk: string;
+  app: string;
+};
+
+export type DynamicInfo = DynamicVersion & {
+  features: readonly DynamicFeature[];
+  rawFeatures: readonly number[];
+};
+
+export type MotorState = {
+  timestamp: number;
+  controlMode: ControlMode;
+  currentAngle: number;
+  currentVelocity: number;
+  targetAngle: number;
+  targetVelocity: number;
+  targetVoltage: number;
+};
+
+export type KnobPref = {
+  layerId: number;
+  layerName?: string;
+  active: boolean;
+  mode?: KnobMode;
+  ppr?: number;
+  torqueLimit?: number;
+};
+
+export type KnobConfig = {
+  demo: boolean;
+  mode: KnobMode;
+  prefs: KnobPref[];
+};
+
+export type KnobDemoConfig = {
+  demo: boolean;
+  mode: KnobMode;
+};
+
+export type KnobPrefUpdate = {
+  layerId: number;
+  active: boolean;
+  mode?: KnobMode;
+  ppr?: number;
+  torqueLimit?: number;
+};
+
+export type RgbColor = {
+  h: number;
+  s: number;
+  b: number;
+};
+
+export type RgbState = {
+  on: boolean;
+  color?: RgbColor;
+  effect?: RgbEffect;
+};
+
+export type RgbIndicator = {
+  enable?: boolean;
+  brightnessActive?: number;
+  brightnessInactive?: number;
+};
+
+type WireField = {
+  id: number;
+  wire: number;
+  value: number | Uint8Array;
+};
+
+function parseFields(data: Uint8Array): WireField[] {
+  const values: WireField[] = [];
   let pos = 0;
   while (pos < data.length) {
-    const [key, offset] = readUint(data, pos);
-    const field = key >>> 3;
-    const [value, next] = readUint(data, offset);
-    if (!field || values.has(field)) throw new Error(INVALID_REPLY);
-    if ((key & 7) === 0) {
-      values.set(field, value);
-      pos = next;
-    } else if ((key & 7) === 2 && next + value <= data.length) {
-      values.set(field, data.subarray(next, next + value));
-      pos = next + value;
+    const [key, start] = readUint(data, pos);
+    const id = Math.floor(key / 8);
+    const wire = key & 7;
+    if (!id) throw new Error(INVALID_REPLY);
+    let value: number | Uint8Array;
+    let next: number;
+    if (wire === 0) {
+      [value, next] = readUint(data, start);
+    } else if (wire === 1) {
+      if (start + 8 > data.length) throw new Error(INVALID_REPLY);
+      value = data.slice(start, start + 8);
+      next = start + 8;
+    } else if (wire === 2) {
+      const [length, offset] = readUint(data, start);
+      if (offset + length > data.length) throw new Error(INVALID_REPLY);
+      value = data.subarray(offset, offset + length);
+      next = offset + length;
+    } else if (wire === 5) {
+      if (start + 4 > data.length) throw new Error(INVALID_REPLY);
+      value = data.slice(start, start + 4);
+      next = start + 4;
     } else {
       throw new Error(INVALID_REPLY);
     }
+    values.push({id, wire, value});
+    pos = next;
   }
   return values;
 }
 
-function bytes(value: number | Uint8Array | undefined) {
+function singleField(
+  fields: WireField[],
+  id: number,
+  wire: number,
+  required: boolean,
+) {
+  const matches = fields.filter((field) => field.id === id);
+  if (matches.length > 1) throw new Error(INVALID_REPLY);
+  if (!matches.length) {
+    if (required) throw new Error(INVALID_REPLY);
+    return undefined;
+  }
+  if (matches[0].wire !== wire) throw new Error(INVALID_REPLY);
+  return matches[0];
+}
+
+function bytesField(fields: WireField[], id: number, required: boolean) {
+  const value = singleField(fields, id, 2, required)?.value;
+  if (value === undefined) return undefined;
   if (!(value instanceof Uint8Array)) throw new Error(INVALID_REPLY);
   return value;
 }
 
-function payload(body: Uint8Array, action: number, tag: number) {
-  const reply = fields(body);
-  if (reply.size !== 2 || reply.get(1) !== action)
-    throw new Error(INVALID_REPLY);
-  return fields(bytes(reply.get(tag)));
+function uintField(fields: WireField[], id: number, required: boolean) {
+  const value = singleField(fields, id, 0, required)?.value;
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number') throw new Error(INVALID_REPLY);
+  return value;
 }
 
-export function readVersion(body: Uint8Array) {
-  const version = payload(body, 1, 3);
-  const features = version.get(4);
-  if (!features || fields(bytes(features)).get(2) !== 1) {
-    throw new Error('Firmware did not report E-Ink support.');
+function boolField(fields: WireField[], id: number, required: boolean) {
+  const value = uintField(fields, id, required);
+  if (value === undefined) return undefined;
+  if (value !== 0 && value !== 1) throw new Error(INVALID_REPLY);
+  return value === 1;
+}
+
+function floatField(fields: WireField[], id: number, required: boolean) {
+  const value = singleField(fields, id, 5, required)?.value;
+  if (value === undefined) return undefined;
+  if (!(value instanceof Uint8Array) || value.length !== 4) {
+    throw new Error(INVALID_REPLY);
   }
-  const decoder = new TextDecoder('utf-8', {fatal: true});
-  const text = (tag: number) => {
-    const value = decoder.decode(bytes(version.get(tag))).trim();
+  const number = new DataView(
+    value.buffer,
+    value.byteOffset,
+    value.byteLength,
+  ).getFloat32(0, true);
+  if (!Number.isFinite(number)) throw new Error(INVALID_REPLY);
+  return number;
+}
+
+function enumField<T extends number>(
+  fields: WireField[],
+  id: number,
+  allowed: readonly T[],
+  required: boolean,
+) {
+  const value = uintField(fields, id, required);
+  if (value === undefined) return undefined;
+  if (!allowed.includes(value as T)) throw new Error(INVALID_REPLY);
+  return value as T;
+}
+
+const decoder = new TextDecoder('utf-8', {fatal: true});
+
+function textField(fields: WireField[], id: number, required: boolean) {
+  const value = bytesField(fields, id, required);
+  if (value === undefined) return undefined;
+  return decoder.decode(value);
+}
+
+function replyPayload(body: Uint8Array, action: number, tag: number) {
+  const reply = parseFields(body);
+  const actionField = singleField(reply, 1, 0, true);
+  const payload = singleField(reply, tag, 2, true);
+  if (actionField?.value !== action || reply.length !== 2) {
+    throw new Error(INVALID_REPLY);
+  }
+  if (!(payload?.value instanceof Uint8Array)) {
+    throw new Error(INVALID_REPLY);
+  }
+  return parseFields(payload.value);
+}
+
+export function readVersion(body: Uint8Array): DynamicInfo {
+  const version = replyPayload(body, 1, 3);
+  const text = (id: number) => {
+    const value = textField(version, id, true)?.trim();
     if (!value) throw new Error(INVALID_REPLY);
     return value;
   };
-  return {zephyr: text(1), zmk: text(2), app: text(3)};
+  const enabled = new Set<number>();
+  const seen = new Set<number>();
+  const featureBytes = bytesField(version, 4, false);
+  if (featureBytes) {
+    for (const field of parseFields(featureBytes)) {
+      if (field.wire !== 0 || (field.value !== 0 && field.value !== 1)) {
+        throw new Error(INVALID_REPLY);
+      }
+      if (seen.has(field.id)) throw new Error(INVALID_REPLY);
+      seen.add(field.id);
+      if (field.value === 1) enabled.add(field.id);
+    }
+  }
+  const rawFeatures = [...enabled].sort((a, b) => a - b);
+  const features = rawFeatures
+    .map((id) => FEATURE_BY_ID[id])
+    .filter((name): name is DynamicFeature => name !== undefined);
+  return {
+    zephyr: text(1),
+    zmk: text(2),
+    app: text(3),
+    features,
+    rawFeatures,
+  };
+}
+
+export function readMotorStateReply(body: Uint8Array): MotorState {
+  const state = replyPayload(body, 2, 4);
+  return {
+    timestamp: uintField(state, 1, true)!,
+    controlMode: enumField(state, 2, CONTROL_MODES, true)!,
+    currentAngle: floatField(state, 3, true)!,
+    currentVelocity: floatField(state, 4, true)!,
+    targetAngle: floatField(state, 5, true)!,
+    targetVelocity: floatField(state, 6, true)!,
+    targetVoltage: floatField(state, 7, true)!,
+  };
+}
+
+function readKnobPref(fields: WireField[]): KnobPref {
+  const layerName = textField(fields, 2, false);
+  const mode = enumField(fields, 4, KNOB_MODES, false);
+  const ppr = uintField(fields, 5, false);
+  const torqueLimit = floatField(fields, 6, false);
+  return {
+    layerId: uintField(fields, 1, true)!,
+    ...(layerName !== undefined ? {layerName} : {}),
+    active: boolField(fields, 3, true)!,
+    ...(mode !== undefined ? {mode} : {}),
+    ...(ppr !== undefined ? {ppr} : {}),
+    ...(torqueLimit !== undefined ? {torqueLimit} : {}),
+  };
+}
+
+function readKnobConfig(fields: WireField[]): KnobConfig {
+  const prefs = fields
+    .filter((field) => field.id === 5)
+    .map((field) => {
+      if (field.wire !== 2 || !(field.value instanceof Uint8Array)) {
+        throw new Error(INVALID_REPLY);
+      }
+      return readKnobPref(parseFields(field.value));
+    });
+  return {
+    demo: boolField(fields, 1, true)!,
+    mode: enumField(fields, 2, KNOB_MODES, true)!,
+    prefs,
+  };
+}
+
+export function readKnobConfigReply(body: Uint8Array): KnobConfig {
+  return readKnobConfig(replyPayload(body, 3, 5));
+}
+
+export function readKnobSetConfigReply(body: Uint8Array): KnobConfig {
+  return readKnobConfig(replyPayload(body, 4, 5));
+}
+
+export function readKnobPrefReply(body: Uint8Array): KnobPref {
+  return readKnobPref(replyPayload(body, 9, 8));
+}
+
+function readRgbState(fields: WireField[]): RgbState {
+  const colorBytes = bytesField(fields, 2, false);
+  let color: RgbColor | undefined;
+  if (colorBytes) {
+    const nested = parseFields(colorBytes);
+    color = {
+      h: uintField(nested, 1, true)!,
+      s: uintField(nested, 2, true)!,
+      b: uintField(nested, 3, true)!,
+    };
+  }
+  const effect = enumField(fields, 3, RGB_EFFECTS, false);
+  return {
+    on: boolField(fields, 1, true)!,
+    ...(color !== undefined ? {color} : {}),
+    ...(effect !== undefined ? {effect} : {}),
+  };
+}
+
+export function readRgbControlReply(body: Uint8Array): RgbState {
+  return readRgbState(replyPayload(body, 5, 6));
+}
+
+export function readRgbStateReply(body: Uint8Array): RgbState {
+  return readRgbState(replyPayload(body, 6, 6));
+}
+
+export function readRgbSetStateReply(body: Uint8Array): RgbState {
+  return readRgbState(replyPayload(body, 8, 6));
+}
+
+function readRgbIndicator(fields: WireField[]): RgbIndicator {
+  const enable = boolField(fields, 1, false);
+  const brightnessActive = uintField(fields, 2, false);
+  const brightnessInactive = uintField(fields, 3, false);
+  return {
+    ...(enable !== undefined ? {enable} : {}),
+    ...(brightnessActive !== undefined ? {brightnessActive} : {}),
+    ...(brightnessInactive !== undefined ? {brightnessInactive} : {}),
+  };
+}
+
+export function readRgbIndicatorReply(body: Uint8Array): RgbIndicator {
+  return readRgbIndicator(replyPayload(body, 10, 9));
+}
+
+export function readRgbSetIndicatorReply(body: Uint8Array): RgbIndicator {
+  return readRgbIndicator(replyPayload(body, 11, 9));
 }
 
 export function checkImageReply(body: Uint8Array, id: number) {
-  if (payload(body, 7, 7).get(1) !== id) {
+  const image = replyPayload(body, 7, 7);
+  if (uintField(image, 1, true) !== id) {
     throw new Error('The image ID did not match.');
   }
   return id;
+}
+
+function appendKey(target: number[], id: number, wire: number) {
+  if (!Number.isInteger(id) || id < 1 || id > 0x1fffffff) {
+    throw new Error('Invalid protobuf field.');
+  }
+  target.push(...varint(id * 8 + wire));
+}
+
+function appendUintField(target: number[], id: number, value: number) {
+  appendKey(target, id, 0);
+  target.push(...varint(value));
+}
+
+function appendBoolField(target: number[], id: number, value: boolean) {
+  if (typeof value !== 'boolean') throw new Error('Invalid boolean value.');
+  appendUintField(target, id, value ? 1 : 0);
+}
+
+function appendBytesField(target: number[], id: number, value: Uint8Array) {
+  appendKey(target, id, 2);
+  target.push(...varint(value.length), ...value);
+}
+
+function appendFloatField(target: number[], id: number, value: number) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error('Invalid float value.');
+  }
+  const bytes = new Uint8Array(4);
+  const view = new DataView(bytes.buffer);
+  view.setFloat32(0, value, true);
+  if (!Number.isFinite(view.getFloat32(0, true))) {
+    throw new Error('Float value out of range.');
+  }
+  appendKey(target, id, 5);
+  target.push(...bytes);
+}
+
+function assertEnum<T extends number>(
+  value: unknown,
+  allowed: readonly T[],
+  label: string,
+): asserts value is T {
+  if (!allowed.includes(value as T)) throw new Error(`Invalid ${label}.`);
+}
+
+function delimited(body: number[]) {
+  return new Uint8Array([...varint(body.length), ...body]);
+}
+
+function request(action: number, payloadField: number, payload: Uint8Array) {
+  const body: number[] = [];
+  appendUintField(body, 1, action);
+  appendBytesField(body, payloadField, payload);
+  return delimited(body);
+}
+
+function getRequest(action: number) {
+  return request(action, 2, new Uint8Array());
+}
+
+export function getMotorStateRequest() {
+  return getRequest(2);
+}
+
+export function getKnobConfigRequest() {
+  return getRequest(3);
+}
+
+export function setKnobConfigRequest(config: KnobDemoConfig) {
+  if (!config || typeof config !== 'object') {
+    throw new Error('Invalid knob config.');
+  }
+  assertEnum(config.mode, KNOB_MODES, 'knob mode');
+  const payload: number[] = [];
+  appendBoolField(payload, 1, config.demo);
+  appendUintField(payload, 2, config.mode);
+  return request(4, 3, new Uint8Array(payload));
+}
+
+export function updateKnobPrefRequest(pref: KnobPrefUpdate) {
+  if (!pref || typeof pref !== 'object') {
+    throw new Error('Invalid knob preference.');
+  }
+  const payload: number[] = [];
+  appendUintField(payload, 1, pref.layerId);
+  appendBoolField(payload, 3, pref.active);
+  if (pref.mode !== undefined) {
+    assertEnum(pref.mode, KNOB_MODES, 'knob mode');
+    appendUintField(payload, 4, pref.mode);
+  }
+  if (pref.ppr !== undefined) {
+    if (!Number.isInteger(pref.ppr) || pref.ppr < 8 || pref.ppr > 96) {
+      throw new Error('Invalid knob PPR.');
+    }
+    appendUintField(payload, 5, pref.ppr);
+  }
+  if (pref.torqueLimit !== undefined) {
+    if (
+      typeof pref.torqueLimit !== 'number' ||
+      !Number.isFinite(pref.torqueLimit) ||
+      pref.torqueLimit < 0 ||
+      pref.torqueLimit > 3
+    ) {
+      throw new Error('Invalid knob torque limit.');
+    }
+    appendFloatField(payload, 6, pref.torqueLimit);
+  }
+  return request(9, 6, new Uint8Array(payload));
+}
+
+export function rgbControlRequest(command: RgbCommand) {
+  assertEnum(command, RGB_COMMANDS, 'RGB command');
+  const payload: number[] = [];
+  appendUintField(payload, 1, command);
+  return request(5, 4, new Uint8Array(payload));
+}
+
+export function getRgbStateRequest() {
+  return getRequest(6);
+}
+
+export function setRgbStateRequest(state: RgbState) {
+  if (!state || typeof state !== 'object') {
+    throw new Error('Invalid RGB state.');
+  }
+  const payload: number[] = [];
+  appendBoolField(payload, 1, state.on);
+  if (state.color !== undefined) {
+    if (!state.color || typeof state.color !== 'object') {
+      throw new Error('Invalid RGB color.');
+    }
+    const color: number[] = [];
+    appendUintField(color, 1, state.color.h);
+    appendUintField(color, 2, state.color.s);
+    appendUintField(color, 3, state.color.b);
+    appendBytesField(payload, 2, new Uint8Array(color));
+  }
+  if (state.effect !== undefined) {
+    assertEnum(state.effect, RGB_EFFECTS, 'RGB effect');
+    appendUintField(payload, 3, state.effect);
+  }
+  return request(8, 7, new Uint8Array(payload));
+}
+
+export function getRgbIndicatorRequest() {
+  return getRequest(10);
+}
+
+export function setRgbIndicatorRequest(indicator: RgbIndicator) {
+  if (!indicator || typeof indicator !== 'object') {
+    throw new Error('Invalid RGB indicator.');
+  }
+  const payload: number[] = [];
+  if (indicator.enable !== undefined) {
+    appendBoolField(payload, 1, indicator.enable);
+  }
+  if (indicator.brightnessActive !== undefined) {
+    if (
+      !Number.isInteger(indicator.brightnessActive) ||
+      indicator.brightnessActive < 0 ||
+      indicator.brightnessActive > 255
+    ) {
+      throw new Error('Invalid RGB indicator brightness.');
+    }
+    appendUintField(payload, 2, indicator.brightnessActive);
+  }
+  if (indicator.brightnessInactive !== undefined) {
+    if (
+      !Number.isInteger(indicator.brightnessInactive) ||
+      indicator.brightnessInactive < 0 ||
+      indicator.brightnessInactive > 255
+    ) {
+      throw new Error('Invalid RGB indicator brightness.');
+    }
+    appendUintField(payload, 3, indicator.brightnessInactive);
+  }
+  if (!payload.length) throw new Error('No RGB indicator settings provided.');
+  return request(11, 8, new Uint8Array(payload));
 }

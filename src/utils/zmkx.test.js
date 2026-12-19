@@ -3,10 +3,28 @@ import {loadImage, monochrome} from './eink-image';
 import {connectDynamic} from './zmkx';
 import {
   checkImageReply,
+  getKnobConfigRequest,
+  getMotorStateRequest,
+  getRgbIndicatorRequest,
+  getRgbStateRequest,
   imageRequest,
+  readKnobConfigReply,
+  readKnobPrefReply,
+  readKnobSetConfigReply,
+  readMotorStateReply,
+  readRgbControlReply,
+  readRgbIndicatorReply,
+  readRgbSetIndicatorReply,
+  readRgbSetStateReply,
+  readRgbStateReply,
   readVersion,
   replyBuffer,
   reports,
+  rgbControlRequest,
+  setKnobConfigRequest,
+  setRgbIndicatorRequest,
+  setRgbStateRequest,
+  updateKnobPrefRequest,
 } from './zmkx-protocol';
 
 const frame = new Uint8Array(4736);
@@ -21,9 +39,68 @@ function packet(payload) {
   return new DataView(bytes.buffer, 1, 63);
 }
 
-function fakeHid() {
+function pbVarint(value) {
+  const bytes = [];
+  while (value >= 128) {
+    bytes.push((value % 128) | 0x80);
+    value = Math.floor(value / 128);
+  }
+  bytes.push(value);
+  return bytes;
+}
+
+function pbUint(field, value) {
+  return [...pbVarint(field * 8), ...pbVarint(value)];
+}
+
+function pbBool(field, value) {
+  return pbUint(field, value ? 1 : 0);
+}
+
+function pbBytes(field, value) {
+  const bytes = Array.from(value);
+  return [...pbVarint(field * 8 + 2), ...pbVarint(bytes.length), ...bytes];
+}
+
+function pbText(field, value) {
+  return pbBytes(field, new TextEncoder().encode(value));
+}
+
+function pbFloat(field, value) {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setFloat32(0, value, true);
+  return [...pbVarint(field * 8 + 5), ...bytes];
+}
+
+function pbDelimited(fields) {
+  return [...pbVarint(fields.length), ...fields];
+}
+
+function replyBody(action, tag, fields) {
+  return [...pbUint(1, action), ...pbBytes(tag, fields)];
+}
+
+function replyMessage(action, tag, fields) {
+  return pbDelimited(replyBody(action, tag, fields));
+}
+
+const fullVersion = replyMessage(1, 3, [
+  ...pbText(1, 'Z'),
+  ...pbText(2, 'M'),
+  ...pbText(3, 'A'),
+  ...pbBytes(
+    4,
+    [1, 5, 6, 2, 3, 4, 7, 8].flatMap((id) => pbBool(id, true)),
+  ),
+]);
+
+function fakeHid(versionReply = version) {
   const session = new AbortController();
   const sent = [];
+  let active = true;
+  session.signal.addEventListener('abort', () => {
+    active = false;
+  });
   const report = {reportId: 1, items: [{reportSize: 8, reportCount: 63}]};
   const collection = {
     usagePage: 0xff14,
@@ -47,20 +124,28 @@ function fakeHid() {
       expect(id).toBe(1);
       expect(data.length).toBe(63);
       sent.push(data);
-      if (sent.length === 1) respond(version);
+      if (sent.length === 1) respond(versionReply);
     },
   });
   const hid = Object.assign(new EventTarget(), {
     requestDevice: async () => [device],
   });
   function respond(payload, reportId = 1) {
-    device.dispatchEvent(
-      Object.assign(new Event('inputreport'), {
-        device,
-        reportId,
-        data: packet(payload),
-      }),
-    );
+    if (!active) return;
+    for (let pos = 0; pos < payload.length; pos += 62) {
+      const chunk = payload.slice(pos, pos + 62);
+      const bytes = new Uint8Array(64);
+      bytes[1] = chunk.length;
+      bytes.set(chunk, 2);
+      device.dispatchEvent(
+        Object.assign(new Event('inputreport'), {
+          device,
+          reportId,
+          data: new DataView(bytes.buffer, 1, 63),
+        }),
+      );
+      if (!active) return;
+    }
   }
   return {hid, device, collection, sent, session, respond};
 }
@@ -114,6 +199,7 @@ test('rejects ambiguous, incorrect or absent devices before opening a handle', a
     ({collection}) => (collection.usagePage = 0xff60),
     ({collection}) => (collection.outputReports = [{reportId: 2}]),
     ({collection}) => (collection.inputReports[0].items[0].reportCount = 32),
+    ({collection}) => delete collection.outputReports[0].items,
     ({hid, device}) => (hid.requestDevice = async () => [device, device]),
     ({hid}) => (hid.requestDevice = async () => []),
   ]) {
@@ -135,7 +221,6 @@ test('accepts compatible report descriptors regardless of USB product name', asy
 
 test('no upload capability without a matching VERSION reply and features.eink', async () => {
   for (const [payload, reportId] of [
-    [version.with(-1, 0), 1],
     [version, 2],
     [version.with(2, 7), 1],
   ]) {
@@ -144,12 +229,29 @@ test('no upload capability without a matching VERSION reply and features.eink', 
     await expect(connectDynamic(hid, session)).rejects.toThrow();
     expect(device.opened).toBe(false);
   }
+  const noEink = fakeHid();
+  noEink.device.sendReport = async (id, data) => {
+    noEink.sent.push(data);
+    if (noEink.sent.length === 1) noEink.respond(version.with(-1, 0));
+  };
+  const dynamic = await connectDynamic(noEink.hid, noEink.session);
+  expect(dynamic.supports('eink')).toBe(false);
+  expect([...dynamic.features]).toEqual([]);
+  expect([...dynamic.rawFeatures]).toEqual([]);
+  await expect(dynamic.upload(frame)).rejects.toThrow('does not support E-Ink');
+  expect(noEink.sent).toHaveLength(1);
+  noEink.session.abort();
+  expect(noEink.device.opened).toBe(false);
 });
 
 test('only VERSION until explicit upload; matching ID required for completion', async () => {
   const {hid, session, device, sent, respond} = fakeHid();
   const dynamic = await connectDynamic(hid, session);
   expect(dynamic.version).toEqual({zephyr: 'Z', zmk: 'M', app: 'A'});
+  expect([...dynamic.features]).toEqual(['eink']);
+  expect([...dynamic.rawFeatures]).toEqual([2]);
+  expect(dynamic.supports('eink')).toBe(true);
+  expect(dynamic.supports('rgb')).toBe(false);
   expect(sent).toHaveLength(1);
   expect([...sent[0].slice(0, 6)]).toEqual([5, 4, 8, 1, 18, 0]);
   const id = await dynamic.upload(frame, (percent) => {
@@ -198,4 +300,460 @@ test('timeout releases the device even if no reply arrives', async () => {
   } finally {
     timer.mockRestore();
   }
+});
+
+test('VERSION exposes all enabled features and rejects malformed flags', () => {
+  const payload = [
+    8, 1, 26, 17, 10, 1, 90, 18, 1, 77, 26, 1, 65, 34, 6, 8, 1, 16, 1, 24, 1,
+  ];
+  expect(readVersion(Uint8Array.from(payload))).toEqual({
+    zephyr: 'Z',
+    zmk: 'M',
+    app: 'A',
+    features: ['rgb', 'eink', 'knob'],
+    rawFeatures: [1, 2, 3],
+  });
+  const malformed = payload.with(-1, 2);
+  expect(() => readVersion(Uint8Array.from(malformed))).toThrow(
+    'Invalid reply',
+  );
+});
+
+test('open failure aborts the session and rejects', async () => {
+  const {hid, session, device} = fakeHid();
+  device.open = async () => {
+    throw new Error('open failed');
+  };
+  await expect(connectDynamic(hid, session)).rejects.toThrow('open failed');
+  expect(session.signal.aborted).toBe(true);
+  expect(session.signal.reason.message).toBe('open failed');
+  expect(device.opened).toBe(false);
+});
+
+test('encodes typed requests for the existing ZMKX actions', () => {
+  expect([...getMotorStateRequest()]).toEqual([4, 8, 2, 18, 0]);
+  expect([...getKnobConfigRequest()]).toEqual([4, 8, 3, 18, 0]);
+  expect([...getRgbStateRequest()]).toEqual([4, 8, 6, 18, 0]);
+  expect([...getRgbIndicatorRequest()]).toEqual([4, 8, 10, 18, 0]);
+  expect([...rgbControlRequest(12)]).toEqual([6, 8, 5, 34, 2, 8, 12]);
+  expect([
+    ...setRgbStateRequest({
+      on: true,
+      color: {h: 123, s: 45, b: 67},
+      effect: 2,
+    }),
+  ]).toEqual([16, 8, 8, 58, 12, 8, 1, 18, 6, 8, 123, 16, 45, 24, 67, 24, 2]);
+  expect([
+    ...setRgbIndicatorRequest({
+      enable: true,
+      brightnessActive: 200,
+      brightnessInactive: 12,
+    }),
+  ]).toEqual([11, 8, 11, 66, 7, 8, 1, 16, 200, 1, 24, 12]);
+  expect([...setKnobConfigRequest({demo: true, mode: 4})]).toEqual([
+    8, 8, 4, 26, 4, 8, 1, 16, 4,
+  ]);
+  expect([
+    ...updateKnobPrefRequest({
+      layerId: 2,
+      active: true,
+      mode: 6,
+      ppr: 24,
+      torqueLimit: 1.5,
+    }),
+  ]).toEqual([17, 8, 9, 50, 13, 8, 2, 24, 1, 32, 6, 40, 24, 53, 0, 0, 192, 63]);
+});
+
+test('validates request inputs before encoding', () => {
+  expect(() => setKnobConfigRequest({demo: true, mode: 8})).toThrow(
+    'Invalid knob mode',
+  );
+  expect(() =>
+    updateKnobPrefRequest({layerId: 0, active: true, ppr: 7}),
+  ).toThrow('PPR');
+  expect(() =>
+    updateKnobPrefRequest({layerId: 0, active: true, ppr: 97}),
+  ).toThrow('PPR');
+  expect(() =>
+    updateKnobPrefRequest({
+      layerId: 0,
+      active: true,
+      torqueLimit: Number.NaN,
+    }),
+  ).toThrow('torque');
+  expect(() =>
+    updateKnobPrefRequest({layerId: 0, active: true, torqueLimit: 3.1}),
+  ).toThrow('torque');
+  expect(() => updateKnobPrefRequest({layerId: -1, active: true})).toThrow();
+  expect(() => rgbControlRequest(13)).toThrow('RGB command');
+  expect(() => setRgbStateRequest({on: true, effect: 4})).toThrow('RGB effect');
+  expect(() =>
+    setRgbStateRequest({on: true, color: {h: 1, s: 2, b: -1}}),
+  ).toThrow();
+  expect(() => setRgbIndicatorRequest({brightnessActive: 256})).toThrow(
+    'brightness',
+  );
+  expect(() => setRgbIndicatorRequest({})).toThrow('No RGB indicator');
+});
+
+test('decodes motor, knob, RGB and indicator replies', () => {
+  const motor = replyBody(2, 4, [
+    ...pbUint(1, 1234),
+    ...pbUint(2, 1),
+    ...pbFloat(3, 1.25),
+    ...pbFloat(4, -2.5),
+    ...pbFloat(5, 3.5),
+    ...pbFloat(6, 0),
+    ...pbFloat(7, 1.5),
+  ]);
+  expect(readMotorStateReply(Uint8Array.from(motor))).toEqual({
+    timestamp: 1234,
+    controlMode: 1,
+    currentAngle: 1.25,
+    currentVelocity: -2.5,
+    targetAngle: 3.5,
+    targetVelocity: 0,
+    targetVoltage: 1.5,
+  });
+
+  const pref = [
+    ...pbUint(1, 0),
+    ...pbText(2, 'Base'),
+    ...pbBool(3, true),
+    ...pbUint(4, 2),
+    ...pbUint(5, 24),
+    ...pbFloat(6, 1.5),
+  ];
+  const knobFields = [
+    ...pbBool(1, true),
+    ...pbUint(2, 1),
+    ...pbBytes(5, pref),
+    ...pbBytes(5, [...pbUint(1, 1), ...pbBool(3, false)]),
+  ];
+  expect(
+    readKnobConfigReply(Uint8Array.from(replyBody(3, 5, knobFields))),
+  ).toEqual({
+    demo: true,
+    mode: 1,
+    prefs: [
+      {
+        layerId: 0,
+        layerName: 'Base',
+        active: true,
+        mode: 2,
+        ppr: 24,
+        torqueLimit: 1.5,
+      },
+      {layerId: 1, active: false},
+    ],
+  });
+  expect(
+    readKnobSetConfigReply(Uint8Array.from(replyBody(4, 5, knobFields))),
+  ).toEqual({
+    demo: true,
+    mode: 1,
+    prefs: [
+      {
+        layerId: 0,
+        layerName: 'Base',
+        active: true,
+        mode: 2,
+        ppr: 24,
+        torqueLimit: 1.5,
+      },
+      {layerId: 1, active: false},
+    ],
+  });
+  expect(readKnobPrefReply(Uint8Array.from(replyBody(9, 8, pref)))).toEqual({
+    layerId: 0,
+    layerName: 'Base',
+    active: true,
+    mode: 2,
+    ppr: 24,
+    torqueLimit: 1.5,
+  });
+
+  const rgbFields = [
+    ...pbBool(1, true),
+    ...pbBytes(2, [...pbUint(1, 120), ...pbUint(2, 80), ...pbUint(3, 60)]),
+    ...pbUint(3, 3),
+  ];
+  const rgb = {on: true, color: {h: 120, s: 80, b: 60}, effect: 3};
+  expect(
+    readRgbControlReply(Uint8Array.from(replyBody(5, 6, rgbFields))),
+  ).toEqual(rgb);
+  expect(
+    readRgbStateReply(Uint8Array.from(replyBody(6, 6, rgbFields))),
+  ).toEqual(rgb);
+  expect(
+    readRgbSetStateReply(Uint8Array.from(replyBody(8, 6, rgbFields))),
+  ).toEqual(rgb);
+
+  const indicatorFields = [
+    ...pbBool(1, true),
+    ...pbUint(2, 200),
+    ...pbUint(3, 12),
+  ];
+  const indicator = {
+    enable: true,
+    brightnessActive: 200,
+    brightnessInactive: 12,
+  };
+  expect(
+    readRgbIndicatorReply(Uint8Array.from(replyBody(10, 9, indicatorFields))),
+  ).toEqual(indicator);
+  expect(
+    readRgbSetIndicatorReply(
+      Uint8Array.from(replyBody(11, 9, indicatorFields)),
+    ),
+  ).toEqual(indicator);
+  expect(
+    readRgbStateReply(Uint8Array.from(replyBody(6, 6, [...pbBool(1, false)]))),
+  ).toEqual({on: false});
+});
+
+test('rejects malformed, ambiguous and mismatched typed replies', () => {
+  expect(() =>
+    readMotorStateReply(
+      Uint8Array.from(
+        replyBody(2, 4, [
+          ...pbUint(1, 1),
+          ...pbUint(2, 3),
+          ...pbFloat(3, 0),
+          ...pbFloat(4, 0),
+          ...pbFloat(5, 0),
+          ...pbFloat(6, 0),
+          ...pbFloat(7, 0),
+        ]),
+      ),
+    ),
+  ).toThrow();
+  expect(() =>
+    readMotorStateReply(
+      Uint8Array.from(
+        replyBody(2, 4, [
+          ...pbUint(1, 1),
+          ...pbUint(2, 0),
+          // NaN fixed32 for current_angle (field 3, wire 5)
+          29,
+          0,
+          0,
+          192,
+          127,
+          ...pbFloat(4, 0),
+          ...pbFloat(5, 0),
+          ...pbFloat(6, 0),
+          ...pbFloat(7, 0),
+        ]),
+      ),
+    ),
+  ).toThrow();
+  expect(() =>
+    readRgbStateReply(Uint8Array.from(replyBody(6, 6, []))),
+  ).toThrow();
+  expect(() =>
+    readRgbStateReply(
+      Uint8Array.from(
+        replyBody(6, 6, [...pbBool(1, true), ...pbBool(1, false)]),
+      ),
+    ),
+  ).toThrow();
+  expect(() =>
+    readRgbStateReply(Uint8Array.from(replyBody(6, 6, [...pbUint(1, 2)]))),
+  ).toThrow();
+  expect(() =>
+    readRgbStateReply(
+      Uint8Array.from(replyBody(6, 6, [...pbBool(1, true), ...pbUint(3, 9)])),
+    ),
+  ).toThrow();
+  expect(() =>
+    readRgbStateReply(Uint8Array.from(replyBody(5, 6, [...pbBool(1, true)]))),
+  ).toThrow();
+  expect(() =>
+    readRgbStateReply(
+      Uint8Array.from([
+        ...pbUint(1, 6),
+        ...pbBytes(6, [...pbBool(1, true)]),
+        ...pbUint(3, 1),
+      ]),
+    ),
+  ).toThrow();
+  expect(() =>
+    readKnobPrefReply(
+      Uint8Array.from(
+        replyBody(9, 8, [
+          ...pbUint(1, 0),
+          ...pbBytes(2, [0xff]),
+          ...pbBool(3, true),
+        ]),
+      ),
+    ),
+  ).toThrow();
+});
+
+test('driver serializes concurrent commands and decodes every capability', async () => {
+  const {hid, device, session, sent, respond} = fakeHid(fullVersion);
+  const driver = await connectDynamic(hid, session);
+  expect(driver.supports('rgb')).toBe(true);
+  expect(driver.supports('knobPrefs')).toBe(true);
+  expect([...driver.rawFeatures]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  expect([...driver.features]).toEqual([
+    'rgb',
+    'eink',
+    'knob',
+    'knobPrefs',
+    'rgbFullControl',
+    'rgbIndicator',
+    'knobProfileSwitch',
+    'knobSpringReport',
+  ]);
+
+  const motorFields = [
+    ...pbUint(1, 1234),
+    ...pbUint(2, 2),
+    ...pbFloat(3, 90),
+    ...pbFloat(4, 0),
+    ...pbFloat(5, 90),
+    ...pbFloat(6, 0),
+    ...pbFloat(7, 1.5),
+  ];
+  const prefFields = [
+    ...pbUint(1, 0),
+    ...pbText(2, 'Base'),
+    ...pbBool(3, true),
+    ...pbUint(4, 3),
+    ...pbUint(5, 24),
+    ...pbFloat(6, 1.5),
+  ];
+  const knobFields = [
+    ...pbBool(1, true),
+    ...pbUint(2, 3),
+    ...pbBytes(5, prefFields),
+  ];
+  const rgbFields = [
+    ...pbBool(1, true),
+    ...pbBytes(2, [...pbUint(1, 120), ...pbUint(2, 80), ...pbUint(3, 60)]),
+    ...pbUint(3, 1),
+  ];
+  const indicatorFields = [
+    ...pbBool(1, true),
+    ...pbUint(2, 200),
+    ...pbUint(3, 12),
+  ];
+  const replies = [
+    replyMessage(2, 4, motorFields),
+    replyMessage(3, 5, knobFields),
+    replyMessage(4, 5, knobFields),
+    replyMessage(9, 8, prefFields),
+    replyMessage(5, 6, rgbFields),
+    replyMessage(6, 6, rgbFields),
+    replyMessage(8, 6, rgbFields),
+    replyMessage(10, 9, indicatorFields),
+    replyMessage(11, 9, indicatorFields),
+  ];
+  const requestActions = [];
+  device.sendReport = async (id, data) => {
+    sent.push(data);
+    requestActions.push(data[3]);
+    const reply = replies.shift();
+    if (!reply) throw new Error('No scripted reply.');
+    respond(reply);
+  };
+
+  const results = await Promise.all([
+    driver.motor.getState(),
+    driver.knob.getConfig(),
+    driver.knob.setDemoConfig({demo: true, mode: 3}),
+    driver.knob.updatePref({
+      layerId: 0,
+      active: true,
+      mode: 3,
+      ppr: 24,
+      torqueLimit: 1.5,
+    }),
+    driver.rgb.control(12),
+    driver.rgb.getState(),
+    driver.rgb.setState({
+      on: true,
+      color: {h: 120, s: 80, b: 60},
+      effect: 1,
+    }),
+    driver.rgb.getIndicator(),
+    driver.rgb.setIndicator({
+      enable: true,
+      brightnessActive: 200,
+      brightnessInactive: 12,
+    }),
+  ]);
+  expect(results[0]).toEqual({
+    timestamp: 1234,
+    controlMode: 2,
+    currentAngle: 90,
+    currentVelocity: 0,
+    targetAngle: 90,
+    targetVelocity: 0,
+    targetVoltage: 1.5,
+  });
+  expect(results[1].demo).toBe(true);
+  expect(results[1].prefs).toEqual([
+    {
+      layerId: 0,
+      layerName: 'Base',
+      active: true,
+      mode: 3,
+      ppr: 24,
+      torqueLimit: 1.5,
+    },
+  ]);
+  expect(results[2].mode).toBe(3);
+  expect(results[3]).toEqual({
+    layerId: 0,
+    layerName: 'Base',
+    active: true,
+    mode: 3,
+    ppr: 24,
+    torqueLimit: 1.5,
+  });
+  for (let index = 4; index <= 6; index++) {
+    expect(results[index]).toEqual({
+      on: true,
+      color: {h: 120, s: 80, b: 60},
+      effect: 1,
+    });
+  }
+  expect(results[7]).toEqual({
+    enable: true,
+    brightnessActive: 200,
+    brightnessInactive: 12,
+  });
+  expect(results[8]).toEqual(results[7]);
+  expect(requestActions).toEqual([2, 3, 4, 9, 5, 6, 8, 10, 11]);
+  session.abort();
+});
+
+test('driver validates capabilities and inputs without closing the session', async () => {
+  const {hid, device, session} = fakeHid();
+  const driver = await connectDynamic(hid, session);
+  for (const call of [
+    () => driver.motor.getState(),
+    () => driver.knob.getConfig(),
+    () => driver.rgb.getState(),
+    () => driver.rgb.getIndicator(),
+  ]) {
+    await expect(call()).rejects.toThrow('does not support');
+  }
+  expect(session.signal.aborted).toBe(false);
+  expect(device.opened).toBe(true);
+
+  const full = fakeHid(fullVersion);
+  const fullDriver = await connectDynamic(full.hid, full.session);
+  await expect(
+    fullDriver.knob.updatePref({layerId: 0, active: true, ppr: 1}),
+  ).rejects.toThrow('PPR');
+  await expect(fullDriver.rgb.setIndicator({})).rejects.toThrow(
+    'No RGB indicator',
+  );
+  expect(full.session.signal.aborted).toBe(false);
+  expect(full.sent).toHaveLength(1);
+  full.session.abort();
 });

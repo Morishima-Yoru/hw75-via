@@ -2,7 +2,7 @@ import {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {HEIGHT, loadImage, monochrome, WIDTH} from 'src/utils/eink-image';
-import {connectDynamic} from 'src/utils/zmkx';
+import {connectDynamic, DynamicDriver} from 'src/utils/zmkx';
 import {AccentButton, PrimaryAccentButton} from '../inputs/accent-button';
 import {AccentUploadButton} from '../inputs/accent-upload-button';
 import {CenterPane} from './pane';
@@ -85,7 +85,7 @@ const Workspace = styled.main`
 
 type Connection = {
   session: AbortController;
-  dynamic?: Awaited<ReturnType<typeof connectDynamic>>;
+  dynamic?: DynamicDriver;
 };
 
 export function DynamicEink() {
@@ -157,6 +157,9 @@ export function DynamicEink() {
     );
     try {
       const device = await connectDynamic(navigator.hid, controller);
+      if (!device.supports('eink')) {
+        throw new Error('Firmware did not report E-Ink support.');
+      }
       if (!controller.signal.aborted)
         setConnection({session: controller, dynamic: device});
     } catch (error) {
