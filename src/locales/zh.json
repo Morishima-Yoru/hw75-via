@@ -1344,5 +1344,17 @@
   "Move earlier": "往前移",
   "Move later": "往後移",
   "Cannot update knob layout.": "無法更新旋鈕功能設定。",
-  "This knob function is disabled.": "此旋鈕功能已停用。"
+  "This knob function is disabled.": "此旋鈕功能已停用。",
+  "Screen": "螢幕",
+  "Knob Functions": "功能",
+  "VU Meter": "VU Meter",
+  "Pet": "寵物",
+  "Current page": "目前頁面",
+  "Long press duration": "長按時間",
+  "Heat half-life": "熱度半衰期",
+  "WPM window": "WPM 視窗",
+  "Long press either screen key to switch pages. Changes are saved to the keyboard.": "長按任一螢幕鍵可切換頁面。變更會儲存到鍵盤。",
+  "Loading screen settings…": "正在讀取螢幕設定…",
+  "Cannot read screen settings.": "無法讀取螢幕設定。",
+  "Cannot update screen settings.": "無法更新螢幕設定。"
 }

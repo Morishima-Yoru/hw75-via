@@ -10,6 +10,9 @@ import type {
   RgbCommand,
   RgbIndicator,
   RgbState,
+  ScreenConfig,
+  ScreenConfigUpdate,
+  ScreenPage,
 } from './zmkx-protocol';
 
 export type {
@@ -28,6 +31,9 @@ export type {
   RgbEffect,
   RgbIndicator,
   RgbState,
+  ScreenConfig,
+  ScreenConfigUpdate,
+  ScreenPage,
 } from './zmkx-protocol';
 import {
   checkImageReply,
@@ -35,6 +41,7 @@ import {
   getMotorStateRequest,
   getRgbIndicatorRequest,
   getRgbStateRequest,
+  getScreenConfigRequest,
   imageRequest,
   INVALID_REPLY,
   readKnobConfigReply,
@@ -47,6 +54,8 @@ import {
   readRgbSetIndicatorReply,
   readRgbSetStateReply,
   readRgbStateReply,
+  readScreenConfigReply,
+  readScreenSetConfigReply,
   readVersion,
   replyBuffer,
   REPORT_BYTES,
@@ -57,6 +66,7 @@ import {
   setKnobLayoutRequest,
   setRgbIndicatorRequest,
   setRgbStateRequest,
+  setScreenConfigRequest,
   updateKnobPrefRequest,
   VERSION_REQUEST,
 } from './zmkx-protocol';
@@ -93,6 +103,10 @@ export type DynamicDriver = {
     control(command: RgbCommand): Promise<RgbState>;
     getIndicator(): Promise<RgbIndicator>;
     setIndicator(indicator: RgbIndicator): Promise<RgbIndicator>;
+  };
+  screen: {
+    getConfig(): Promise<ScreenConfig>;
+    setConfig(update: ScreenConfigUpdate): Promise<ScreenConfig>;
   };
 };
 
@@ -401,6 +415,24 @@ export async function connectDynamic(
         return exchange(
           setRgbIndicatorRequest(indicator),
           readRgbSetIndicatorReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+    },
+    screen: {
+      async getConfig() {
+        requireFeature('screen', 'screen settings');
+        return exchange(
+          getScreenConfigRequest(),
+          readScreenConfigReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async setConfig(update) {
+        requireFeature('screen', 'screen settings');
+        return exchange(
+          setScreenConfigRequest(update),
+          readScreenSetConfigReply,
           COMMAND_TIMEOUT_MS,
         );
       },

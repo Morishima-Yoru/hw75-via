@@ -83,6 +83,7 @@ export const FEATURE_IDS = {
   knobProfileSwitch: 7,
   knobSpringReport: 8,
   knobLayout: 9,
+  screen: 10,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -96,6 +97,7 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   7: 'knobProfileSwitch',
   8: 'knobSpringReport',
   9: 'knobLayout',
+  10: 'screen',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -179,6 +181,18 @@ export type RgbIndicator = {
   brightnessActive?: number;
   brightnessInactive?: number;
 };
+
+export const SCREEN_PAGES = [0, 1, 2] as const;
+export type ScreenPage = (typeof SCREEN_PAGES)[number];
+
+export type ScreenConfig = {
+  longPressMs: number;
+  heatHalfLifeMs: number;
+  wpmWindowS: number;
+  page: ScreenPage;
+};
+
+export type ScreenConfigUpdate = Partial<ScreenConfig>;
 
 type WireField = {
   id: number;
@@ -450,6 +464,31 @@ export function readRgbSetIndicatorReply(body: Uint8Array): RgbIndicator {
   return readRgbIndicator(replyPayload(body, 11, 9));
 }
 
+function readScreenConfig(fields: WireField[]): ScreenConfig {
+  const longPressMs = uintField(fields, 1, true)!;
+  const heatHalfLifeMs = uintField(fields, 2, true)!;
+  const wpmWindowS = uintField(fields, 3, true)!;
+  const page = enumField(fields, 4, SCREEN_PAGES, true)!;
+  if (longPressMs < 200 || longPressMs > 2000) {
+    throw new Error(INVALID_REPLY);
+  }
+  if (heatHalfLifeMs < 100 || heatHalfLifeMs > 2000) {
+    throw new Error(INVALID_REPLY);
+  }
+  if (wpmWindowS < 1 || wpmWindowS > 10) {
+    throw new Error(INVALID_REPLY);
+  }
+  return {longPressMs, heatHalfLifeMs, wpmWindowS, page};
+}
+
+export function readScreenConfigReply(body: Uint8Array): ScreenConfig {
+  return readScreenConfig(replyPayload(body, 13, 11));
+}
+
+export function readScreenSetConfigReply(body: Uint8Array): ScreenConfig {
+  return readScreenConfig(replyPayload(body, 14, 11));
+}
+
 export function checkImageReply(body: Uint8Array, id: number) {
   const image = replyPayload(body, 7, 7);
   if (uintField(image, 1, true) !== id) {
@@ -626,6 +665,55 @@ export function setRgbStateRequest(state: RgbState) {
     appendUintField(payload, 3, state.effect);
   }
   return request(8, 7, new Uint8Array(payload));
+}
+
+export function getScreenConfigRequest() {
+  return getRequest(13);
+}
+
+export function setScreenConfigRequest(update: ScreenConfigUpdate) {
+  if (!update || typeof update !== 'object') {
+    throw new Error('Invalid screen configuration.');
+  }
+  const payload: number[] = [];
+  if (update.longPressMs !== undefined) {
+    if (
+      !Number.isInteger(update.longPressMs) ||
+      update.longPressMs < 200 ||
+      update.longPressMs > 2000
+    ) {
+      throw new Error('Invalid long press duration.');
+    }
+    appendUintField(payload, 1, update.longPressMs);
+  }
+  if (update.heatHalfLifeMs !== undefined) {
+    if (
+      !Number.isInteger(update.heatHalfLifeMs) ||
+      update.heatHalfLifeMs < 100 ||
+      update.heatHalfLifeMs > 2000
+    ) {
+      throw new Error('Invalid heat half-life.');
+    }
+    appendUintField(payload, 2, update.heatHalfLifeMs);
+  }
+  if (update.wpmWindowS !== undefined) {
+    if (
+      !Number.isInteger(update.wpmWindowS) ||
+      update.wpmWindowS < 1 ||
+      update.wpmWindowS > 10
+    ) {
+      throw new Error('Invalid WPM window.');
+    }
+    appendUintField(payload, 3, update.wpmWindowS);
+  }
+  if (update.page !== undefined) {
+    assertEnum(update.page, SCREEN_PAGES, 'screen page');
+    appendUintField(payload, 4, update.page);
+  }
+  if (!payload.length) {
+    throw new Error('No screen settings provided.');
+  }
+  return request(14, 10, new Uint8Array(payload));
 }
 
 export function getRgbIndicatorRequest() {

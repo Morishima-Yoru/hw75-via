@@ -180,6 +180,22 @@ export const Range = styled.input.attrs({type: 'range'})`
   }
 `;
 
+export const Select = styled.select`
+  height: 34px;
+  min-width: 160px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border_color_cell);
+  background: var(--bg_outside-accent);
+  color: var(--color_label-highlighted);
+  font-size: 14px;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+`;
+
 export const Checkbox = styled.input.attrs({type: 'checkbox'})`
   width: 18px;
   height: 18px;

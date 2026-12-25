@@ -1,0 +1,205 @@
+import {useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import type {
+  DynamicDriver,
+  ScreenConfig,
+  ScreenConfigUpdate,
+  ScreenPage,
+} from 'src/utils/zmkx';
+import {
+  ErrorMessage,
+  Field,
+  FieldBody,
+  Hint,
+  Panel,
+  Range,
+  Select,
+  StatusMessage,
+} from './dynamic-ui';
+
+const PAGES: ReadonlyArray<{value: ScreenPage; label: string}> = [
+  {value: 0, label: 'Knob Functions'},
+  {value: 1, label: 'VU Meter'},
+  {value: 2, label: 'Pet'},
+];
+
+type Props = {
+  driver: DynamicDriver;
+  signal: AbortSignal;
+};
+
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error && error.name === 'Error'
+    ? error.message
+    : fallback;
+}
+
+export function DynamicScreenTab({driver, signal}: Props) {
+  const {t} = useTranslation();
+  const [config, setConfig] = useState<ScreenConfig>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const alive = useRef(true);
+  const updateVersion = useRef(0);
+  const pendingUpdate = useRef<ScreenConfigUpdate>({});
+  const updateTimer = useRef<number>();
+
+  function flushUpdate() {
+    if (updateTimer.current !== undefined) {
+      window.clearTimeout(updateTimer.current);
+      updateTimer.current = undefined;
+    }
+    const update = pendingUpdate.current;
+    pendingUpdate.current = {};
+    if (!Object.keys(update).length || signal.aborted) return;
+    const version = updateVersion.current;
+    driver.screen.setConfig(update).then(
+      (updated) => {
+        if (
+          alive.current &&
+          !signal.aborted &&
+          version === updateVersion.current
+        ) {
+          setConfig(updated);
+          setError('');
+        }
+      },
+      (err) => {
+        if (alive.current && !signal.aborted) {
+          setError(errorMessage(err, 'Cannot update screen settings.'));
+        }
+      },
+    );
+  }
+
+  function queueUpdate(update: ScreenConfigUpdate, immediate = false) {
+    updateVersion.current++;
+    setConfig((previous) => (previous ? {...previous, ...update} : previous));
+    pendingUpdate.current = {...pendingUpdate.current, ...update};
+    setError('');
+    if (immediate) {
+      flushUpdate();
+    } else if (updateTimer.current === undefined) {
+      updateTimer.current = window.setTimeout(flushUpdate, 100);
+    }
+  }
+
+  useEffect(() => {
+    alive.current = true;
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    (async () => {
+      try {
+        const next = await driver.screen.getConfig();
+        if (!cancelled) setConfig(next);
+      } catch (err) {
+        if (!cancelled && !signal.aborted) {
+          setError(errorMessage(err, 'Cannot read screen settings.'));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      alive.current = false;
+      if (updateTimer.current !== undefined) {
+        window.clearTimeout(updateTimer.current);
+        updateTimer.current = undefined;
+      }
+      pendingUpdate.current = {};
+    };
+  }, [driver, signal]);
+
+  if (loading && !config) {
+    return (
+      <Panel>
+        <StatusMessage role="status">
+          {t('Loading screen settings…')}
+        </StatusMessage>
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel>
+      <h2>{t('Screen')}</h2>
+      <Field>
+        <span>{t('Current page')}</span>
+        <FieldBody>
+          <Select
+            value={config?.page ?? 0}
+            disabled={!config}
+            onChange={(e) =>
+              queueUpdate(
+                {page: Number(e.currentTarget.value) as ScreenPage},
+                true,
+              )
+            }
+          >
+            {PAGES.map((page) => (
+              <option key={page.value} value={page.value}>
+                {t(page.label)}
+              </option>
+            ))}
+          </Select>
+        </FieldBody>
+      </Field>
+      <Field>
+        <span>{t('Long press duration')}</span>
+        <FieldBody>
+          <Range
+            min={200}
+            max={2000}
+            step={50}
+            value={config?.longPressMs ?? 500}
+            disabled={!config}
+            onChange={(e) =>
+              queueUpdate({longPressMs: e.currentTarget.valueAsNumber})
+            }
+          />
+          <output>{config?.longPressMs ?? 500} ms</output>
+        </FieldBody>
+      </Field>
+      <Field>
+        <span>{t('Heat half-life')}</span>
+        <FieldBody>
+          <Range
+            min={100}
+            max={2000}
+            step={50}
+            value={config?.heatHalfLifeMs ?? 400}
+            disabled={!config}
+            onChange={(e) =>
+              queueUpdate({heatHalfLifeMs: e.currentTarget.valueAsNumber})
+            }
+          />
+          <output>{config?.heatHalfLifeMs ?? 400} ms</output>
+        </FieldBody>
+      </Field>
+      <Field>
+        <span>{t('WPM window')}</span>
+        <FieldBody>
+          <Range
+            min={1}
+            max={10}
+            step={1}
+            value={config?.wpmWindowS ?? 5}
+            disabled={!config}
+            onChange={(e) =>
+              queueUpdate({wpmWindowS: e.currentTarget.valueAsNumber})
+            }
+          />
+          <output>{config?.wpmWindowS ?? 5} s</output>
+        </FieldBody>
+      </Field>
+      <Hint>
+        {t(
+          'Long press either screen key to switch pages. Changes are saved to the keyboard.',
+        )}
+      </Hint>
+      {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
+    </Panel>
+  );
+}

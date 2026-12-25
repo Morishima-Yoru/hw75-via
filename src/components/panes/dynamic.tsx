@@ -7,6 +7,7 @@ import {DynamicDeviceTab} from './dynamic-device';
 import {DynamicEinkTab} from './dynamic-eink';
 import {DynamicKnobTab} from './dynamic-knob';
 import {DynamicRgbTab} from './dynamic-rgb';
+import {DynamicScreenTab} from './dynamic-screen';
 import {
   Actions,
   DynamicContent,
@@ -39,6 +40,7 @@ export function DynamicPane() {
     if (dynamic.supports('eink')) available.push('eink');
     if (dynamic.supports('rgb')) available.push('rgb');
     if (dynamic.supports('knob')) available.push('knob');
+    if (dynamic.supports('screen')) available.push('screen');
     available.push('device');
   }
   const activeTab = available.includes(tab) ? tab : (available[0] ?? 'device');
@@ -90,6 +92,7 @@ export function DynamicPane() {
     eink: t('E-Ink'),
     rgb: t('RGB'),
     knob: t('Knob'),
+    screen: t('Screen'),
     device: t('Device'),
   };
 
@@ -161,6 +164,9 @@ export function DynamicPane() {
             )}
             {activeTab === 'knob' && (
               <DynamicKnobTab driver={dynamic} signal={session!.signal} />
+            )}
+            {activeTab === 'screen' && (
+              <DynamicScreenTab driver={dynamic} signal={session!.signal} />
             )}
             {activeTab === 'device' && <DynamicDeviceTab driver={dynamic} />}
           </>

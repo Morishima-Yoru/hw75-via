@@ -1344,5 +1344,17 @@
   "Move earlier": "Move earlier",
   "Move later": "Move later",
   "Cannot update knob layout.": "Cannot update knob layout.",
-  "This knob function is disabled.": "This knob function is disabled."
+  "This knob function is disabled.": "This knob function is disabled.",
+  "Screen": "Screen",
+  "Knob Functions": "Knob Functions",
+  "VU Meter": "VU Meter",
+  "Pet": "Pet",
+  "Current page": "Current page",
+  "Long press duration": "Long press duration",
+  "Heat half-life": "Heat half-life",
+  "WPM window": "WPM window",
+  "Long press either screen key to switch pages. Changes are saved to the keyboard.": "Long press either screen key to switch pages. Changes are saved to the keyboard.",
+  "Loading screen settings…": "Loading screen settings…",
+  "Cannot read screen settings.": "Cannot read screen settings.",
+  "Cannot update screen settings.": "Cannot update screen settings."
 }
