@@ -85,6 +85,7 @@ export const FEATURE_IDS = {
   knobLayout: 9,
   screen: 10,
   screenVuStyle: 11,
+  screenLanguage: 12,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -100,6 +101,7 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   9: 'knobLayout',
   10: 'screen',
   11: 'screenVuStyle',
+  12: 'screenLanguage',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -186,6 +188,8 @@ export type RgbIndicator = {
 
 export const SCREEN_PAGES = [0, 1, 2] as const;
 export type ScreenPage = (typeof SCREEN_PAGES)[number];
+export const SCREEN_LANGUAGES = [0, 1, 2] as const;
+export type ScreenLanguage = (typeof SCREEN_LANGUAGES)[number];
 export const VU_STYLE_MAX_BYTES = 160;
 
 export type ScreenConfig = {
@@ -194,6 +198,7 @@ export type ScreenConfig = {
   wpmWindowS: number;
   page: ScreenPage;
   vuStyleId?: number;
+  language?: ScreenLanguage;
 };
 
 export type ScreenConfigUpdate = Partial<ScreenConfig>;
@@ -483,12 +488,14 @@ function readScreenConfig(fields: WireField[]): ScreenConfig {
     throw new Error(INVALID_REPLY);
   }
   const vuStyleId = uintField(fields, 5, false);
+  const language = enumField(fields, 6, SCREEN_LANGUAGES, false);
   return {
     longPressMs,
     heatHalfLifeMs,
     wpmWindowS,
     page,
     ...(vuStyleId !== undefined ? {vuStyleId} : {}),
+    ...(language !== undefined ? {language} : {}),
   };
 }
 
@@ -745,6 +752,10 @@ export function setScreenConfigRequest(update: ScreenConfigUpdate) {
   if (update.page !== undefined) {
     assertEnum(update.page, SCREEN_PAGES, 'screen page');
     appendUintField(payload, 4, update.page);
+  }
+  if (update.language !== undefined) {
+    assertEnum(update.language, SCREEN_LANGUAGES, 'screen language');
+    appendUintField(payload, 6, update.language);
   }
   if (!payload.length) {
     throw new Error('No screen settings provided.');

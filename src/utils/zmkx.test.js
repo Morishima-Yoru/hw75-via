@@ -28,6 +28,7 @@ import {
   setKnobLayoutRequest,
   setRgbIndicatorRequest,
   setRgbStateRequest,
+  setScreenConfigRequest,
   setVuStyleRequest,
   updateKnobPrefRequest,
   VU_STYLE_MAX_BYTES,
@@ -858,7 +859,7 @@ test('encodes and decodes VU style uploads', () => {
   ).toThrow();
 });
 
-test('screen config reply carries optional VU style id', () => {
+test('screen config reply carries optional VU style id and language', () => {
   const fields = [
     ...pbUint(1, 500),
     ...pbUint(2, 400),
@@ -875,7 +876,9 @@ test('screen config reply carries optional VU style id', () => {
   });
   expect(
     readScreenConfigReply(
-      Uint8Array.from(replyBody(13, 11, [...fields, ...pbUint(5, 2)])),
+      Uint8Array.from(
+        replyBody(13, 11, [...fields, ...pbUint(5, 2), ...pbUint(6, 1)]),
+      ),
     ),
   ).toEqual({
     longPressMs: 500,
@@ -883,7 +886,40 @@ test('screen config reply carries optional VU style id', () => {
     wpmWindowS: 5,
     page: 1,
     vuStyleId: 2,
+    language: 1,
   });
+  expect([...setScreenConfigRequest({language: 1})]).toEqual([
+    6, 8, 14, 82, 2, 48, 1,
+  ]);
+  expect([...setScreenConfigRequest({language: 2})]).toEqual([
+    6, 8, 14, 82, 2, 48, 2,
+  ]);
+  expect(() => setScreenConfigRequest({language: 3})).toThrow(
+    'screen language',
+  );
+  expect(() =>
+    readScreenConfigReply(
+      Uint8Array.from(replyBody(13, 11, [...fields, ...pbUint(6, 3)])),
+    ),
+  ).toThrow('Invalid reply');
+});
+
+test('VERSION exposes screen language feature', () => {
+  const payload = replyBody(1, 3, [
+    ...pbText(1, 'Z'),
+    ...pbText(2, 'M'),
+    ...pbText(3, 'A'),
+    ...pbBytes(4, [
+      ...pbBool(10, true),
+      ...pbBool(11, true),
+      ...pbBool(12, true),
+    ]),
+  ]);
+  expect(readVersion(Uint8Array.from(payload)).features).toEqual([
+    'screen',
+    'screenVuStyle',
+    'screenLanguage',
+  ]);
 });
 
 test('VU style library fits the bytecode limit and includes M2', () => {

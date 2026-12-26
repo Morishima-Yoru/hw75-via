@@ -1367,5 +1367,7 @@
   "Solid level with horizontal stripe ghost up to the peak.": "實心液面 + 橫紋殘影延伸至峰值",
   "Solid level with checkerboard ghost up to the peak.": "實心液面 + 棋盤網點殘影延伸至峰值",
   "Applying VU style…": "正在套用 VU 樣式…",
-  "Cannot apply VU style.": "無法套用 VU 樣式。"
+  "Cannot apply VU style.": "無法套用 VU 樣式。",
+  "OLED language": "OLED 語言",
+  "Sets the language for all OLED pages and status messages.": "統一設定所有 OLED 頁面與狀態訊息使用的語言。"
 }

@@ -12,6 +12,7 @@ import type {
   RgbState,
   ScreenConfig,
   ScreenConfigUpdate,
+  ScreenLanguage,
   ScreenPage,
 } from './zmkx-protocol';
 
@@ -33,6 +34,7 @@ export type {
   RgbState,
   ScreenConfig,
   ScreenConfigUpdate,
+  ScreenLanguage,
   ScreenPage,
 } from './zmkx-protocol';
 import {

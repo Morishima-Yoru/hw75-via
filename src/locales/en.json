@@ -1367,5 +1367,7 @@
   "Solid level with horizontal stripe ghost up to the peak.": "Solid level with horizontal stripe ghost up to the peak.",
   "Solid level with checkerboard ghost up to the peak.": "Solid level with checkerboard ghost up to the peak.",
   "Applying VU style…": "Applying VU style…",
-  "Cannot apply VU style.": "Cannot apply VU style."
+  "Cannot apply VU style.": "Cannot apply VU style.",
+  "OLED language": "OLED language",
+  "Sets the language for all OLED pages and status messages.": "Sets the language for all OLED pages and status messages."
 }

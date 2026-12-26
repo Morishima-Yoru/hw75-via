@@ -4,6 +4,7 @@ import type {
   DynamicDriver,
   ScreenConfig,
   ScreenConfigUpdate,
+  ScreenLanguage,
   ScreenPage,
 } from 'src/utils/zmkx';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
@@ -22,6 +23,12 @@ const PAGES: ReadonlyArray<{value: ScreenPage; label: string}> = [
   {value: 0, label: 'Knob Functions'},
   {value: 1, label: 'VU Meter'},
   {value: 2, label: 'Pet'},
+];
+
+const LANGUAGES: ReadonlyArray<{value: ScreenLanguage; label: string}> = [
+  {value: 0, label: 'English'},
+  {value: 1, label: '繁體中文'},
+  {value: 2, label: '简体中文'},
 ];
 
 type Props = {
@@ -149,6 +156,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
   }
 
   const supportsVuStyle = driver.supports('screenVuStyle');
+  const supportsLanguage = driver.supports('screenLanguage');
   const selectedStyle = findVuStyle(config?.vuStyleId) ?? VU_STYLES[0];
 
   return (
@@ -228,6 +236,36 @@ export function DynamicScreenTab({driver, signal}: Props) {
           'Long press either screen key to switch pages. Changes are saved to the keyboard.',
         )}
       </Hint>
+      {supportsLanguage && (
+        <>
+          <Field>
+            <span>{t('OLED language')}</span>
+            <FieldBody>
+              <Select
+                value={config?.language ?? 0}
+                disabled={!config}
+                onChange={(e) =>
+                  queueUpdate(
+                    {
+                      language: Number(e.currentTarget.value) as ScreenLanguage,
+                    },
+                    true,
+                  )
+                }
+              >
+                {LANGUAGES.map((language) => (
+                  <option key={language.value} value={language.value}>
+                    {language.label}
+                  </option>
+                ))}
+              </Select>
+            </FieldBody>
+          </Field>
+          <Hint>
+            {t('Sets the language for all OLED pages and status messages.')}
+          </Hint>
+        </>
+      )}
       {supportsVuStyle && (
         <>
           <Field>
