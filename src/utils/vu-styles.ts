@@ -8,6 +8,7 @@ const OP = {
   GHOST_BAND: 4,
   SEGMENTS: 5,
   PEAK_BAR: 6,
+  CHEVRON_METER: 7,
 } as const;
 
 export const VU_PATTERNS = {
@@ -69,6 +70,19 @@ function peakBar(
   out.push(OP.PEAK_BAR, x, y, w, h, thickness);
 }
 
+function chevronMeter(
+  out: Program,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  offset10: number,
+  width10: number,
+  pattern: number,
+) {
+  out.push(OP.CHEVRON_METER, x, y, dx, dy, offset10, width10, pattern);
+}
+
 function addRuler(out: Program) {
   rectFill(out, 8, 0, 1, 98);
   for (let i = 0; i <= 10; i++) {
@@ -96,6 +110,12 @@ function buildGhost(pattern: number): Program {
   rectFrame(out, 10, 0, 20, 98);
   heatFill(out, 11, 1, 18, 96);
   ghostBand(out, 11, 1, 18, 96, pattern);
+  return out;
+}
+
+function buildV2M(): Program {
+  const out: Program = [];
+  chevronMeter(out, 1, 49, 29, 48, 26, 60, VU_PATTERNS.CHECKER);
   return out;
 }
 
@@ -149,6 +169,13 @@ export const VU_STYLES: readonly VuStyle[] = [
     'Checker ghost',
     'Solid level with checkerboard ghost up to the peak.',
     () => buildGhost(VU_PATTERNS.CHECKER),
+  ),
+  style(
+    5,
+    'v2m',
+    'V2M Chevron meter',
+    'Chevron frame with a 6px inner meter band: solid level, checker ghost to peak, and peak marker.',
+    buildV2M,
   ),
 ];
 

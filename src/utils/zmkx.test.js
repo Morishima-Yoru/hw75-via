@@ -922,11 +922,11 @@ test('VERSION exposes screen language feature', () => {
   ]);
 });
 
-test('VU style library fits the bytecode limit and includes M2', () => {
+test('VU style library fits the bytecode limit and includes M2 and V2M', () => {
   expect(new Set(VU_STYLES.map((style) => style.id)).size).toBe(
     VU_STYLES.length,
   );
-  const sizes = {1: 5, 2: 5, 3: 5, 4: 6, 5: 7, 6: 6};
+  const sizes = {1: 5, 2: 5, 3: 5, 4: 6, 5: 7, 6: 6, 7: 8};
   for (const style of VU_STYLES) {
     expect(style.program.length).toBeGreaterThan(0);
     expect(style.program.length).toBeLessThanOrEqual(VU_STYLE_MAX_BYTES);
@@ -946,4 +946,7 @@ test('VU style library fits the bytecode limit and includes M2', () => {
   expect([...m2.program.subarray(-16)]).toEqual([
     2, 10, 0, 20, 98, 3, 11, 1, 18, 96, 4, 11, 1, 18, 96, 0,
   ]);
+  const v2m = VU_STYLES.find((style) => style.key === 'v2m');
+  expect(v2m).toBeDefined();
+  expect([...v2m.program]).toEqual([7, 1, 49, 29, 48, 26, 60, 2]);
 });
