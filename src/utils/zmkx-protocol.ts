@@ -84,6 +84,7 @@ export const FEATURE_IDS = {
   knobSpringReport: 8,
   knobLayout: 9,
   screen: 10,
+  screenVuStyle: 11,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -98,6 +99,7 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   8: 'knobSpringReport',
   9: 'knobLayout',
   10: 'screen',
+  11: 'screenVuStyle',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -184,12 +186,14 @@ export type RgbIndicator = {
 
 export const SCREEN_PAGES = [0, 1, 2] as const;
 export type ScreenPage = (typeof SCREEN_PAGES)[number];
+export const VU_STYLE_MAX_BYTES = 160;
 
 export type ScreenConfig = {
   longPressMs: number;
   heatHalfLifeMs: number;
   wpmWindowS: number;
   page: ScreenPage;
+  vuStyleId?: number;
 };
 
 export type ScreenConfigUpdate = Partial<ScreenConfig>;
@@ -478,7 +482,14 @@ function readScreenConfig(fields: WireField[]): ScreenConfig {
   if (wpmWindowS < 1 || wpmWindowS > 10) {
     throw new Error(INVALID_REPLY);
   }
-  return {longPressMs, heatHalfLifeMs, wpmWindowS, page};
+  const vuStyleId = uintField(fields, 5, false);
+  return {
+    longPressMs,
+    heatHalfLifeMs,
+    wpmWindowS,
+    page,
+    ...(vuStyleId !== undefined ? {vuStyleId} : {}),
+  };
 }
 
 export function readScreenConfigReply(body: Uint8Array): ScreenConfig {
@@ -493,6 +504,31 @@ export function checkImageReply(body: Uint8Array, id: number) {
   const image = replyPayload(body, 7, 7);
   if (uintField(image, 1, true) !== id) {
     throw new Error('The image ID did not match.');
+  }
+  return id;
+}
+
+export function setVuStyleRequest(id: number, program: Uint8Array) {
+  if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) {
+    throw new Error('Invalid VU style ID.');
+  }
+  if (
+    !(program instanceof Uint8Array) ||
+    !program.length ||
+    program.length > VU_STYLE_MAX_BYTES
+  ) {
+    throw new Error('Invalid VU style program.');
+  }
+  const payload: number[] = [];
+  appendUintField(payload, 1, id);
+  appendBytesField(payload, 2, program);
+  return request(15, 11, new Uint8Array(payload));
+}
+
+export function readVuStyleReply(body: Uint8Array, id: number) {
+  const style = replyPayload(body, 15, 12);
+  if (uintField(style, 1, true) !== id) {
+    throw new Error('The VU style ID did not match.');
   }
   return id;
 }

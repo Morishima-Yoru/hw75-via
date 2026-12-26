@@ -57,6 +57,7 @@ import {
   readScreenConfigReply,
   readScreenSetConfigReply,
   readVersion,
+  readVuStyleReply,
   replyBuffer,
   REPORT_BYTES,
   REPORT_ID,
@@ -67,6 +68,7 @@ import {
   setRgbIndicatorRequest,
   setRgbStateRequest,
   setScreenConfigRequest,
+  setVuStyleRequest,
   updateKnobPrefRequest,
   VERSION_REQUEST,
 } from './zmkx-protocol';
@@ -107,6 +109,7 @@ export type DynamicDriver = {
   screen: {
     getConfig(): Promise<ScreenConfig>;
     setConfig(update: ScreenConfigUpdate): Promise<ScreenConfig>;
+    setVuStyle(id: number, program: Uint8Array): Promise<number>;
   };
 };
 
@@ -433,6 +436,14 @@ export async function connectDynamic(
         return exchange(
           setScreenConfigRequest(update),
           readScreenSetConfigReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
+      async setVuStyle(id, program) {
+        requireFeature('screenVuStyle', 'VU styles');
+        return exchange(
+          setVuStyleRequest(id, program),
+          (body) => readVuStyleReply(body, id),
           COMMAND_TIMEOUT_MS,
         );
       },

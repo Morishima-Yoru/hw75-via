@@ -6,6 +6,7 @@ import type {
   ScreenConfigUpdate,
   ScreenPage,
 } from 'src/utils/zmkx';
+import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
 import {
   ErrorMessage,
   Field,
@@ -39,6 +40,8 @@ export function DynamicScreenTab({driver, signal}: Props) {
   const [config, setConfig] = useState<ScreenConfig>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [styleBusy, setStyleBusy] = useState(false);
+  const [styleError, setStyleError] = useState('');
   const alive = useRef(true);
   const updateVersion = useRef(0);
   const pendingUpdate = useRef<ScreenConfigUpdate>({});
@@ -89,6 +92,8 @@ export function DynamicScreenTab({driver, signal}: Props) {
     let cancelled = false;
     setLoading(true);
     setError('');
+    setStyleBusy(false);
+    setStyleError('');
     (async () => {
       try {
         const next = await driver.screen.getConfig();
@@ -112,6 +117,27 @@ export function DynamicScreenTab({driver, signal}: Props) {
     };
   }, [driver, signal]);
 
+  async function applyVuStyle(id: number) {
+    const next = VU_STYLES.find((style) => style.id === id);
+    if (!next || styleBusy || signal.aborted) return;
+    setStyleBusy(true);
+    setStyleError('');
+    try {
+      await driver.screen.setVuStyle(next.id, next.program);
+      if (alive.current && !signal.aborted) {
+        setConfig((previous) =>
+          previous ? {...previous, vuStyleId: next.id} : previous,
+        );
+      }
+    } catch (err) {
+      if (alive.current && !signal.aborted) {
+        setStyleError(errorMessage(err, 'Cannot apply VU style.'));
+      }
+    } finally {
+      if (alive.current) setStyleBusy(false);
+    }
+  }
+
   if (loading && !config) {
     return (
       <Panel>
@@ -121,6 +147,9 @@ export function DynamicScreenTab({driver, signal}: Props) {
       </Panel>
     );
   }
+
+  const supportsVuStyle = driver.supports('screenVuStyle');
+  const selectedStyle = findVuStyle(config?.vuStyleId) ?? VU_STYLES[0];
 
   return (
     <Panel>
@@ -199,6 +228,35 @@ export function DynamicScreenTab({driver, signal}: Props) {
           'Long press either screen key to switch pages. Changes are saved to the keyboard.',
         )}
       </Hint>
+      {supportsVuStyle && (
+        <>
+          <Field>
+            <span>{t('VU style')}</span>
+            <FieldBody>
+              <Select
+                value={selectedStyle.id}
+                disabled={!config || styleBusy}
+                onChange={(e) => applyVuStyle(Number(e.currentTarget.value))}
+              >
+                {VU_STYLES.map((style) => (
+                  <option key={style.id} value={style.id}>
+                    {t(style.name)}
+                  </option>
+                ))}
+              </Select>
+            </FieldBody>
+          </Field>
+          <Hint>{t(selectedStyle.description)}</Hint>
+          {styleBusy && (
+            <StatusMessage role="status">
+              {t('Applying VU style…')}
+            </StatusMessage>
+          )}
+          {styleError && (
+            <ErrorMessage role="alert">{t(styleError)}</ErrorMessage>
+          )}
+        </>
+      )}
       {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
     </Panel>
   );

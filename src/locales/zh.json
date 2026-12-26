@@ -1356,5 +1356,16 @@
   "Long press either screen key to switch pages. Changes are saved to the keyboard.": "長按任一螢幕鍵可切換頁面。變更會儲存到鍵盤。",
   "Loading screen settings…": "正在讀取螢幕設定…",
   "Cannot read screen settings.": "無法讀取螢幕設定。",
-  "Cannot update screen settings.": "無法更新螢幕設定。"
+  "Cannot update screen settings.": "無法更新螢幕設定。",
+  "VU style": "VU 樣式",
+  "Classic segments": "經典分段",
+  "M2 Diagonal ghost": "M2 斜紋殘影",
+  "M1 Stripe ghost": "M1 橫紋殘影",
+  "Checker ghost": "網點殘影",
+  "10 segments with ruler and peak line (built-in fallback).": "10 段刻度條與峰值線（韌體內建備援樣式）",
+  "Solid level with 45° diagonal hatch ghost up to the peak.": "實心液面 + 45° 斜線殘影延伸至峰值",
+  "Solid level with horizontal stripe ghost up to the peak.": "實心液面 + 橫紋殘影延伸至峰值",
+  "Solid level with checkerboard ghost up to the peak.": "實心液面 + 棋盤網點殘影延伸至峰值",
+  "Applying VU style…": "正在套用 VU 樣式…",
+  "Cannot apply VU style.": "無法套用 VU 樣式。"
 }

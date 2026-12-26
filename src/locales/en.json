@@ -1356,5 +1356,16 @@
   "Long press either screen key to switch pages. Changes are saved to the keyboard.": "Long press either screen key to switch pages. Changes are saved to the keyboard.",
   "Loading screen settings…": "Loading screen settings…",
   "Cannot read screen settings.": "Cannot read screen settings.",
-  "Cannot update screen settings.": "Cannot update screen settings."
+  "Cannot update screen settings.": "Cannot update screen settings.",
+  "VU style": "VU style",
+  "Classic segments": "Classic segments",
+  "M2 Diagonal ghost": "M2 Diagonal ghost",
+  "M1 Stripe ghost": "M1 Stripe ghost",
+  "Checker ghost": "Checker ghost",
+  "10 segments with ruler and peak line (built-in fallback).": "10 segments with ruler and peak line (built-in fallback).",
+  "Solid level with 45° diagonal hatch ghost up to the peak.": "Solid level with 45° diagonal hatch ghost up to the peak.",
+  "Solid level with horizontal stripe ghost up to the peak.": "Solid level with horizontal stripe ghost up to the peak.",
+  "Solid level with checkerboard ghost up to the peak.": "Solid level with checkerboard ghost up to the peak.",
+  "Applying VU style…": "Applying VU style…",
+  "Cannot apply VU style.": "Cannot apply VU style."
 }

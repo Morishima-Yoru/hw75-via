@@ -18,7 +18,9 @@ import {
   readRgbSetIndicatorReply,
   readRgbSetStateReply,
   readRgbStateReply,
+  readScreenConfigReply,
   readVersion,
+  readVuStyleReply,
   replyBuffer,
   reports,
   rgbControlRequest,
@@ -26,8 +28,11 @@ import {
   setKnobLayoutRequest,
   setRgbIndicatorRequest,
   setRgbStateRequest,
+  setVuStyleRequest,
   updateKnobPrefRequest,
+  VU_STYLE_MAX_BYTES,
 } from './zmkx-protocol';
+import {VU_STYLES} from './vu-styles';
 
 const frame = new Uint8Array(4736);
 const version = [
@@ -828,4 +833,81 @@ test('driver validates capabilities and inputs without closing the session', asy
   expect(full.session.signal.aborted).toBe(false);
   expect(full.sent).toHaveLength(1);
   full.session.abort();
+});
+
+test('encodes and decodes VU style uploads', () => {
+  const program = Uint8Array.of(1, 2, 3);
+  expect([...setVuStyleRequest(2, program)]).toEqual([
+    11, 8, 15, 90, 7, 8, 2, 18, 3, 1, 2, 3,
+  ]);
+  expect(() => setVuStyleRequest(-1, program)).toThrow('VU style ID');
+  expect(() => setVuStyleRequest(1, new Uint8Array())).toThrow(
+    'VU style program',
+  );
+  expect(() => setVuStyleRequest(1, new Uint8Array(161))).toThrow(
+    'VU style program',
+  );
+  expect(
+    readVuStyleReply(Uint8Array.from(replyBody(15, 12, pbUint(1, 2))), 2),
+  ).toBe(2);
+  expect(() =>
+    readVuStyleReply(Uint8Array.from(replyBody(15, 12, pbUint(1, 3))), 2),
+  ).toThrow('VU style ID');
+  expect(() =>
+    readVuStyleReply(Uint8Array.from(replyBody(14, 12, pbUint(1, 2))), 2),
+  ).toThrow();
+});
+
+test('screen config reply carries optional VU style id', () => {
+  const fields = [
+    ...pbUint(1, 500),
+    ...pbUint(2, 400),
+    ...pbUint(3, 5),
+    ...pbUint(4, 1),
+  ];
+  expect(
+    readScreenConfigReply(Uint8Array.from(replyBody(13, 11, fields))),
+  ).toEqual({
+    longPressMs: 500,
+    heatHalfLifeMs: 400,
+    wpmWindowS: 5,
+    page: 1,
+  });
+  expect(
+    readScreenConfigReply(
+      Uint8Array.from(replyBody(13, 11, [...fields, ...pbUint(5, 2)])),
+    ),
+  ).toEqual({
+    longPressMs: 500,
+    heatHalfLifeMs: 400,
+    wpmWindowS: 5,
+    page: 1,
+    vuStyleId: 2,
+  });
+});
+
+test('VU style library fits the bytecode limit and includes M2', () => {
+  expect(new Set(VU_STYLES.map((style) => style.id)).size).toBe(
+    VU_STYLES.length,
+  );
+  const sizes = {1: 5, 2: 5, 3: 5, 4: 6, 5: 7, 6: 6};
+  for (const style of VU_STYLES) {
+    expect(style.program.length).toBeGreaterThan(0);
+    expect(style.program.length).toBeLessThanOrEqual(VU_STYLE_MAX_BYTES);
+    let pc = 0;
+    while (pc < style.program.length) {
+      const size = sizes[style.program[pc]];
+      expect(size).toBeDefined();
+      pc += size;
+    }
+    expect(pc).toBe(style.program.length);
+  }
+  const m2 = VU_STYLES.find((style) => style.key === 'm2');
+  expect(m2).toBeDefined();
+  // Ruler (axis + 11 ticks) + frame + heat fill + diagonal ghost band.
+  expect(m2.program.length).toBe(76);
+  expect([...m2.program.subarray(0, 5)]).toEqual([1, 8, 0, 1, 98]);
+  expect([...m2.program.subarray(-16)]).toEqual([
+    2, 10, 0, 20, 98, 3, 11, 1, 18, 96, 4, 11, 1, 18, 96, 0,
+  ]);
 });
