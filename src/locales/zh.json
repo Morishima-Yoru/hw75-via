@@ -1354,6 +1354,8 @@
   "Heat half-life": "熱度半衰期",
   "WPM window": "WPM 視窗",
   "Long press either screen key to switch pages. Changes are saved to the keyboard.": "長按任一螢幕鍵可切換頁面。變更會儲存到鍵盤。",
+  "Changes are saved to the keyboard.": "變更會儲存到鍵盤。",
+  "This device does not support screen settings.": "此裝置不支援螢幕設定。",
   "Loading screen settings…": "正在讀取螢幕設定…",
   "Cannot read screen settings.": "無法讀取螢幕設定。",
   "Cannot update screen settings.": "無法更新螢幕設定。",

@@ -1354,6 +1354,8 @@
   "Heat half-life": "Heat half-life",
   "WPM window": "WPM window",
   "Long press either screen key to switch pages. Changes are saved to the keyboard.": "Long press either screen key to switch pages. Changes are saved to the keyboard.",
+  "Changes are saved to the keyboard.": "Changes are saved to the keyboard.",
+  "This device does not support screen settings.": "This device does not support screen settings.",
   "Loading screen settings…": "Loading screen settings…",
   "Cannot read screen settings.": "Cannot read screen settings.",
   "Cannot update screen settings.": "Cannot update screen settings.",
