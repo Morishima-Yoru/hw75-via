@@ -192,9 +192,20 @@ export const Pane: FC = () => {
   return <KeycodePane />;
 };
 
-export const KeycodePane: FC = () => {
+type KeycodePaneProps = {
+  onSelectKeycode?: (keycode: number) => void;
+  selectedKeycode?: number;
+  isKeycodeEnabled?: (keycode: number) => boolean;
+};
+
+export const KeycodePane: FC<KeycodePaneProps> = ({
+  onSelectKeycode,
+  selectedKeycode,
+  isKeycodeEnabled,
+}) => {
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
+  const pickerMode = onSelectKeycode !== undefined;
   const macros = useAppSelector((state: any) => state.macros);
   const selectedDefinition = useAppSelector(getSelectedDefinition);
   const selectedDevice = useAppSelector(getSelectedConnectedDevice);
@@ -224,7 +235,10 @@ export const KeycodePane: FC = () => {
   );
 
   // TODO: improve typing so we can get rid of this
-  if (!selectedDefinition || !selectedDevice || !matrixKeycodes) {
+  if (
+    !pickerMode &&
+    (!selectedDefinition || !selectedDevice || !matrixKeycodes)
+  ) {
     return null;
   }
 
@@ -236,6 +250,11 @@ export const KeycodePane: FC = () => {
   const [showKeyTextInputModal, setShowKeyTextInputModal] = useState(false);
 
   const getEnabledMenus = (): IKeycodeMenu[] => {
+    if (!selectedDefinition || !selectedDevice) {
+      return KeycodeCategories.filter(
+        ({id}) => !['custom', 'lighting', 'qmk_lighting'].includes(id),
+      );
+    }
     if (isVIADefinitionV3(selectedDefinition)) {
       return getEnabledMenusV3(selectedDefinition);
     }
@@ -262,7 +281,7 @@ export const KeycodePane: FC = () => {
     const allowedKeycodes = keycodes.flatMap((keycodeName) =>
       categoriesForKeycodeModule(keycodeName),
     );
-    if ((selectedDefinition.customKeycodes || []).length !== 0) {
+    if ((definition.customKeycodes || []).length !== 0) {
       allowedKeycodes.push('custom');
     }
     return KeycodeCategories.filter((category) =>
@@ -306,15 +325,24 @@ export const KeycodePane: FC = () => {
     return (
       <KeycodeModal
         defaultValue={
-          selectedKey !== null ? matrixKeycodes[selectedKey] : undefined
+          pickerMode
+            ? selectedKeycode
+            : selectedKey !== null
+              ? matrixKeycodes?.[selectedKey]
+              : undefined
         }
+        isKeycodeValid={isKeycodeEnabled}
         onExit={() => {
           dispatch(enableGlobalHotKeys());
           setShowKeyTextInputModal(false);
         }}
         onConfirm={(keycode) => {
           dispatch(enableGlobalHotKeys());
-          updateKey(keycode);
+          if (pickerMode) {
+            onSelectKeycode(keycode);
+          } else {
+            updateKey(keycode);
+          }
           setShowKeyTextInputModal(false);
         }}
       />
@@ -334,14 +362,38 @@ export const KeycodePane: FC = () => {
     }
   };
 
+  const keycodeValue = (code: string) => {
+    if (!keycodeInMaster(code, basicKeyToByte)) return undefined;
+    try {
+      return getByteForCode(code, basicKeyToByte);
+    } catch {
+      return undefined;
+    }
+  };
+
+  const isKeycodeAvailable = (code: string) => {
+    const value = keycodeValue(code);
+    return (
+      value !== undefined && (!isKeycodeEnabled || isKeycodeEnabled(value))
+    );
+  };
+
   const handleClick = (code: string, i: number) => {
     if (code == 'text') {
       setShowKeyTextInputModal(true);
     } else {
-      return (
-        keycodeInMaster(code, basicKeyToByte) &&
-        updateKey(getByteForCode(code, basicKeyToByte))
-      );
+      const value = keycodeValue(code);
+      if (
+        value === undefined ||
+        (isKeycodeEnabled && !isKeycodeEnabled(value))
+      ) {
+        return false;
+      }
+      if (pickerMode) {
+        onSelectKeycode(value);
+        return true;
+      }
+      return updateKey(value);
     }
   };
 
@@ -375,7 +427,7 @@ export const KeycodePane: FC = () => {
             borderWidth: board.unit < 48 ? 3 : 4,
           }
         }
-        disabled={!keycodeInMaster(code, basicKeyToByte) && code != 'text'}
+        disabled={code != 'text' && !isKeycodeAvailable(code)}
         onClick={() => handleClick(code, index)}
         onMouseOver={() => {
           const synonyms = getSynonyms({...keycode, name, title});
@@ -397,7 +449,9 @@ export const KeycodePane: FC = () => {
     return (
       <CustomKeycode
         key="customKeycode"
-        onClick={() => selectedKey !== null && handleClick('text', 0)}
+        onClick={() =>
+          (pickerMode || selectedKey !== null) && handleClick('text', 0)
+        }
         onMouseOver={() => setMouseOverDesc(t('Enter any QMK Keycode'))}
         onMouseOut={() => setMouseOverDesc(null)}
       >
@@ -447,6 +501,7 @@ export const KeycodePane: FC = () => {
       }
       case 'custom': {
         if (
+          !selectedDefinition ||
           (!isVIADefinitionV2(selectedDefinition) &&
             !isVIADefinitionV3(selectedDefinition)) ||
           !selectedDefinition.customKeycodes
@@ -492,7 +547,7 @@ export const KeycodePane: FC = () => {
       if (id === 'macro' && !macros.isFeatureSupported) return [];
       const menuKeycodes: IKeycode[] =
         id === 'custom'
-          ? (selectedDefinition.customKeycodes ?? []).map((keycode, idx) => ({
+          ? (selectedDefinition?.customKeycodes ?? []).map((keycode, idx) => ({
               ...keycode,
               title: keycode.title && t(keycode.title),
               code: `CUSTOM(${idx})`,
@@ -539,7 +594,7 @@ export const KeycodePane: FC = () => {
     if (event.key === 'Enter' && searchQuery.trim()) {
       event.preventDefault();
       const first = getSearchResults().find(({code}) =>
-        keycodeInMaster(code, basicKeyToByte),
+        isKeycodeAvailable(code),
       );
       if (first) handleClick(first.code, 0);
     } else if (event.key === 'Escape') {

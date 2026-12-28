@@ -8,7 +8,7 @@ import {
 } from '../../utils/advanced-keys';
 import {useCombobox} from 'downshift';
 import TextInput from './text-input';
-import {getKeycodesForKeyboard, IKeycode} from '../../utils/key';
+import {getKeycodes, getKeycodesForKeyboard, IKeycode} from '../../utils/key';
 import {useAppSelector} from 'src/store/hooks';
 import {
   getBasicKeyToByte,
@@ -47,6 +47,7 @@ type KeycodeModalProps = {
   onChange?: (val: number) => void;
   onExit: () => void;
   onConfirm: (keycode: number) => void;
+  isKeycodeValid?: (keycode: number) => boolean;
 };
 
 function isHex(input: string): boolean {
@@ -139,11 +140,10 @@ export const KeycodeModal: React.FC<KeycodeModalProps> = (props) => {
   const selectedDefinition = useAppSelector(getSelectedDefinition);
   const selectedDevice = useAppSelector(getSelectedConnectedDevice);
   const {basicKeyToByte, byteToKey} = useAppSelector(getBasicKeyToByte);
-  if (!selectedDefinition || !selectedDevice) {
-    return null;
-  }
   const supportedInputItems = getInputItems(
-    getKeycodesForKeyboard(selectedDefinition, selectedDevice.protocol),
+    selectedDefinition && selectedDevice
+      ? getKeycodesForKeyboard(selectedDefinition, selectedDevice.protocol)
+      : getKeycodes(16).flatMap((menu) => menu.keycodes),
   );
   const [inputItems, setInputItems] = useState(supportedInputItems);
   const defaultInput = anyKeycodeToString(
@@ -176,7 +176,11 @@ export const KeycodeModal: React.FC<KeycodeModalProps> = (props) => {
     },
   });
 
-  const isValid = inputIsValid(inputValue, basicKeyToByte);
+  const parsedKeycode = keycodeFromInput(inputValue ?? '', basicKeyToByte);
+  const isValid =
+    parsedKeycode !== null &&
+    inputIsValid(inputValue, basicKeyToByte) &&
+    (!props.isKeycodeValid || props.isKeycodeValid(parsedKeycode));
   return (
     <ModalBackground>
       <ModalContainer>

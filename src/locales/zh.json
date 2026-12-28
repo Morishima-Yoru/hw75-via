@@ -1371,5 +1371,17 @@
   "Applying VU style…": "正在套用 VU 樣式…",
   "Cannot apply VU style.": "無法套用 VU 樣式。",
   "OLED language": "OLED 語言",
-  "Sets the language for all OLED pages and status messages.": "統一設定所有 OLED 頁面與狀態訊息使用的語言。"
+  "Sets the language for all OLED pages and status messages.": "統一設定所有 OLED 頁面與狀態訊息使用的語言。",
+  "Enabled functions": "已啟用功能",
+  "Available functions": "可用功能",
+  "Drag functions between the lists to enable or disable them. Drag within Enabled functions to change their order.": "將功能拖曳至另一個清單即可啟用或停用；在已啟用功能清單內拖曳可調整順序。",
+  "Drag a function here to disable it.": "將功能拖曳至此即可停用。",
+  "Drag a function here to enable it.": "將功能拖曳至此即可啟用。",
+  "Drag to reorder": "拖曳調整順序",
+  "Keybind": "按鍵綁定",
+  "Up key": "向上鍵",
+  "Down key": "向下鍵",
+  "Choose keycode": "選擇鍵碼",
+  "Close": "關閉",
+  "Unsupported keycode for knob keybind.": "此鍵碼不支援用於旋鈕按鍵綁定。"
 }

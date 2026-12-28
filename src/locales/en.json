@@ -1371,5 +1371,17 @@
   "Applying VU style…": "Applying VU style…",
   "Cannot apply VU style.": "Cannot apply VU style.",
   "OLED language": "OLED language",
-  "Sets the language for all OLED pages and status messages.": "Sets the language for all OLED pages and status messages."
+  "Sets the language for all OLED pages and status messages.": "Sets the language for all OLED pages and status messages.",
+  "Enabled functions": "Enabled functions",
+  "Available functions": "Available functions",
+  "Drag functions between the lists to enable or disable them. Drag within Enabled functions to change their order.": "Drag functions between the lists to enable or disable them. Drag within Enabled functions to change their order.",
+  "Drag a function here to disable it.": "Drag a function here to disable it.",
+  "Drag a function here to enable it.": "Drag a function here to enable it.",
+  "Drag to reorder": "Drag to reorder",
+  "Keybind": "Keybind",
+  "Up key": "Up key",
+  "Down key": "Down key",
+  "Choose keycode": "Choose keycode",
+  "Close": "Close",
+  "Unsupported keycode for knob keybind.": "Unsupported keycode for knob keybind."
 }

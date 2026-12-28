@@ -34,6 +34,7 @@ import {
   VU_STYLE_MAX_BYTES,
 } from './zmkx-protocol';
 import {VU_STYLES} from './vu-styles';
+import {isKeybindKeycode} from './keybind-keycode';
 
 const frame = new Uint8Array(4736);
 const version = [
@@ -399,8 +400,12 @@ test('encodes typed requests for the existing ZMKX actions', () => {
       enable: true,
       brightnessActive: 200,
       brightnessInactive: 12,
+      hue: 120,
+      saturation: 80,
     }),
-  ]).toEqual([11, 8, 11, 66, 7, 8, 1, 16, 200, 1, 24, 12]);
+  ]).toEqual([
+    15, 8, 11, 66, 11, 8, 1, 16, 200, 1, 24, 12, 32, 120, 40, 80,
+  ]);
   expect([...setKnobConfigRequest({demo: true, mode: 4})]).toEqual([
     8, 8, 4, 26, 4, 8, 1, 16, 4,
   ]);
@@ -458,6 +463,10 @@ test('validates request inputs before encoding', () => {
   ).toThrow();
   expect(() => setRgbIndicatorRequest({brightnessActive: 256})).toThrow(
     'brightness',
+  );
+  expect(() => setRgbIndicatorRequest({hue: 360})).toThrow('hue');
+  expect(() => setRgbIndicatorRequest({saturation: 101})).toThrow(
+    'saturation',
   );
   expect(() => setRgbIndicatorRequest({})).toThrow('No RGB indicator');
 });
@@ -595,11 +604,15 @@ test('decodes motor, knob, RGB and indicator replies', () => {
     ...pbBool(1, true),
     ...pbUint(2, 200),
     ...pbUint(3, 12),
+    ...pbUint(4, 120),
+    ...pbUint(5, 80),
   ];
   const indicator = {
     enable: true,
     brightnessActive: 200,
     brightnessInactive: 12,
+    hue: 120,
+    saturation: 80,
   };
   expect(
     readRgbIndicatorReply(Uint8Array.from(replyBody(10, 9, indicatorFields))),
@@ -743,6 +756,8 @@ test('driver serializes concurrent commands and decodes every capability', async
     ...pbBool(1, true),
     ...pbUint(2, 200),
     ...pbUint(3, 12),
+    ...pbUint(4, 120),
+    ...pbUint(5, 80),
   ];
   const replies = [
     replyMessage(2, 4, motorFields),
@@ -789,6 +804,8 @@ test('driver serializes concurrent commands and decodes every capability', async
       enable: true,
       brightnessActive: 200,
       brightnessInactive: 12,
+      hue: 120,
+      saturation: 80,
     }),
   ]);
   expect(results[0]).toEqual({
@@ -832,6 +849,8 @@ test('driver serializes concurrent commands and decodes every capability', async
     enable: true,
     brightnessActive: 200,
     brightnessInactive: 12,
+    hue: 120,
+    saturation: 80,
   });
   expect(results[9]).toEqual(results[8]);
   expect(requestActions).toEqual([2, 3, 4, 9, 12, 5, 6, 8, 10, 11]);
@@ -982,4 +1001,68 @@ test('VU style library fits the bytecode limit and includes M2 and V2M', () => {
   const v2m = VU_STYLES.find((style) => style.key === 'v2m');
   expect(v2m).toBeDefined();
   expect([...v2m.program]).toEqual([7, 1, 49, 29, 48, 26, 60, 2]);
+});
+
+test('knob keybind fields encode, decode and validate', () => {
+  expect([
+    ...updateKnobPrefRequest({
+      layerId: 5,
+      active: true,
+      keyUp: 0x06,
+      keyDown: 0x0106,
+    }),
+  ]).toEqual([13, 8, 9, 50, 9, 8, 5, 24, 1, 64, 6, 72, 134, 2]);
+  expect(() =>
+    updateKnobPrefRequest({layerId: 5, active: true, keyUp: -1}),
+  ).toThrow('keybind keycode');
+  expect(() =>
+    updateKnobPrefRequest({layerId: 5, active: true, keyDown: 0x100000000}),
+  ).toThrow('keybind keycode');
+
+  const fields = [
+    ...pbUint(1, 5),
+    ...pbText(2, 'Keybind'),
+    ...pbBool(3, true),
+    ...pbBool(7, false),
+    ...pbUint(8, 0x06),
+    ...pbUint(9, 0x0106),
+    ...pbUint(10, 1),
+  ];
+  expect(readKnobPrefReply(Uint8Array.from(replyBody(9, 8, fields)))).toEqual({
+    layerId: 5,
+    layerName: 'Keybind',
+    active: true,
+    disabled: false,
+    keyUp: 0x06,
+    keyDown: 0x0106,
+    kind: 1,
+  });
+  expect(() =>
+    readKnobPrefReply(
+      Uint8Array.from(
+        replyBody(9, 8, [...fields.slice(0, -2), ...pbUint(10, 2)]),
+      ),
+    ),
+  ).toThrow('Invalid reply');
+});
+
+test('VERSION exposes knob keybind feature and keycode support matches firmware', () => {
+  const payload = replyBody(1, 3, [
+    ...pbText(1, 'Z'),
+    ...pbText(2, 'M'),
+    ...pbText(3, 'A'),
+    ...pbBytes(4, [...pbBool(13, true)]),
+  ]);
+  expect(readVersion(Uint8Array.from(payload)).features).toEqual([
+    'knobKeybind',
+  ]);
+
+  for (const code of [
+    0, 0x04, 0x2c, 0x50, 0x52, 0xe0, 0x0106, 0x011d, 0xa8, 0xa9, 0xbd,
+  ]) {
+    expect(isKeybindKeycode(code)).toBe(true);
+  }
+  for (const code of [-1, 1, 0x03, 0x0101, 0x2000, 0x100000, 1.5]) {
+    expect(isKeybindKeycode(code)).toBe(false);
+  }
 });

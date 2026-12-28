@@ -86,6 +86,7 @@ export const FEATURE_IDS = {
   screen: 10,
   screenVuStyle: 11,
   screenLanguage: 12,
+  knobKeybind: 13,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -102,10 +103,13 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   10: 'screen',
   11: 'screenVuStyle',
   12: 'screenLanguage',
+  13: 'knobKeybind',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 export type KnobMode = (typeof KNOB_MODES)[number];
+export const KNOB_FUNCTION_KINDS = [0, 1] as const;
+export type KnobFunctionKind = (typeof KNOB_FUNCTION_KINDS)[number];
 export const RGB_EFFECTS = [0, 1, 2, 3] as const;
 export type RgbEffect = (typeof RGB_EFFECTS)[number];
 export const RGB_COMMANDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
@@ -142,6 +146,9 @@ export type KnobPref = {
   ppr?: number;
   torqueLimit?: number;
   disabled?: boolean;
+  keyUp?: number;
+  keyDown?: number;
+  kind?: KnobFunctionKind;
 };
 
 export type KnobConfig = {
@@ -166,6 +173,8 @@ export type KnobPrefUpdate = {
   mode?: KnobMode;
   ppr?: number;
   torqueLimit?: number;
+  keyUp?: number;
+  keyDown?: number;
 };
 
 export type RgbColor = {
@@ -184,6 +193,8 @@ export type RgbIndicator = {
   enable?: boolean;
   brightnessActive?: number;
   brightnessInactive?: number;
+  hue?: number;
+  saturation?: number;
 };
 
 export const SCREEN_PAGES = [0, 1, 2] as const;
@@ -380,6 +391,9 @@ function readKnobPref(fields: WireField[]): KnobPref {
   const ppr = uintField(fields, 5, false);
   const torqueLimit = floatField(fields, 6, false);
   const disabled = boolField(fields, 7, false);
+  const keyUp = uintField(fields, 8, false);
+  const keyDown = uintField(fields, 9, false);
+  const kind = enumField(fields, 10, KNOB_FUNCTION_KINDS, false);
   return {
     layerId: uintField(fields, 1, true)!,
     ...(layerName !== undefined ? {layerName} : {}),
@@ -388,6 +402,9 @@ function readKnobPref(fields: WireField[]): KnobPref {
     ...(ppr !== undefined ? {ppr} : {}),
     ...(torqueLimit !== undefined ? {torqueLimit} : {}),
     ...(disabled !== undefined ? {disabled} : {}),
+    ...(keyUp !== undefined ? {keyUp} : {}),
+    ...(keyDown !== undefined ? {keyDown} : {}),
+    ...(kind !== undefined ? {kind} : {}),
   };
 }
 
@@ -458,10 +475,18 @@ function readRgbIndicator(fields: WireField[]): RgbIndicator {
   const enable = boolField(fields, 1, false);
   const brightnessActive = uintField(fields, 2, false);
   const brightnessInactive = uintField(fields, 3, false);
+  const hue = uintField(fields, 4, false);
+  const saturation = uintField(fields, 5, false);
+  if (hue !== undefined && hue >= 360) throw new Error(INVALID_REPLY);
+  if (saturation !== undefined && saturation > 100) {
+    throw new Error(INVALID_REPLY);
+  }
   return {
     ...(enable !== undefined ? {enable} : {}),
     ...(brightnessActive !== undefined ? {brightnessActive} : {}),
     ...(brightnessInactive !== undefined ? {brightnessInactive} : {}),
+    ...(hue !== undefined ? {hue} : {}),
+    ...(saturation !== undefined ? {saturation} : {}),
   };
 }
 
@@ -673,6 +698,16 @@ export function updateKnobPrefRequest(pref: KnobPrefUpdate) {
     }
     appendFloatField(payload, 6, pref.torqueLimit);
   }
+  for (const [field, value] of [
+    [8, pref.keyUp],
+    [9, pref.keyDown],
+  ] as const) {
+    if (value === undefined) continue;
+    if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+      throw new Error('Invalid knob keybind keycode.');
+    }
+    appendUintField(payload, field, value);
+  }
   return request(9, 6, new Uint8Array(payload));
 }
 
@@ -794,6 +829,26 @@ export function setRgbIndicatorRequest(indicator: RgbIndicator) {
       throw new Error('Invalid RGB indicator brightness.');
     }
     appendUintField(payload, 3, indicator.brightnessInactive);
+  }
+  if (indicator.hue !== undefined) {
+    if (
+      !Number.isInteger(indicator.hue) ||
+      indicator.hue < 0 ||
+      indicator.hue >= 360
+    ) {
+      throw new Error('Invalid RGB indicator hue.');
+    }
+    appendUintField(payload, 4, indicator.hue);
+  }
+  if (indicator.saturation !== undefined) {
+    if (
+      !Number.isInteger(indicator.saturation) ||
+      indicator.saturation < 0 ||
+      indicator.saturation > 100
+    ) {
+      throw new Error('Invalid RGB indicator saturation.');
+    }
+    appendUintField(payload, 5, indicator.saturation);
   }
   if (!payload.length) throw new Error('No RGB indicator settings provided.');
   return request(11, 8, new Uint8Array(payload));

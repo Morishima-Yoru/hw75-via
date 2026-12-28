@@ -22,6 +22,7 @@ export type {
   DynamicVersion,
   KnobConfig,
   KnobDemoConfig,
+  KnobFunctionKind,
   KnobLayout,
   KnobMode,
   KnobPref,
@@ -74,6 +75,8 @@ import {
   updateKnobPrefRequest,
   VERSION_REQUEST,
 } from './zmkx-protocol';
+
+export {KNOB_FUNCTION_KINDS} from './zmkx-protocol';
 
 const COMMAND_TIMEOUT_MS = 5000;
 const UPLOAD_TIMEOUT_MS = 20000;

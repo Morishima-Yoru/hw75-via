@@ -431,6 +431,36 @@ export function DynamicRgbTab({driver, signal}: Props) {
           {indicator?.enable && (
             <>
               <Field>
+                <span>{t('Hue')}</span>
+                <FieldBody>
+                  <Range
+                    min={0}
+                    max={359}
+                    value={indicator.hue ?? 120}
+                    onChange={(e) =>
+                      queueIndicator({hue: e.currentTarget.valueAsNumber})
+                    }
+                  />
+                  <output>{indicator.hue ?? 120}°</output>
+                </FieldBody>
+              </Field>
+              <Field>
+                <span>{t('Saturation')}</span>
+                <FieldBody>
+                  <Range
+                    min={0}
+                    max={100}
+                    value={indicator.saturation ?? 100}
+                    onChange={(e) =>
+                      queueIndicator({
+                        saturation: e.currentTarget.valueAsNumber,
+                      })
+                    }
+                  />
+                  <output>{indicator.saturation ?? 100}%</output>
+                </FieldBody>
+              </Field>
+              <Field>
                 <span>{t('Active brightness')}</span>
                 <FieldBody>
                   <Range
