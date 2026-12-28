@@ -87,6 +87,7 @@ export const FEATURE_IDS = {
   screenVuStyle: 11,
   screenLanguage: 12,
   knobKeybind: 13,
+  rgbIndicatorEffect: 14,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -104,6 +105,7 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   11: 'screenVuStyle',
   12: 'screenLanguage',
   13: 'knobKeybind',
+  14: 'rgbIndicatorEffect',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -191,10 +193,10 @@ export type RgbState = {
 
 export type RgbIndicator = {
   enable?: boolean;
-  brightnessActive?: number;
-  brightnessInactive?: number;
+  brightness?: number;
   hue?: number;
   saturation?: number;
+  effect?: RgbEffect;
 };
 
 export const SCREEN_PAGES = [0, 1, 2] as const;
@@ -473,20 +475,23 @@ export function readRgbSetStateReply(body: Uint8Array): RgbState {
 
 function readRgbIndicator(fields: WireField[]): RgbIndicator {
   const enable = boolField(fields, 1, false);
-  const brightnessActive = uintField(fields, 2, false);
-  const brightnessInactive = uintField(fields, 3, false);
+  const brightness = uintField(fields, 2, false);
   const hue = uintField(fields, 4, false);
   const saturation = uintField(fields, 5, false);
+  const effect = enumField(fields, 6, RGB_EFFECTS, false);
+  if (brightness !== undefined && brightness > 255) {
+    throw new Error(INVALID_REPLY);
+  }
   if (hue !== undefined && hue >= 360) throw new Error(INVALID_REPLY);
   if (saturation !== undefined && saturation > 100) {
     throw new Error(INVALID_REPLY);
   }
   return {
     ...(enable !== undefined ? {enable} : {}),
-    ...(brightnessActive !== undefined ? {brightnessActive} : {}),
-    ...(brightnessInactive !== undefined ? {brightnessInactive} : {}),
+    ...(brightness !== undefined ? {brightness} : {}),
     ...(hue !== undefined ? {hue} : {}),
     ...(saturation !== undefined ? {saturation} : {}),
+    ...(effect !== undefined ? {effect} : {}),
   };
 }
 
@@ -810,25 +815,15 @@ export function setRgbIndicatorRequest(indicator: RgbIndicator) {
   if (indicator.enable !== undefined) {
     appendBoolField(payload, 1, indicator.enable);
   }
-  if (indicator.brightnessActive !== undefined) {
+  if (indicator.brightness !== undefined) {
     if (
-      !Number.isInteger(indicator.brightnessActive) ||
-      indicator.brightnessActive < 0 ||
-      indicator.brightnessActive > 255
+      !Number.isInteger(indicator.brightness) ||
+      indicator.brightness < 0 ||
+      indicator.brightness > 255
     ) {
       throw new Error('Invalid RGB indicator brightness.');
     }
-    appendUintField(payload, 2, indicator.brightnessActive);
-  }
-  if (indicator.brightnessInactive !== undefined) {
-    if (
-      !Number.isInteger(indicator.brightnessInactive) ||
-      indicator.brightnessInactive < 0 ||
-      indicator.brightnessInactive > 255
-    ) {
-      throw new Error('Invalid RGB indicator brightness.');
-    }
-    appendUintField(payload, 3, indicator.brightnessInactive);
+    appendUintField(payload, 2, indicator.brightness);
   }
   if (indicator.hue !== undefined) {
     if (
@@ -849,6 +844,10 @@ export function setRgbIndicatorRequest(indicator: RgbIndicator) {
       throw new Error('Invalid RGB indicator saturation.');
     }
     appendUintField(payload, 5, indicator.saturation);
+  }
+  if (indicator.effect !== undefined) {
+    assertEnum(indicator.effect, RGB_EFFECTS, 'RGB indicator effect');
+    appendUintField(payload, 6, indicator.effect);
   }
   if (!payload.length) throw new Error('No RGB indicator settings provided.');
   return request(11, 8, new Uint8Array(payload));

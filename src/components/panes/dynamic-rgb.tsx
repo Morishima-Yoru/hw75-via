@@ -3,20 +3,16 @@ import {useTranslation} from 'react-i18next';
 import type {
   DynamicDriver,
   RgbCommand,
+  RgbEffect,
   RgbIndicator,
   RgbState,
 } from 'src/utils/zmkx';
-import {
-  Checkbox,
-  ErrorMessage,
-  Field,
-  FieldBody,
-  Panel,
-  Range,
-  Segmented,
-  SmallButton,
-  StatusMessage,
-} from './dynamic-ui';
+import {AccentRange} from '../inputs/accent-range';
+import {AccentSelect} from '../inputs/accent-select';
+import {AccentSlider} from '../inputs/accent-slider';
+import {ColorPicker} from '../inputs/color-picker';
+import {ControlRow, Detail, Label} from './grid';
+import {ErrorMessage, Panel, SmallButton, StatusMessage} from './dynamic-ui';
 
 const RGB_ON = 1;
 const RGB_OFF = 2;
@@ -31,12 +27,12 @@ const RGB_SPD = 10;
 const RGB_EFF = 11;
 const RGB_EFR = 12;
 
-const EFFECTS = [
+const EFFECTS: readonly {value: RgbEffect; label: string}[] = [
   {value: 0, label: 'Solid'},
   {value: 1, label: 'Breathe'},
   {value: 2, label: 'Spectrum'},
   {value: 3, label: 'Swirl'},
-] as const;
+];
 
 type Props = {
   driver: DynamicDriver;
@@ -47,6 +43,22 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.name === 'Error'
     ? error.message
     : fallback;
+}
+
+// ColorPicker uses VIA's 0..255 hue/saturation scale while the Dynamic
+// indicator protocol uses hue 0..359 and saturation 0..100.
+function toPickerColor(hue: number, saturation: number) {
+  return {
+    hue: Math.round((hue * 255) / 359),
+    sat: Math.round((saturation * 255) / 100),
+  };
+}
+
+function fromPickerColor(hue255: number, sat255: number) {
+  return {
+    hue: Math.round((hue255 * 359) / 255),
+    saturation: Math.round((sat255 * 100) / 255),
+  };
 }
 
 export function DynamicRgbTab({driver, signal}: Props) {
@@ -210,6 +222,12 @@ export function DynamicRgbTab({driver, signal}: Props) {
   const effect = state?.effect ?? -1;
   const hueAdjustable = effect !== 2 && effect !== 3;
   const brightnessAdjustable = effect !== 1;
+  const hasIndicatorEffect = driver.supports('rgbIndicatorEffect');
+  const indicatorOn = !!indicator?.enable;
+  const effectOptions = EFFECTS.map((item) => ({
+    value: item.value,
+    label: t(item.label),
+  }));
 
   function updateColor(patch: Partial<typeof color>) {
     if (!state) return;
@@ -220,92 +238,76 @@ export function DynamicRgbTab({driver, signal}: Props) {
     <div style={{display: 'grid', gap: '20px'}}>
       <Panel>
         <h2>{t('Underglow')}</h2>
-        <Field>
-          <span>{t('Toggle')}</span>
-          <FieldBody>
-            <Checkbox
-              checked={rgbOn}
+        <ControlRow>
+          <Label>{t('Toggle')}</Label>
+          <Detail>
+            <AccentSlider
+              isChecked={rgbOn}
               disabled={!state}
-              onChange={(e) =>
-                control(e.currentTarget.checked ? RGB_ON : RGB_OFF)
-              }
+              onChange={(on) => control(on ? RGB_ON : RGB_OFF)}
             />
-            <span>{rgbOn ? t('On') : t('Off')}</span>
-          </FieldBody>
-        </Field>
+          </Detail>
+        </ControlRow>
         {fullControl ? (
           <>
-            <Field>
-              <span>{t('Hue')}</span>
-              <FieldBody>
-                <Range
-                  min={0}
-                  max={359}
-                  value={color.h}
-                  disabled={!rgbOn || !hueAdjustable}
-                  onChange={(e) =>
-                    updateColor({h: e.currentTarget.valueAsNumber})
-                  }
-                />
-                <output>{color.h}°</output>
-              </FieldBody>
-            </Field>
-            <Field>
-              <span>{t('Saturation')}</span>
-              <FieldBody>
-                <Range
-                  min={0}
-                  max={100}
-                  value={color.s}
-                  disabled={!rgbOn}
-                  onChange={(e) =>
-                    updateColor({s: e.currentTarget.valueAsNumber})
-                  }
-                />
-                <output>{color.s}%</output>
-              </FieldBody>
-            </Field>
-            <Field>
-              <span>{t('Brightness')}</span>
-              <FieldBody>
-                <Range
+            <ControlRow>
+              <Label>{t('Color')}</Label>
+              <Detail>
+                <div
+                  style={{
+                    opacity: rgbOn && hueAdjustable ? 1 : 0.45,
+                    pointerEvents: rgbOn && hueAdjustable ? 'auto' : 'none',
+                  }}
+                >
+                  <ColorPicker
+                    color={toPickerColor(color.h, color.s)}
+                    setColor={(hue, sat) => {
+                      if (!rgbOn || !hueAdjustable) return;
+                      const next = fromPickerColor(hue, sat);
+                      updateColor({h: next.hue, s: next.saturation});
+                    }}
+                  />
+                </div>
+              </Detail>
+            </ControlRow>
+            <ControlRow>
+              <Label>{t('Brightness')}</Label>
+              <Detail>
+                <AccentRange
                   min={0}
                   max={100}
                   value={color.b}
                   disabled={!rgbOn || !brightnessAdjustable}
-                  onChange={(e) =>
-                    updateColor({b: e.currentTarget.valueAsNumber})
-                  }
+                  onChange={(b) => updateColor({b})}
                 />
-                <output>{color.b}%</output>
-              </FieldBody>
-            </Field>
-            <Field>
-              <span>{t('Effect')}</span>
-              <FieldBody>
-                <Segmented>
-                  {EFFECTS.map((item) => (
-                    <SmallButton
-                      key={item.value}
-                      type="button"
-                      $active={effect === item.value}
-                      disabled={!rgbOn}
-                      onClick={() =>
-                        state && queueState({...state, effect: item.value})
-                      }
-                    >
-                      {t(item.label)}
-                    </SmallButton>
-                  ))}
-                </Segmented>
-              </FieldBody>
-            </Field>
+              </Detail>
+            </ControlRow>
+            <ControlRow>
+              <Label>{t('Effect')}</Label>
+              <Detail>
+                <AccentSelect
+                  isDisabled={!rgbOn}
+                  options={effectOptions}
+                  value={
+                    effectOptions.find((item) => item.value === effect) ?? null
+                  }
+                  onChange={(option: any) => {
+                    if (option && state && rgbOn) {
+                      queueState({
+                        ...state,
+                        effect: Number(option.value) as RgbEffect,
+                      });
+                    }
+                  }}
+                />
+              </Detail>
+            </ControlRow>
           </>
         ) : (
           <>
-            <Field>
-              <span>{t('Hue')}</span>
-              <FieldBody>
+            <ControlRow>
+              <Label>{t('Hue')}</Label>
+              <Detail>
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
@@ -322,11 +324,11 @@ export function DynamicRgbTab({driver, signal}: Props) {
                 >
                   +
                 </SmallButton>
-              </FieldBody>
-            </Field>
-            <Field>
-              <span>{t('Saturation')}</span>
-              <FieldBody>
+              </Detail>
+            </ControlRow>
+            <ControlRow>
+              <Label>{t('Saturation')}</Label>
+              <Detail>
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
@@ -343,11 +345,11 @@ export function DynamicRgbTab({driver, signal}: Props) {
                 >
                   +
                 </SmallButton>
-              </FieldBody>
-            </Field>
-            <Field>
-              <span>{t('Brightness')}</span>
-              <FieldBody>
+              </Detail>
+            </ControlRow>
+            <ControlRow>
+              <Label>{t('Brightness')}</Label>
+              <Detail>
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
@@ -364,11 +366,11 @@ export function DynamicRgbTab({driver, signal}: Props) {
                 >
                   +
                 </SmallButton>
-              </FieldBody>
-            </Field>
-            <Field>
-              <span>{t('Effect')}</span>
-              <FieldBody>
+              </Detail>
+            </ControlRow>
+            <ControlRow>
+              <Label>{t('Effect')}</Label>
+              <Detail>
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
@@ -385,13 +387,13 @@ export function DynamicRgbTab({driver, signal}: Props) {
                 >
                   ›
                 </SmallButton>
-              </FieldBody>
-            </Field>
+              </Detail>
+            </ControlRow>
           </>
         )}
-        <Field>
-          <span>{t('Speed')}</span>
-          <FieldBody>
+        <ControlRow>
+          <Label>{t('Speed')}</Label>
+          <Detail>
             <SmallButton
               type="button"
               disabled={!rgbOn}
@@ -408,91 +410,85 @@ export function DynamicRgbTab({driver, signal}: Props) {
             >
               +
             </SmallButton>
-          </FieldBody>
-        </Field>
+          </Detail>
+        </ControlRow>
         {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
       </Panel>
       {hasIndicator && (
         <Panel>
           <h2>{t('Indicator')}</h2>
-          <Field>
-            <span>{t('Enable')}</span>
-            <FieldBody>
-              <Checkbox
-                checked={!!indicator?.enable}
+          <ControlRow>
+            <Label>{t('Enable')}</Label>
+            <Detail>
+              <AccentSlider
+                isChecked={indicatorOn}
                 disabled={!indicator}
-                onChange={(e) =>
-                  queueIndicator({enable: e.currentTarget.checked}, true)
-                }
+                onChange={(enable) => queueIndicator({enable}, true)}
               />
-              <span>{indicator?.enable ? t('On') : t('Off')}</span>
-            </FieldBody>
-          </Field>
-          {indicator?.enable && (
-            <>
-              <Field>
-                <span>{t('Hue')}</span>
-                <FieldBody>
-                  <Range
-                    min={0}
-                    max={359}
-                    value={indicator.hue ?? 120}
-                    onChange={(e) =>
-                      queueIndicator({hue: e.currentTarget.valueAsNumber})
-                    }
-                  />
-                  <output>{indicator.hue ?? 120}°</output>
-                </FieldBody>
-              </Field>
-              <Field>
-                <span>{t('Saturation')}</span>
-                <FieldBody>
-                  <Range
-                    min={0}
-                    max={100}
-                    value={indicator.saturation ?? 100}
-                    onChange={(e) =>
+            </Detail>
+          </ControlRow>
+          <ControlRow>
+            <Label>{t('Brightness')}</Label>
+            <Detail>
+              <AccentRange
+                min={0}
+                max={255}
+                value={indicator?.brightness ?? 0}
+                disabled={!indicatorOn}
+                onChange={(brightness) => {
+                  if (indicatorOn) queueIndicator({brightness});
+                }}
+              />
+            </Detail>
+          </ControlRow>
+          <ControlRow>
+            <Label>{t('Color')}</Label>
+            <Detail>
+              <div
+                style={{
+                  opacity: indicatorOn ? 1 : 0.45,
+                  pointerEvents: indicatorOn ? 'auto' : 'none',
+                }}
+              >
+                <ColorPicker
+                  color={toPickerColor(
+                    indicator?.hue ?? 120,
+                    indicator?.saturation ?? 100,
+                  )}
+                  setColor={(hue, sat) => {
+                    if (!indicatorOn) return;
+                    const next = fromPickerColor(hue, sat);
+                    queueIndicator({
+                      hue: next.hue,
+                      saturation: next.saturation,
+                    });
+                  }}
+                />
+              </div>
+            </Detail>
+          </ControlRow>
+          {hasIndicatorEffect && (
+            <ControlRow>
+              <Label>{t('Effect')}</Label>
+              <Detail>
+                <AccentSelect
+                  isDisabled={!indicatorOn}
+                  options={effectOptions}
+                  value={
+                    effectOptions.find(
+                      (item) => item.value === (indicator?.effect ?? 0),
+                    ) ?? null
+                  }
+                  onChange={(option: any) => {
+                    if (option && indicatorOn) {
                       queueIndicator({
-                        saturation: e.currentTarget.valueAsNumber,
-                      })
+                        effect: Number(option.value) as RgbEffect,
+                      });
                     }
-                  />
-                  <output>{indicator.saturation ?? 100}%</output>
-                </FieldBody>
-              </Field>
-              <Field>
-                <span>{t('Active brightness')}</span>
-                <FieldBody>
-                  <Range
-                    min={0}
-                    max={255}
-                    value={indicator.brightnessActive ?? 0}
-                    onChange={(e) =>
-                      queueIndicator({
-                        brightnessActive: e.currentTarget.valueAsNumber,
-                      })
-                    }
-                  />
-                  <output>{indicator.brightnessActive ?? 0}</output>
-                </FieldBody>
-              </Field>
-              <Field>
-                <span>{t('Inactive brightness')}</span>
-                <FieldBody>
-                  <Range
-                    min={0}
-                    max={255}
-                    value={indicator.brightnessInactive ?? 0}
-                    onChange={(e) =>
-                      queueIndicator({
-                        brightnessInactive: e.currentTarget.valueAsNumber,
-                      })
-                    }
-                  />
-                  <output>{indicator.brightnessInactive ?? 0}</output>
-                </FieldBody>
-              </Field>
-            </>
+                  }}
+                />
+              </Detail>
+            </ControlRow>
           )}
         </Panel>
       )}

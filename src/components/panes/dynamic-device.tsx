@@ -27,6 +27,7 @@ const FEATURE_NAMES: readonly {key: string; label: string}[] = [
   {key: 'rgb', label: 'RGB'},
   {key: 'rgbFullControl', label: 'RGB full control'},
   {key: 'rgbIndicator', label: 'RGB indicator'},
+  {key: 'rgbIndicatorEffect', label: 'RGB indicator effect'},
   {key: 'eink', label: 'E-Ink'},
   {key: 'knob', label: 'Knob'},
   {key: 'knobPrefs', label: 'Knob preferences'},
