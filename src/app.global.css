@@ -198,6 +198,10 @@ html[data-theme-family='nord'] a {
   font-family: Symbola;
   src: url(/fonts/Symbola.ttf) format('opentype');
 }
+@font-face {
+  font-family: 'HW75 Icons';
+  src: url('/fonts/hw75-icons.ttf') format('truetype');
+}
 
 @keyframes border-glow {
   0% {

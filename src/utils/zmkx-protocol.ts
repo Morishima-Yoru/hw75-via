@@ -87,6 +87,7 @@ export const FEATURE_IDS = {
   screenVuStyle: 11,
   screenLanguage: 12,
   knobKeybind: 13,
+  knobDynamicKeybind: 16,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -104,12 +105,16 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   11: 'screenVuStyle',
   12: 'screenLanguage',
   13: 'knobKeybind',
+  16: 'knobDynamicKeybind',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 export type KnobMode = (typeof KNOB_MODES)[number];
-export const KNOB_FUNCTION_KINDS = [0, 1] as const;
+export const KNOB_FUNCTION_KINDS = [1] as const;
 export type KnobFunctionKind = (typeof KNOB_FUNCTION_KINDS)[number];
+export const KNOB_ICON_MIN = 0xf101;
+export const KNOB_ICON_MAX = 0xf1b4;
+export const KNOB_LAYER_NAME_MAX_BYTES = 31;
 export const RGB_EFFECTS = [0, 1, 2, 3] as const;
 export type RgbEffect = (typeof RGB_EFFECTS)[number];
 export const RGB_COMMANDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
@@ -149,6 +154,7 @@ export type KnobPref = {
   keyUp?: number;
   keyDown?: number;
   kind?: KnobFunctionKind;
+  icon?: number;
 };
 
 export type KnobConfig = {
@@ -170,11 +176,13 @@ export type KnobDemoConfig = {
 export type KnobPrefUpdate = {
   layerId: number;
   active: boolean;
+  layerName?: string;
   mode?: KnobMode;
   ppr?: number;
   torqueLimit?: number;
   keyUp?: number;
   keyDown?: number;
+  icon?: number;
 };
 
 export type RgbColor = {
@@ -319,6 +327,7 @@ function enumField<T extends number>(
 }
 
 const decoder = new TextDecoder('utf-8', {fatal: true});
+const encoder = new TextEncoder();
 
 function textField(fields: WireField[], id: number, required: boolean) {
   const value = bytesField(fields, id, required);
@@ -394,6 +403,10 @@ function readKnobPref(fields: WireField[]): KnobPref {
   const keyUp = uintField(fields, 8, false);
   const keyDown = uintField(fields, 9, false);
   const kind = enumField(fields, 10, KNOB_FUNCTION_KINDS, false);
+  const icon = uintField(fields, 11, false);
+  if (icon !== undefined && (icon < KNOB_ICON_MIN || icon > KNOB_ICON_MAX)) {
+    throw new Error(INVALID_REPLY);
+  }
   return {
     layerId: uintField(fields, 1, true)!,
     ...(layerName !== undefined ? {layerName} : {}),
@@ -405,6 +418,7 @@ function readKnobPref(fields: WireField[]): KnobPref {
     ...(keyUp !== undefined ? {keyUp} : {}),
     ...(keyDown !== undefined ? {keyDown} : {}),
     ...(kind !== undefined ? {kind} : {}),
+    ...(icon !== undefined ? {icon} : {}),
   };
 }
 
@@ -676,6 +690,16 @@ export function updateKnobPrefRequest(pref: KnobPrefUpdate) {
   }
   const payload: number[] = [];
   appendUintField(payload, 1, pref.layerId);
+  if (pref.layerName !== undefined) {
+    if (typeof pref.layerName !== 'string' || !pref.layerName.trim()) {
+      throw new Error('Invalid knob layer name.');
+    }
+    const bytes = encoder.encode(pref.layerName);
+    if (!bytes.length || bytes.length > KNOB_LAYER_NAME_MAX_BYTES) {
+      throw new Error('Invalid knob layer name.');
+    }
+    appendBytesField(payload, 2, bytes);
+  }
   appendBoolField(payload, 3, pref.active);
   if (pref.mode !== undefined) {
     assertEnum(pref.mode, KNOB_MODES, 'knob mode');
@@ -707,6 +731,16 @@ export function updateKnobPrefRequest(pref: KnobPrefUpdate) {
       throw new Error('Invalid knob keybind keycode.');
     }
     appendUintField(payload, field, value);
+  }
+  if (pref.icon !== undefined) {
+    if (
+      !Number.isInteger(pref.icon) ||
+      pref.icon < KNOB_ICON_MIN ||
+      pref.icon > KNOB_ICON_MAX
+    ) {
+      throw new Error('Invalid knob icon.');
+    }
+    appendUintField(payload, 11, pref.icon);
   }
   return request(9, 6, new Uint8Array(payload));
 }

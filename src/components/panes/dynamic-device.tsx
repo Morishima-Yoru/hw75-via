@@ -1,6 +1,7 @@
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import type {DynamicDriver} from 'src/utils/zmkx';
+import {FEATURE_IDS} from 'src/utils/zmkx-protocol';
 import {
   Field,
   FieldBody,
@@ -33,12 +34,17 @@ const FEATURE_NAMES: readonly {key: string; label: string}[] = [
   {key: 'knobProfileSwitch', label: 'Knob profile switch'},
   {key: 'knobSpringReport', label: 'Knob spring report'},
   {key: 'knobLayout', label: 'Knob layout'},
+  {key: 'knobDynamicKeybind', label: 'Knob dynamic keybind'},
 ];
+
+const KNOWN_FEATURE_IDS = new Set<number>(Object.values(FEATURE_IDS));
 
 export function DynamicDeviceTab({driver}: {driver: DynamicDriver}) {
   const {t} = useTranslation();
   const hex = (value: number) => value.toString(16).padStart(4, '0');
-  const unknownFeatures = [...driver.rawFeatures].filter((id) => id > 9);
+  const unknownFeatures = [...driver.rawFeatures].filter(
+    (id) => !KNOWN_FEATURE_IDS.has(id),
+  );
 
   return (
     <div style={{display: 'grid', gap: '16px'}}>

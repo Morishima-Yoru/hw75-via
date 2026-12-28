@@ -1383,5 +1383,11 @@
   "Down key": "向下鍵",
   "Choose keycode": "選擇鍵碼",
   "Close": "關閉",
-  "Unsupported keycode for knob keybind.": "此鍵碼不支援用於旋鈕按鍵綁定。"
+  "Unsupported keycode for knob keybind.": "此鍵碼不支援用於旋鈕按鍵綁定。",
+  "Knob dynamic keybind": "旋鈕動態按鍵綁定",
+  "Name": "名稱",
+  "Icon": "圖示",
+  "Choose icon": "選擇圖示",
+  "Name cannot be empty.": "名稱不能為空。",
+  "Name is too long ({{bytes}}/{{max}} UTF-8 bytes).": "名稱過長（{{bytes}}/{{max}} UTF-8 位元組）。"
 }

@@ -6,7 +6,12 @@ import {getBasicKeyToByte} from 'src/store/definitionsSlice';
 import {anyKeycodeToString} from 'src/utils/advanced-keys';
 import {isKeybindKeycode} from 'src/utils/keybind-keycode';
 import {
-  KNOB_FUNCTION_KINDS,
+  DEFAULT_KNOB_ICON,
+  KNOB_ICONS,
+  knobIconGlyph,
+  knobIconLabel,
+} from 'src/utils/knob-icons';
+import {
   type DynamicDriver,
   type KnobConfig,
   type KnobMode,
@@ -14,6 +19,7 @@ import {
   type KnobPrefUpdate,
   type MotorState,
 } from 'src/utils/zmkx';
+import {KNOB_LAYER_NAME_MAX_BYTES} from 'src/utils/zmkx-protocol';
 import {KeycodePane} from './configure-panes/keycode';
 import {
   Chart,
@@ -45,7 +51,6 @@ const MODE_DAMPED = 4;
 const MODE_SPIN = 5;
 const MODE_RATCHET = 6;
 const MODE_SWITCH = 7;
-const FUNCTION_KEYBIND = KNOB_FUNCTION_KINDS[1];
 
 const DEMO_MODES: readonly {value: KnobMode; label: string}[] = [
   {value: MODE_INERTIA, label: 'Inertia'},
@@ -120,6 +125,21 @@ const FunctionMain = styled.div`
   gap: 8px;
   align-items: center;
   min-width: 0;
+`;
+
+const FunctionButtonContent = styled.span`
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+`;
+
+const IconGlyph = styled.span<{$size?: number}>`
+  display: inline-block;
+  font-family: 'HW75 Icons';
+  font-size: ${({$size}) => $size ?? 18}px;
+  line-height: 1;
+  font-style: normal;
+  font-weight: normal;
 `;
 
 const DragHandle = styled.span`
@@ -211,6 +231,86 @@ const KeyPickerNotice = styled.div`
   font-size: 14px;
 `;
 
+const NameInput = styled.input`
+  min-width: 160px;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--border_color_cell);
+  border-radius: 5px;
+  background: var(--bg_outside-accent);
+  color: var(--color_label-highlighted);
+  font-family: inherit;
+  font-size: 14px;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  &:focus {
+    outline: 2px solid var(--color_accent);
+    outline-offset: 1px;
+  }
+`;
+
+const NameError = styled.span`
+  color: var(--color_error, #d15e5e);
+  font-size: 13px;
+`;
+
+const IconPickerDialog = styled.div`
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
+  height: min(680px, 86vh);
+  overflow: hidden;
+  border: 1px solid var(--border_color_cell);
+  border-radius: 8px;
+  background: var(--bg_control);
+  color: var(--color_label-highlighted);
+`;
+
+const IconPickerBody = styled.div`
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+`;
+
+const IconPickerGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+`;
+
+const IconChoice = styled.button<{$active?: boolean}>`
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  padding: 8px 4px;
+  border: 1px solid
+    ${({$active}) =>
+      $active ? 'var(--color_accent)' : 'var(--border_color_cell)'};
+  border-radius: 6px;
+  background: ${({$active}) =>
+    $active ? 'var(--bg_outside-accent)' : 'transparent'};
+  color: var(--color_label-highlighted);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--color_accent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color_accent);
+    outline-offset: 1px;
+  }
+`;
+
 const LegendItem = styled.span<{$color: string}>`
   &::before {
     content: '';
@@ -242,6 +342,33 @@ function radNorm(rad: number) {
 
 function radToDeg(rad: number) {
   return (360 * rad) / (Math.PI * 2);
+}
+
+const textEncoder = new TextEncoder();
+
+const MOUSE_KEY_NAMES = [
+  'Mouse ↑',
+  'Mouse ↓',
+  'Mouse ←',
+  'Mouse →',
+  'Mouse Btn1',
+  'Mouse Btn2',
+  'Mouse Btn3',
+  'Mouse Btn4',
+  'Mouse Btn5',
+  'Mouse Btn6',
+  'Mouse Btn7',
+  'Mouse Btn8',
+  'Mouse Wh ↑',
+  'Mouse Wh ↓',
+] as const;
+
+function mouseKeycodeName(base: number) {
+  if (base >= 0xcd && base <= 0xda) return MOUSE_KEY_NAMES[base - 0xcd];
+  if (base >= 0xf0 && base <= 0xf8) return MOUSE_KEY_NAMES[base - 0xf0];
+  if (base === 0xf9) return MOUSE_KEY_NAMES[12];
+  if (base === 0xfa) return MOUSE_KEY_NAMES[13];
+  return undefined;
 }
 
 export function DynamicKnobTab({driver, signal}: ParentProps) {
@@ -285,15 +412,17 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
       if (!previous) return previous;
       return {
         ...previous,
-        prefs: previous.prefs.map((pref) =>
-          pref.layerId === updated.layerId
-            ? {
-                ...pref,
-                ...updated,
-                layerName: updated.layerName ?? pref.layerName,
-              }
-            : pref,
-        ),
+        prefs: previous.prefs.map((pref) => {
+          if (pref.layerId !== updated.layerId) return pref;
+          const layerName = updated.layerName ?? pref.layerName;
+          const icon = updated.icon ?? pref.icon;
+          return {
+            ...pref,
+            ...updated,
+            ...(layerName !== undefined ? {layerName} : {}),
+            ...(icon !== undefined ? {icon} : {}),
+          };
+        }),
       };
     });
   }
@@ -308,6 +437,9 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
             ? {
                 ...pref,
                 active: patch.active,
+                ...(patch.layerName !== undefined
+                  ? {layerName: patch.layerName}
+                  : {}),
                 ...(patch.mode !== undefined ? {mode: patch.mode} : {}),
                 ...(patch.ppr !== undefined ? {ppr: patch.ppr} : {}),
                 ...(patch.torqueLimit !== undefined
@@ -317,6 +449,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                 ...(patch.keyDown !== undefined
                   ? {keyDown: patch.keyDown}
                   : {}),
+                ...(patch.icon !== undefined ? {icon: patch.icon} : {}),
               }
             : pref,
         ),
@@ -465,14 +598,17 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
 
   function formatKeycode(code?: number) {
     if (!code) return t('Unassigned');
+    const mouseName = mouseKeycodeName(code & 0xff);
     try {
-      return (
-        anyKeycodeToString(code, basicKeyToByte, byteToKey) ||
-        `0x${code.toString(16).toUpperCase()}`
-      );
+      const name = anyKeycodeToString(code, basicKeyToByte, byteToKey);
+      if (name) {
+        return mouseName && name.startsWith('KC_MS_') ? mouseName : name;
+      }
     } catch {
-      return `0x${code.toString(16).toUpperCase()}`;
+      // Fall through to the mouse fallback and hex formatting below.
     }
+    if (mouseName) return mouseName;
+    return `0x${code.toString(16).toUpperCase()}`;
   }
 
   function closeKeyPicker() {
@@ -590,8 +726,13 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   const keyPickerPref = keyPicker
     ? config.prefs.find((pref) => pref.layerId === keyPicker.layerId)
     : undefined;
-  const renderFunctionName = (pref: KnobPref) =>
-    pref.layerName ?? `Layer ${pref.layerId}`;
+  const renderFunctionName = (pref: KnobPref) => {
+    const layerName = pref.layerName?.trim();
+    if (layerName) return layerName;
+    return pref.layerId === 0
+      ? t('Keybind')
+      : `${t('Keybind')} ${pref.layerId + 1}`;
+  };
 
   return (
     <div style={{display: 'grid', gap: '16px'}}>
@@ -711,7 +852,12 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                                   setSelectedId(pref.layerId);
                                 }}
                               >
-                                {name}
+                                <FunctionButtonContent>
+                                  <IconGlyph aria-hidden="true">
+                                    {knobIconGlyph(pref.icon)}
+                                  </IconGlyph>
+                                  <span>{name}</span>
+                                </FunctionButtonContent>
                               </SmallButton>
                             </FunctionMain>
                           </FunctionRow>
@@ -768,7 +914,12 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                                   setSelectedId(pref.layerId);
                                 }}
                               >
-                                {name}
+                                <FunctionButtonContent>
+                                  <IconGlyph aria-hidden="true">
+                                    {knobIconGlyph(pref.icon)}
+                                  </IconGlyph>
+                                  <span>{name}</span>
+                                </FunctionButtonContent>
                               </SmallButton>
                             </FunctionMain>
                           </FunctionRow>
@@ -878,13 +1029,118 @@ function KnobPrefsEditor({
   onQueue,
 }: PrefsEditorProps) {
   const {t} = useTranslation();
+  const [draftName, setDraftName] = useState(pref.layerName ?? '');
+  const [nameError, setNameError] = useState('');
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const mode = pref.mode ?? MODE_DISABLE;
   const showSteps = mode !== MODE_SPRING && mode !== MODE_SWITCH;
   const showTorque = mode !== MODE_DISABLE;
-  const showKeybind = pref.kind === FUNCTION_KEYBIND;
+  const iconGlyph = knobIconGlyph(pref.icon);
+  const iconLabel =
+    knobIconLabel(pref.icon ?? DEFAULT_KNOB_ICON) ?? t('Icon');
+  const trimmedName = draftName.trim();
+  const nameBytes = textEncoder.encode(trimmedName).length;
+
+  useEffect(() => {
+    setDraftName(pref.layerName ?? '');
+    setNameError('');
+  }, [pref.layerId, pref.layerName]);
+
+  useEffect(() => {
+    if (!iconPickerOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIconPickerOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [iconPickerOpen]);
+
+  function changeName(value: string) {
+    setDraftName(value);
+    const bytes = textEncoder.encode(value.trim()).length;
+    setNameError(
+      bytes > KNOB_LAYER_NAME_MAX_BYTES
+        ? t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
+            bytes,
+            max: KNOB_LAYER_NAME_MAX_BYTES,
+          })
+        : '',
+    );
+  }
+
+  function commitName() {
+    const name = draftName.trim();
+    if (!name) {
+      setNameError(t('Name cannot be empty.'));
+      return;
+    }
+    const bytes = textEncoder.encode(name).length;
+    if (bytes > KNOB_LAYER_NAME_MAX_BYTES) {
+      setNameError(
+        t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
+          bytes,
+          max: KNOB_LAYER_NAME_MAX_BYTES,
+        }),
+      );
+      return;
+    }
+    setNameError('');
+    setDraftName(name);
+    if (name !== (pref.layerName ?? '')) {
+      onQueue(
+        {layerId: pref.layerId, active: pref.active, layerName: name},
+        true,
+      );
+    }
+  }
 
   return (
     <>
+      <Field>
+        <span>{t('Name')}</span>
+        <FieldBody>
+          <IconGlyph $size={20} aria-hidden="true">
+            {iconGlyph}
+          </IconGlyph>
+          <NameInput
+            type="text"
+            value={draftName}
+            disabled={disabled}
+            aria-invalid={Boolean(nameError)}
+            onChange={(e) => changeName(e.currentTarget.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.currentTarget.blur();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setDraftName(pref.layerName ?? '');
+                setNameError('');
+              }
+            }}
+          />
+          <span>
+            {nameBytes}/{KNOB_LAYER_NAME_MAX_BYTES}
+          </span>
+          {nameError && <NameError role="alert">{nameError}</NameError>}
+        </FieldBody>
+      </Field>
+      <Field>
+        <span>{t('Icon')}</span>
+        <FieldBody>
+          <SmallButton
+            type="button"
+            disabled={disabled}
+            onClick={() => setIconPickerOpen(true)}
+          >
+            <FunctionButtonContent>
+              <IconGlyph aria-hidden="true">{iconGlyph}</IconGlyph>
+              <span>{iconLabel}</span>
+            </FunctionButtonContent>
+          </SmallButton>
+        </FieldBody>
+      </Field>
       <Field>
         <span>{t('Customize')}</span>
         <FieldBody>
@@ -925,27 +1181,25 @@ function KnobPrefsEditor({
           </Segmented>
         </FieldBody>
       </Field>
-      {showKeybind && (
-        <Field>
-          <span>{t('Keybind')}</span>
-          <FieldBody>
-            <SmallButton
-              type="button"
-              disabled={disabled}
-              onClick={() => onPickKey('keyUp')}
-            >
-              {t('Up key')}: {formatKeycode(pref.keyUp)}
-            </SmallButton>
-            <SmallButton
-              type="button"
-              disabled={disabled}
-              onClick={() => onPickKey('keyDown')}
-            >
-              {t('Down key')}: {formatKeycode(pref.keyDown)}
-            </SmallButton>
-          </FieldBody>
-        </Field>
-      )}
+      <Field>
+        <span>{t('Keybind')}</span>
+        <FieldBody>
+          <SmallButton
+            type="button"
+            disabled={disabled}
+            onClick={() => onPickKey('keyUp')}
+          >
+            {t('Up key')}: {formatKeycode(pref.keyUp)}
+          </SmallButton>
+          <SmallButton
+            type="button"
+            disabled={disabled}
+            onClick={() => onPickKey('keyDown')}
+          >
+            {t('Down key')}: {formatKeycode(pref.keyDown)}
+          </SmallButton>
+        </FieldBody>
+      </Field>
       {showSteps && (
         <Field>
           <span>{t('Steps')}</span>
@@ -988,6 +1242,59 @@ function KnobPrefsEditor({
             <output>{(pref.torqueLimit ?? 0).toFixed(1)}</output>
           </FieldBody>
         </Field>
+      )}
+      {iconPickerOpen && (
+        <KeyPickerOverlay
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('Choose icon')}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setIconPickerOpen(false);
+          }}
+        >
+          <IconPickerDialog>
+            <KeyPickerHeader>
+              <strong>{t('Choose icon')}</strong>
+              <SmallButton
+                type="button"
+                onClick={() => setIconPickerOpen(false)}
+              >
+                {t('Close')}
+              </SmallButton>
+            </KeyPickerHeader>
+            <IconPickerBody>
+              <IconPickerGrid>
+                {KNOB_ICONS.map((icon) => (
+                  <IconChoice
+                    key={icon.codepoint}
+                    type="button"
+                    $active={pref.icon === icon.codepoint}
+                    aria-pressed={pref.icon === icon.codepoint}
+                    title={`${icon.label} (U+${icon.codepoint
+                      .toString(16)
+                      .toUpperCase()})`}
+                    onClick={() => {
+                      onQueue(
+                        {
+                          layerId: pref.layerId,
+                          active: true,
+                          icon: icon.codepoint,
+                        },
+                        true,
+                      );
+                      setIconPickerOpen(false);
+                    }}
+                  >
+                    <IconGlyph $size={22} aria-hidden="true">
+                      {String.fromCodePoint(icon.codepoint)}
+                    </IconGlyph>
+                    <span>{icon.label}</span>
+                  </IconChoice>
+                ))}
+              </IconPickerGrid>
+            </IconPickerBody>
+          </IconPickerDialog>
+        </KeyPickerOverlay>
       )}
     </>
   );
