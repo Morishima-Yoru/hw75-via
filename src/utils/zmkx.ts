@@ -159,6 +159,31 @@ export async function connectDynamic(
   if (matches.length !== 1 || device.opened) {
     throw new Error('Select one available HW-75 Dynamic in normal mode.');
   }
+  return openDynamic(hid, device, session);
+}
+
+export async function connectGrantedDynamic(
+  hid: HID,
+  session: AbortController,
+): Promise<DynamicDriver | undefined> {
+  const {signal} = session;
+  signal.throwIfAborted();
+  const devices = await hid.getDevices();
+  signal.throwIfAborted();
+  const device = devices.find(
+    (candidate) => !candidate.opened && isDynamic(candidate),
+  );
+  if (!device) return undefined;
+  return openDynamic(hid, device, session);
+}
+
+async function openDynamic(
+  hid: HID,
+  device: HIDDevice,
+  session: AbortController,
+): Promise<DynamicDriver> {
+  const {signal} = session;
+  signal.throwIfAborted();
 
   const close = () => {
     if (device.opened) {

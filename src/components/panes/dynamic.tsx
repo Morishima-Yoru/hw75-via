@@ -1,6 +1,10 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {connectDynamic, DynamicDriver} from 'src/utils/zmkx';
+import {
+  connectDynamic,
+  connectGrantedDynamic,
+  DynamicDriver,
+} from 'src/utils/zmkx';
 import {AccentButton} from '../inputs/accent-button';
 import {CenterPane} from './pane';
 import {DynamicDeviceTab} from './dynamic-device';
@@ -32,6 +36,7 @@ export function DynamicPane() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const {session, dynamic} = connection ?? {};
+  const autoConnectStarted = useRef(false);
 
   useEffect(() => () => session?.abort(), [session]);
 
@@ -45,7 +50,7 @@ export function DynamicPane() {
   }
   const activeTab = available.includes(tab) ? tab : (available[0] ?? 'device');
 
-  async function connect() {
+  async function connect(granted = false) {
     const controller = new AbortController();
     setError('');
     setUploading(false);
@@ -69,14 +74,26 @@ export function DynamicPane() {
       {once: true},
     );
     try {
-      const device = await connectDynamic(navigator.hid, controller);
+      const device = granted
+        ? await connectGrantedDynamic(navigator.hid, controller)
+        : await connectDynamic(navigator.hid, controller);
       if (!controller.signal.aborted) {
-        setConnection({session: controller, dynamic: device});
+        if (device) {
+          setConnection({session: controller, dynamic: device});
+        } else {
+          controller.abort();
+        }
       }
     } catch (error) {
       controller.abort(error);
     }
   }
+
+  useEffect(() => {
+    if (!navigator.hid || autoConnectStarted.current) return;
+    autoConnectStarted.current = true;
+    void connect(true);
+  }, []);
 
   function disconnect() {
     session?.abort(
@@ -129,7 +146,7 @@ export function DynamicPane() {
                     : t('Cancel')}
               </AccentButton>
             ) : (
-              <AccentButton disabled={!navigator.hid} onClick={connect}>
+              <AccentButton disabled={!navigator.hid} onClick={() => connect()}>
                 {t('Connect Dynamic')}
               </AccentButton>
             )}

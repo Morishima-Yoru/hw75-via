@@ -1,6 +1,6 @@
 import {expect, spyOn, test} from 'bun:test';
 import {loadImage, monochrome} from './eink-image';
-import {connectDynamic} from './zmkx';
+import {connectDynamic, connectGrantedDynamic} from './zmkx';
 import {
   checkImageReply,
   getKnobConfigRequest,
@@ -137,6 +137,7 @@ function fakeHid(versionReply = version) {
   });
   const hid = Object.assign(new EventTarget(), {
     requestDevice: async () => [device],
+    getDevices: async () => [],
   });
   function respond(payload, reportId = 1) {
     if (!active) return;
@@ -204,6 +205,38 @@ test('inbound fragments honor DataView offsets and delimited length, not padding
   expect(() => checkImageReply(Uint8Array.of(8, 7, 58, 2, 8, 9), 10)).toThrow(
     'ID',
   );
+});
+
+test('auto-connects only to a previously granted Dynamic', async () => {
+  const {hid, session, device, sent} = fakeHid();
+  expect(await connectGrantedDynamic(hid, session)).toBeUndefined();
+  expect(device.opened).toBe(false);
+  expect(sent).toHaveLength(0);
+
+  const otherDevice = Object.assign(new EventTarget(), {
+    vendorId: 0x1d50,
+    productId: 0x615f,
+    productName: 'Other HID device',
+    collections: device.collections,
+    opened: false,
+    async open() {
+      this.opened = true;
+    },
+  });
+  let requested = false;
+  hid.requestDevice = async () => {
+    requested = true;
+    return [device];
+  };
+  hid.getDevices = async () => [otherDevice, device];
+
+  const dynamic = await connectGrantedDynamic(hid, session);
+  expect(dynamic.version.app).toBe('A');
+  expect(device.opened).toBe(true);
+  expect(requested).toBe(false);
+  expect(sent).toHaveLength(1);
+  session.abort();
+  expect(device.opened).toBe(false);
 });
 
 test('rejects ambiguous, incorrect or absent devices before opening a handle', async () => {
