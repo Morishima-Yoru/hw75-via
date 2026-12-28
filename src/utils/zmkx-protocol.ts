@@ -88,6 +88,7 @@ export const FEATURE_IDS = {
   screenLanguage: 12,
   knobKeybind: 13,
   rgbIndicatorEffect: 14,
+  screenPages: 15,
 } as const;
 export type DynamicFeature = keyof typeof FEATURE_IDS;
 
@@ -106,6 +107,7 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
   12: 'screenLanguage',
   13: 'knobKeybind',
   14: 'rgbIndicatorEffect',
+  15: 'screenPages',
 };
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -212,6 +214,8 @@ export type ScreenConfig = {
   page: ScreenPage;
   vuStyleId?: number;
   language?: ScreenLanguage;
+  pageOrder: ScreenPage[];
+  pageDisabled: ScreenPage[];
 };
 
 export type ScreenConfigUpdate = Partial<ScreenConfig>;
@@ -284,6 +288,29 @@ function uintField(fields: WireField[], id: number, required: boolean) {
   if (value === undefined) return undefined;
   if (typeof value !== 'number') throw new Error(INVALID_REPLY);
   return value;
+}
+
+function uintListField(fields: WireField[], id: number) {
+  const matches = fields.filter((field) => field.id === id);
+  if (!matches.length) return undefined;
+  const values: number[] = [];
+  for (const field of matches) {
+    if (field.wire === 0) {
+      if (typeof field.value !== 'number') throw new Error(INVALID_REPLY);
+      values.push(field.value);
+    } else if (field.wire === 2) {
+      if (!(field.value instanceof Uint8Array)) throw new Error(INVALID_REPLY);
+      let pos = 0;
+      while (pos < field.value.length) {
+        const [value, next] = readUint(field.value, pos);
+        values.push(value);
+        pos = next;
+      }
+    } else {
+      throw new Error(INVALID_REPLY);
+    }
+  }
+  return values;
 }
 
 function boolField(fields: WireField[], id: number, required: boolean) {
@@ -503,6 +530,49 @@ export function readRgbSetIndicatorReply(body: Uint8Array): RgbIndicator {
   return readRgbIndicator(replyPayload(body, 11, 9));
 }
 
+function isScreenPage(value: unknown): value is ScreenPage {
+  return (SCREEN_PAGES as readonly unknown[]).includes(value);
+}
+
+function decodeScreenPages(
+  order: number[] | undefined,
+  disabled: number[] | undefined,
+): {pageOrder: ScreenPage[]; pageDisabled: ScreenPage[]} {
+  let pageOrder: ScreenPage[];
+  if (order === undefined) {
+    pageOrder = [...SCREEN_PAGES];
+  } else {
+    if (order.length !== SCREEN_PAGES.length) {
+      throw new Error(INVALID_REPLY);
+    }
+    const seen = new Set<number>();
+    for (const page of order) {
+      if (!isScreenPage(page) || seen.has(page)) {
+        throw new Error(INVALID_REPLY);
+      }
+      seen.add(page);
+    }
+    pageOrder = order as ScreenPage[];
+  }
+
+  const pageDisabled: ScreenPage[] = [];
+  if (disabled !== undefined) {
+    const seen = new Set<number>();
+    for (const page of disabled) {
+      if (!isScreenPage(page) || seen.has(page)) {
+        throw new Error(INVALID_REPLY);
+      }
+      seen.add(page);
+      pageDisabled.push(page);
+    }
+    if (pageDisabled.length >= SCREEN_PAGES.length) {
+      throw new Error(INVALID_REPLY);
+    }
+  }
+
+  return {pageOrder, pageDisabled};
+}
+
 function readScreenConfig(fields: WireField[]): ScreenConfig {
   const longPressMs = uintField(fields, 1, true)!;
   const heatHalfLifeMs = uintField(fields, 2, true)!;
@@ -519,6 +589,13 @@ function readScreenConfig(fields: WireField[]): ScreenConfig {
   }
   const vuStyleId = uintField(fields, 5, false);
   const language = enumField(fields, 6, SCREEN_LANGUAGES, false);
+  const {pageOrder, pageDisabled} = decodeScreenPages(
+    uintListField(fields, 7),
+    uintListField(fields, 8),
+  );
+  if (pageDisabled.includes(page)) {
+    throw new Error(INVALID_REPLY);
+  }
   return {
     longPressMs,
     heatHalfLifeMs,
@@ -526,6 +603,8 @@ function readScreenConfig(fields: WireField[]): ScreenConfig {
     page,
     ...(vuStyleId !== undefined ? {vuStyleId} : {}),
     ...(language !== undefined ? {language} : {}),
+    pageOrder,
+    pageDisabled,
   };
 }
 
@@ -754,6 +833,38 @@ export function getScreenConfigRequest() {
   return getRequest(13);
 }
 
+function encodeScreenPages(update: ScreenConfigUpdate) {
+  const parse = (value: unknown, label: string) => {
+    if (!Array.isArray(value)) throw new Error(`Invalid ${label}.`);
+    const pages: ScreenPage[] = [];
+    const seen = new Set<number>();
+    for (const page of value) {
+      if (!isScreenPage(page) || seen.has(page)) {
+        throw new Error(`Invalid ${label}.`);
+      }
+      seen.add(page);
+      pages.push(page);
+    }
+    return pages;
+  };
+
+  let pageOrder: ScreenPage[] | undefined;
+  let pageDisabled: ScreenPage[] | undefined;
+  if (update.pageOrder !== undefined) {
+    pageOrder = parse(update.pageOrder, 'screen page order');
+    if (pageOrder.length !== SCREEN_PAGES.length) {
+      throw new Error('Invalid screen page order.');
+    }
+  }
+  if (update.pageDisabled !== undefined) {
+    pageDisabled = parse(update.pageDisabled, 'screen page disabled list');
+    if (pageDisabled.length >= SCREEN_PAGES.length) {
+      throw new Error('At least one screen page must be enabled.');
+    }
+  }
+  return {pageOrder, pageDisabled};
+}
+
 export function setScreenConfigRequest(update: ScreenConfigUpdate) {
   if (!update || typeof update !== 'object') {
     throw new Error('Invalid screen configuration.');
@@ -796,6 +907,13 @@ export function setScreenConfigRequest(update: ScreenConfigUpdate) {
   if (update.language !== undefined) {
     assertEnum(update.language, SCREEN_LANGUAGES, 'screen language');
     appendUintField(payload, 6, update.language);
+  }
+  const {pageOrder, pageDisabled} = encodeScreenPages(update);
+  if (pageOrder) {
+    for (const page of pageOrder) appendUintField(payload, 7, page);
+  }
+  if (pageDisabled) {
+    for (const page of pageDisabled) appendUintField(payload, 8, page);
   }
   if (!payload.length) {
     throw new Error('No screen settings provided.');

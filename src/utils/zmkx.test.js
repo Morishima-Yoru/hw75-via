@@ -947,6 +947,8 @@ test('screen config reply carries optional VU style id and language', () => {
     heatHalfLifeMs: 400,
     wpmWindowS: 5,
     page: 1,
+    pageOrder: [0, 1, 2],
+    pageDisabled: [],
   });
   expect(
     readScreenConfigReply(
@@ -961,6 +963,8 @@ test('screen config reply carries optional VU style id and language', () => {
     page: 1,
     vuStyleId: 2,
     language: 1,
+    pageOrder: [0, 1, 2],
+    pageDisabled: [],
   });
   expect([...setScreenConfigRequest({language: 1})]).toEqual([
     6, 8, 14, 82, 2, 48, 1,
@@ -974,6 +978,123 @@ test('screen config reply carries optional VU style id and language', () => {
   expect(() =>
     readScreenConfigReply(
       Uint8Array.from(replyBody(13, 11, [...fields, ...pbUint(6, 3)])),
+    ),
+  ).toThrow('Invalid reply');
+});
+
+test('screen config encodes and decodes modular page layout', () => {
+  expect([
+    ...setScreenConfigRequest({pageOrder: [2, 0, 1], pageDisabled: [1]}),
+  ]).toEqual([12, 8, 14, 82, 8, 56, 2, 56, 0, 56, 1, 64, 1]);
+  expect([
+    ...setScreenConfigRequest({pageOrder: [0, 1, 2], pageDisabled: []}),
+  ]).toEqual([10, 8, 14, 82, 6, 56, 0, 56, 1, 56, 2]);
+  expect(() =>
+    setScreenConfigRequest({pageOrder: [0, 1], pageDisabled: []}),
+  ).toThrow('screen page order');
+  expect(() =>
+    setScreenConfigRequest({pageOrder: [0, 1, 1], pageDisabled: []}),
+  ).toThrow('screen page order');
+  expect(() =>
+    setScreenConfigRequest({pageOrder: [0, 1, 3], pageDisabled: []}),
+  ).toThrow('screen page order');
+  expect(() =>
+    setScreenConfigRequest({pageOrder: [0, 1, 2], pageDisabled: [1, 1]}),
+  ).toThrow('screen page disabled list');
+  expect(() =>
+    setScreenConfigRequest({pageOrder: [0, 1, 2], pageDisabled: [3]}),
+  ).toThrow('screen page disabled list');
+  expect(() =>
+    setScreenConfigRequest({pageOrder: [0, 1, 2], pageDisabled: [0, 1, 2]}),
+  ).toThrow('At least one screen page');
+
+  const fields = [
+    ...pbUint(1, 500),
+    ...pbUint(2, 400),
+    ...pbUint(3, 5),
+    ...pbUint(4, 1),
+  ];
+  const layoutFields = [
+    ...pbUint(7, 2),
+    ...pbUint(7, 0),
+    ...pbUint(7, 1),
+    ...pbUint(8, 0),
+  ];
+  const expected = {
+    longPressMs: 500,
+    heatHalfLifeMs: 400,
+    wpmWindowS: 5,
+    page: 1,
+    pageOrder: [2, 0, 1],
+    pageDisabled: [0],
+  };
+  expect(
+    readScreenConfigReply(
+      Uint8Array.from(replyBody(13, 11, [...fields, ...layoutFields])),
+    ),
+  ).toEqual(expected);
+  expect(
+    readScreenConfigReply(
+      Uint8Array.from(
+        replyBody(13, 11, [
+          ...fields,
+          ...pbBytes(7, [2, 0, 1]),
+          ...pbBytes(8, [0]),
+        ]),
+      ),
+    ),
+  ).toEqual(expected);
+  expect(() =>
+    readScreenConfigReply(
+      Uint8Array.from(
+        replyBody(13, 11, [
+          ...fields,
+          ...pbUint(7, 0),
+          ...pbUint(7, 0),
+          ...pbUint(7, 1),
+        ]),
+      ),
+    ),
+  ).toThrow('Invalid reply');
+  expect(() =>
+    readScreenConfigReply(
+      Uint8Array.from(
+        replyBody(13, 11, [...fields, ...pbUint(7, 0), ...pbUint(7, 1)]),
+      ),
+    ),
+  ).toThrow('Invalid reply');
+  expect(() =>
+    readScreenConfigReply(
+      Uint8Array.from(
+        replyBody(13, 11, [
+          ...fields,
+          ...pbUint(7, 2),
+          ...pbUint(7, 0),
+          ...pbUint(7, 1),
+          ...pbUint(8, 0),
+          ...pbUint(8, 0),
+        ]),
+      ),
+    ),
+  ).toThrow('Invalid reply');
+  expect(() =>
+    readScreenConfigReply(
+      Uint8Array.from(
+        replyBody(13, 11, [
+          ...fields,
+          ...pbUint(7, 2),
+          ...pbUint(7, 0),
+          ...pbUint(7, 1),
+          ...pbUint(8, 0),
+          ...pbUint(8, 1),
+          ...pbUint(8, 2),
+        ]),
+      ),
+    ),
+  ).toThrow('Invalid reply');
+  expect(() =>
+    readScreenConfigReply(
+      Uint8Array.from(replyBody(13, 11, [...fields, ...pbUint(8, 1)])),
     ),
   ).toThrow('Invalid reply');
 });
@@ -994,6 +1115,18 @@ test('VERSION exposes screen language feature', () => {
     'screenVuStyle',
     'screenLanguage',
   ]);
+});
+
+test('VERSION exposes screen pages feature', () => {
+  const payload = replyBody(1, 3, [
+    ...pbText(1, 'Z'),
+    ...pbText(2, 'M'),
+    ...pbText(3, 'A'),
+    ...pbBytes(4, [...pbBool(10, true), ...pbBool(15, true)]),
+  ]);
+  const info = readVersion(Uint8Array.from(payload));
+  expect(info.features).toEqual(['screen', 'screenPages']);
+  expect(info.rawFeatures).toEqual([10, 15]);
 });
 
 test('VU style library fits the bytecode limit and includes M2 and V2M', () => {
