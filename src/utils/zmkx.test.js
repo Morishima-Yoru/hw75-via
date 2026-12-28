@@ -35,6 +35,12 @@ import {
 } from './zmkx-protocol';
 import {VU_STYLES} from './vu-styles';
 import {isKeybindKeycode} from './keybind-keycode';
+import {
+  DEFAULT_KNOB_ICON,
+  KNOB_ICONS,
+  isKnobIcon,
+  knobIconLabel,
+} from './knob-icons';
 
 const frame = new Uint8Array(4736);
 const version = [
@@ -1220,4 +1226,251 @@ test('VERSION exposes knob keybind feature and keycode support matches firmware'
   for (const code of [-1, 1, 0x03, 0x0101, 0x2000, 0x100000, 1.5]) {
     expect(isKeybindKeycode(code)).toBe(false);
   }
+});
+
+test('knob keybind supports mouse movement, buttons and vertical wheel keycodes', () => {
+  for (const code of [
+    0xcd, 0xce, 0xcf, 0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8,
+    0xd9, 0xda, 0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9,
+    0xfa,
+  ]) {
+    expect(isKeybindKeycode(code)).toBe(true);
+  }
+  for (const code of [
+    0xdb, 0xdc, 0xfb, 0xfc, 0xdd, 0xde, 0xdf, 0xfd, 0xfe, 0xff,
+  ]) {
+    expect(isKeybindKeycode(code)).toBe(false);
+  }
+});
+
+test('VERSION exposes knob dynamic keybind feature', () => {
+  const payload = replyBody(1, 3, [
+    ...pbText(1, 'Z'),
+    ...pbText(2, 'M'),
+    ...pbText(3, 'A'),
+    ...pbBytes(4, [...pbBool(13, true), ...pbBool(16, true)]),
+  ]);
+  expect(readVersion(Uint8Array.from(payload))).toEqual({
+    zephyr: 'Z',
+    zmk: 'M',
+    app: 'A',
+    features: ['knobKeybind', 'knobDynamicKeybind'],
+    rawFeatures: [13, 16],
+  });
+});
+
+test('knob icon catalog covers the firmware icon range', () => {
+  expect(KNOB_ICONS).toHaveLength(180);
+  expect(KNOB_ICONS[0].codepoint).toBe(0xf101);
+  expect(KNOB_ICONS.at(-1).codepoint).toBe(0xf1b4);
+  expect(new Set(KNOB_ICONS.map((icon) => icon.codepoint)).size).toBe(180);
+  expect(
+    KNOB_ICONS.every(
+      (icon, index) => icon.codepoint === 0xf101 + index && icon.label,
+    ),
+  ).toBe(true);
+  expect(isKnobIcon(DEFAULT_KNOB_ICON)).toBe(true);
+  expect(isKnobIcon(0xf100)).toBe(false);
+  expect(isKnobIcon(0xf1b5)).toBe(false);
+  expect(knobIconLabel(DEFAULT_KNOB_ICON)).toBe('Chevron Double Down');
+});
+
+test('knob layer names and icons encode and validate', () => {
+  expect([
+    ...updateKnobPrefRequest({
+      layerId: 5,
+      active: true,
+      layerName: 'A',
+      icon: 0xf1ae,
+    }),
+  ]).toEqual([15, 8, 9, 50, 11, 8, 5, 18, 1, 65, 24, 1, 88, 174, 227, 3]);
+  expect([
+    ...updateKnobPrefRequest({
+      layerId: 0,
+      active: true,
+      layerName: '鍵'.repeat(10) + 'a',
+    }),
+  ]).toEqual([
+    41, 8, 9, 50, 37, 8, 0, 18, 31, 233, 141, 181, 233, 141, 181, 233, 141, 181,
+    233, 141, 181, 233, 141, 181, 233, 141, 181, 233, 141, 181, 233, 141, 181,
+    233, 141, 181, 233, 141, 181, 97, 24, 1,
+  ]);
+  expect(() =>
+    updateKnobPrefRequest({layerId: 0, active: true, layerName: ''}),
+  ).toThrow('layer name');
+  expect(() =>
+    updateKnobPrefRequest({layerId: 0, active: true, layerName: '   '}),
+  ).toThrow('layer name');
+  expect(() =>
+    updateKnobPrefRequest({
+      layerId: 0,
+      active: true,
+      layerName: 'a'.repeat(32),
+    }),
+  ).toThrow('layer name');
+  expect(() =>
+    updateKnobPrefRequest({
+      layerId: 0,
+      active: true,
+      layerName: '鍵'.repeat(11),
+    }),
+  ).toThrow('layer name');
+  expect(() =>
+    updateKnobPrefRequest({
+      layerId: 0,
+      active: true,
+      layerName: 'a'.repeat(31),
+    }),
+  ).not.toThrow();
+  for (const icon of [0xf101, 0xf1b4]) {
+    expect(() =>
+      updateKnobPrefRequest({layerId: 0, active: true, icon}),
+    ).not.toThrow();
+  }
+  for (const icon of [0xf100, 0xf1b5, 0xf101 + 0.5, -1]) {
+    expect(() =>
+      updateKnobPrefRequest({layerId: 0, active: true, icon}),
+    ).toThrow('icon');
+  }
+});
+
+test('knob replies decode custom names, icons and arbitrary fields robustly', () => {
+  const fields = [
+    ...pbUint(1, 7),
+    ...pbText(2, '自訂名稱'),
+    ...pbBool(3, true),
+    ...pbUint(4, 6),
+    ...pbUint(5, 48),
+    ...pbFloat(6, 2.25),
+    ...pbBool(7, false),
+    ...pbUint(8, 0xf4),
+    ...pbUint(9, 0xcd),
+    ...pbUint(10, 1),
+    ...pbUint(11, 0xf1ae),
+    ...pbUint(12, 99),
+    ...pbBytes(13, [1, 2, 3]),
+  ];
+  const expected = {
+    layerId: 7,
+    layerName: '自訂名稱',
+    active: true,
+    mode: 6,
+    ppr: 48,
+    torqueLimit: 2.25,
+    disabled: false,
+    keyUp: 0xf4,
+    keyDown: 0xcd,
+    kind: 1,
+    icon: 0xf1ae,
+  };
+  expect(readKnobPrefReply(Uint8Array.from(replyBody(9, 8, fields)))).toEqual(
+    expected,
+  );
+
+  const minimal = [...pbUint(1, 42), ...pbBool(3, true)];
+  expect(
+    readKnobPrefReply(Uint8Array.from(replyBody(9, 8, minimal))),
+  ).toEqual({layerId: 42, active: true});
+  for (const icon of [0xf101, 0xf1b4]) {
+    expect(
+      readKnobPrefReply(
+        Uint8Array.from(
+          replyBody(9, 8, [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(11, icon)]),
+        ),
+      ),
+    ).toEqual({layerId: 2, active: true, icon});
+  }
+  for (const bad of [
+    [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(11, 0xf100)],
+    [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(11, 0xf1b5)],
+    [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(11, 0x100000000)],
+    [...pbUint(1, 2), ...pbBool(3, true), ...pbBytes(11, [1])],
+    [
+      ...pbUint(1, 2),
+      ...pbBool(3, true),
+      ...pbUint(11, 0xf101),
+      ...pbUint(11, 0xf102),
+    ],
+    [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(10, 0)],
+  ]) {
+    expect(() =>
+      readKnobPrefReply(Uint8Array.from(replyBody(9, 8, bad))),
+    ).toThrow('Invalid reply');
+  }
+});
+
+test('knob config snapshots preserve arbitrary dynamic slots in device order', () => {
+  const prefs = [
+    {
+      layerId: 42,
+      layerName: 'Mouse 滾輪',
+      icon: 0xf1ae,
+      active: true,
+      mode: 2,
+      ppr: 72,
+      torqueLimit: 0.5,
+      disabled: false,
+      keyUp: 0xf9,
+      keyDown: 0xfa,
+      kind: 1,
+    },
+    {
+      layerId: 7,
+      layerName: '巨集鍵',
+      icon: 0xf11c,
+      active: false,
+      mode: 0,
+      disabled: true,
+      kind: 1,
+    },
+    {
+      layerId: 3,
+      icon: 0xf1b4,
+      active: true,
+      keyUp: 0xcd,
+      keyDown: 0xf4,
+      kind: 1,
+    },
+  ];
+  const fields = [
+    ...pbBool(1, false),
+    ...pbUint(2, 4),
+    ...prefs.flatMap((pref, index) =>
+      pbBytes(5, [
+        ...pbUint(1, pref.layerId),
+        ...(pref.layerName !== undefined ? pbText(2, pref.layerName) : []),
+        ...pbBool(3, pref.active),
+        ...(pref.mode !== undefined ? pbUint(4, pref.mode) : []),
+        ...(pref.ppr !== undefined ? pbUint(5, pref.ppr) : []),
+        ...(pref.torqueLimit !== undefined
+          ? pbFloat(6, pref.torqueLimit)
+          : []),
+        ...(pref.disabled !== undefined ? pbBool(7, pref.disabled) : []),
+        ...(pref.keyUp !== undefined ? pbUint(8, pref.keyUp) : []),
+        ...(pref.keyDown !== undefined ? pbUint(9, pref.keyDown) : []),
+        ...(pref.kind !== undefined ? pbUint(10, pref.kind) : []),
+        ...(pref.icon !== undefined ? pbUint(11, pref.icon) : []),
+        ...(index === 0 ? pbUint(14, 9) : []),
+      ]),
+    ),
+  ];
+  const snapshot = {demo: false, mode: 4, prefs};
+  for (const [action, read] of [
+    [3, readKnobConfigReply],
+    [4, readKnobSetConfigReply],
+  ]) {
+    const decoded = read(Uint8Array.from(replyBody(action, 5, fields)));
+    expect(decoded).toEqual(snapshot);
+    expect(decoded.prefs.map((pref) => pref.layerId)).toEqual([42, 7, 3]);
+  }
+  const layout = readKnobLayoutReply(
+    Uint8Array.from(replyBody(12, 10, fields)),
+  );
+  expect(layout).toEqual(snapshot);
+  expect(layout.prefs.map((pref) => pref.layerId)).toEqual([42, 7, 3]);
+  expect(
+    readKnobConfigReply(
+      Uint8Array.from(replyBody(3, 5, [...pbBool(1, false), ...pbUint(2, 0)])),
+    ).prefs,
+  ).toEqual([]);
 });

@@ -1385,5 +1385,11 @@
   "Down key": "Down key",
   "Choose keycode": "Choose keycode",
   "Close": "Close",
-  "Unsupported keycode for knob keybind.": "Unsupported keycode for knob keybind."
+  "Unsupported keycode for knob keybind.": "Unsupported keycode for knob keybind.",
+  "Knob dynamic keybind": "Knob dynamic keybind",
+  "Name": "Name",
+  "Icon": "Icon",
+  "Choose icon": "Choose icon",
+  "Name cannot be empty.": "Name cannot be empty.",
+  "Name is too long ({{bytes}}/{{max}} UTF-8 bytes).": "Name is too long ({{bytes}}/{{max}} UTF-8 bytes)."
 }
