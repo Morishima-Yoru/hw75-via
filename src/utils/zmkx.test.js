@@ -1237,7 +1237,7 @@ test('knob keybind supports mouse movement, buttons and vertical wheel keycodes'
     expect(isKeybindKeycode(code)).toBe(true);
   }
   for (const code of [
-    0xdb, 0xdc, 0xfb, 0xfc, 0xdd, 0xde, 0xdf, 0xfd, 0xfe, 0xff,
+    0xdb, 0xdc, 0xfb, 0xfc, 0xdd, 0xde, 0xdf, 0xfd, 0xfe, 0xff, 0x1f9,
   ]) {
     expect(isKeybindKeycode(code)).toBe(false);
   }
@@ -1380,6 +1380,13 @@ test('knob replies decode custom names, icons and arbitrary fields robustly', ()
       ),
     ).toEqual({layerId: 2, active: true, icon});
   }
+  expect(
+    readKnobPrefReply(
+      Uint8Array.from(
+        replyBody(9, 8, [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(10, 0)]),
+      ),
+    ),
+  ).toEqual({layerId: 2, active: true, kind: 0});
   for (const bad of [
     [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(11, 0xf100)],
     [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(11, 0xf1b5)],
@@ -1391,7 +1398,7 @@ test('knob replies decode custom names, icons and arbitrary fields robustly', ()
       ...pbUint(11, 0xf101),
       ...pbUint(11, 0xf102),
     ],
-    [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(10, 0)],
+    [...pbUint(1, 2), ...pbBool(3, true), ...pbUint(10, 2)],
   ]) {
     expect(() =>
       readKnobPrefReply(Uint8Array.from(replyBody(9, 8, bad))),

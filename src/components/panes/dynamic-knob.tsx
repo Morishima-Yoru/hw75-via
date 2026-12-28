@@ -547,7 +547,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
 
   function formatKeycode(code?: number) {
     if (!code) return t('Unassigned');
-    const mouseName = mouseKeycodeName(code & 0xff);
+    const mouseName = mouseKeycodeName(code);
     try {
       const name = anyKeycodeToString(code, basicKeyToByte, byteToKey);
       if (name) {
@@ -985,7 +985,7 @@ function KnobPrefsEditor({
     setDraftName(name);
     if (name !== (pref.layerName ?? '')) {
       onQueue(
-        {layerId: pref.layerId, active: pref.active, layerName: name},
+        {layerId: pref.layerId, active: true, layerName: name},
         true,
       );
     }

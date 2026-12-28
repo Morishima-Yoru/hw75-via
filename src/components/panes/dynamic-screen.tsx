@@ -578,7 +578,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
                         )}
                       </PageProps>
                     ) : (
-                      <Hint>{t(pageHint(page))}</Hint>
+                      pageHint(page) && <Hint>{t(pageHint(page))}</Hint>
                     )}
                   </PageCard>
                 );

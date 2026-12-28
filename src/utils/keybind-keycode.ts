@@ -13,9 +13,10 @@ const SUPPORTED_MOUSE_CODES = new Set([
 export function isKeybindKeycode(code: number) {
   if (!Number.isInteger(code) || code < 0 || code > 0x1fff) return false;
   if (code === 0) return true;
+  if (SUPPORTED_MOUSE_CODES.has(code)) return true;
   const base = code & 0xff;
   if ((base >= 0x04 && base <= 0xa4) || (base >= 0xe0 && base <= 0xe7)) {
     return true;
   }
-  return SUPPORTED_CONSUMER_CODES.has(base) || SUPPORTED_MOUSE_CODES.has(base);
+  return SUPPORTED_CONSUMER_CODES.has(base);
 }

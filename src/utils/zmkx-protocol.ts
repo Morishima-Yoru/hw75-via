@@ -114,7 +114,7 @@ const FEATURE_BY_ID: Readonly<Record<number, DynamicFeature>> = {
 
 export const KNOB_MODES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 export type KnobMode = (typeof KNOB_MODES)[number];
-export const KNOB_FUNCTION_KINDS = [1] as const;
+export const KNOB_FUNCTION_KINDS = [0, 1] as const;
 export type KnobFunctionKind = (typeof KNOB_FUNCTION_KINDS)[number];
 export const KNOB_ICON_MIN = 0xf101;
 export const KNOB_ICON_MAX = 0xf1b4;
