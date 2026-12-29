@@ -7,6 +7,7 @@ import type {
   RgbIndicator,
   RgbState,
 } from 'src/utils/zmkx';
+import {useWriteQueue} from 'src/utils/write-queue';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSelect} from '../inputs/accent-select';
 import {AccentSlider} from '../inputs/accent-slider';
@@ -68,91 +69,33 @@ export function DynamicRgbTab({driver, signal}: Props) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const alive = useRef(true);
-  const updateVersion = useRef(0);
-  const pendingState = useRef<RgbState>();
-  const stateTimer = useRef<number>();
-  const indicatorVersion = useRef(0);
-  const pendingIndicator = useRef<RgbIndicator>({});
-  const indicatorTimer = useRef<number>();
 
   const fullControl = driver.supports('rgbFullControl');
   const hasIndicator = driver.supports('rgbIndicator');
 
-  function flushState() {
-    if (stateTimer.current !== undefined) {
-      window.clearTimeout(stateTimer.current);
-      stateTimer.current = undefined;
-    }
-    const next = pendingState.current;
-    pendingState.current = undefined;
-    if (!next || signal.aborted) return;
-    const version = updateVersion.current;
-    driver.rgb.setState(next).then(
-      (updated) => {
-        if (
-          alive.current &&
-          !signal.aborted &&
-          version === updateVersion.current
-        ) {
-          setState(updated);
-        }
-      },
-      (err) => {
-        if (alive.current && !signal.aborted) {
-          setError(errorMessage(err, 'Cannot update RGB lighting.'));
-        }
-      },
-    );
-  }
+  const stateWrites = useWriteQueue<RgbState, RgbState>({
+    send: (next) => driver.rgb.setState(next),
+    merge: (_pending, next) => next,
+    isActive: () => alive.current && !signal.aborted,
+    onQueue: (next) => setState(next),
+    onSuccess: (updated) => setState(updated),
+    onError: (err) => {
+      setError(errorMessage(err, 'Cannot update RGB lighting.'));
+    },
+  });
 
-  function queueState(next: RgbState, immediate = false) {
-    updateVersion.current++;
-    setState(next);
-    pendingState.current = next;
-    if (immediate) {
-      flushState();
-    } else if (stateTimer.current === undefined) {
-      stateTimer.current = window.setTimeout(flushState, 100);
-    }
-  }
-
-  function flushIndicator() {
-    if (indicatorTimer.current !== undefined) {
-      window.clearTimeout(indicatorTimer.current);
-      indicatorTimer.current = undefined;
-    }
-    const patch = pendingIndicator.current;
-    pendingIndicator.current = {};
-    if (!Object.keys(patch).length || signal.aborted) return;
-    const version = indicatorVersion.current;
-    driver.rgb.setIndicator(patch).then(
-      (updated) => {
-        if (
-          alive.current &&
-          !signal.aborted &&
-          version === indicatorVersion.current
-        ) {
-          setIndicator(updated);
-        }
-      },
-      (err) => {
-        if (alive.current && !signal.aborted) {
-          setError(errorMessage(err, 'Cannot update RGB indicator.'));
-        }
-      },
-    );
-  }
-
-  function queueIndicator(patch: RgbIndicator, immediate = false) {
-    indicatorVersion.current++;
-    setIndicator((previous) => ({...previous, ...patch}));
-    pendingIndicator.current = {...pendingIndicator.current, ...patch};
-    if (immediate) {
-      flushIndicator();
-    } else if (indicatorTimer.current === undefined) {
-      indicatorTimer.current = window.setTimeout(flushIndicator, 100);
-    }
-  }
+  const indicatorWrites = useWriteQueue<RgbIndicator, RgbIndicator>({
+    send: (patch) => driver.rgb.setIndicator(patch),
+    merge: (pending, next) => ({...(pending ?? {}), ...next}),
+    isEmpty: (patch) => Object.keys(patch).length === 0,
+    isActive: () => alive.current && !signal.aborted,
+    onQueue: (patch) =>
+      setIndicator((previous) => ({...previous, ...patch})),
+    onSuccess: (updated) => setIndicator(updated),
+    onError: (err) => {
+      setError(errorMessage(err, 'Cannot update RGB indicator.'));
+    },
+  });
 
   useEffect(() => {
     alive.current = true;
@@ -178,16 +121,8 @@ export function DynamicRgbTab({driver, signal}: Props) {
     return () => {
       cancelled = true;
       alive.current = false;
-      if (stateTimer.current !== undefined) {
-        window.clearTimeout(stateTimer.current);
-        stateTimer.current = undefined;
-      }
-      if (indicatorTimer.current !== undefined) {
-        window.clearTimeout(indicatorTimer.current);
-        indicatorTimer.current = undefined;
-      }
-      pendingState.current = undefined;
-      pendingIndicator.current = {};
+      stateWrites.invalidate();
+      indicatorWrites.invalidate();
     };
   }, [driver, hasIndicator, signal]);
 
@@ -196,8 +131,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
     try {
       const updated = await driver.rgb.control(command);
       if (alive.current && !signal.aborted) {
-        updateVersion.current++;
-        pendingState.current = undefined;
+        stateWrites.invalidate();
         setState(updated);
       }
     } catch (err) {
@@ -231,7 +165,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
 
   function updateColor(patch: Partial<typeof color>) {
     if (!state) return;
-    queueState({...state, color: {...color, ...patch}});
+    stateWrites.queue({...state, color: {...color, ...patch}});
   }
 
   return (
@@ -293,7 +227,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
                   }
                   onChange={(option: any) => {
                     if (option && state && rgbOn) {
-                      queueState({
+                      stateWrites.queue({
                         ...state,
                         effect: Number(option.value) as RgbEffect,
                       });
@@ -423,7 +357,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
               <AccentSlider
                 isChecked={indicatorOn}
                 disabled={!indicator}
-                onChange={(enable) => queueIndicator({enable}, true)}
+                onChange={(enable) => indicatorWrites.queue({enable}, true)}
               />
             </Detail>
           </ControlRow>
@@ -436,7 +370,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
                 value={indicator?.brightness ?? 0}
                 disabled={!indicatorOn}
                 onChange={(brightness) => {
-                  if (indicatorOn) queueIndicator({brightness});
+                  if (indicatorOn) indicatorWrites.queue({brightness});
                 }}
               />
             </Detail>
@@ -458,7 +392,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
                   setColor={(hue, sat) => {
                     if (!indicatorOn) return;
                     const next = fromPickerColor(hue, sat);
-                    queueIndicator({
+                    indicatorWrites.queue({
                       hue: next.hue,
                       saturation: next.saturation,
                     });
@@ -481,7 +415,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
                   }
                   onChange={(option: any) => {
                     if (option && indicatorOn) {
-                      queueIndicator({
+                      indicatorWrites.queue({
                         effect: Number(option.value) as RgbEffect,
                       });
                     }

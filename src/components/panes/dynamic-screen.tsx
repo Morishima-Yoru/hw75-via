@@ -8,6 +8,7 @@ import type {
   ScreenPage,
 } from 'src/utils/zmkx';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
+import {useWriteQueue} from 'src/utils/write-queue';
 import {
   ErrorMessage,
   Field,
@@ -191,50 +192,24 @@ export function DynamicScreenTab({driver, signal}: Props) {
     after?: boolean;
   } | null>(null);
   const alive = useRef(true);
-  const updateVersion = useRef(0);
-  const pendingUpdate = useRef<ScreenConfigUpdate>({});
-  const updateTimer = useRef<number>();
   const layoutBusyRef = useRef(false);
-
-  function flushUpdate() {
-    if (updateTimer.current !== undefined) {
-      window.clearTimeout(updateTimer.current);
-      updateTimer.current = undefined;
-    }
-    const update = pendingUpdate.current;
-    pendingUpdate.current = {};
-    if (!Object.keys(update).length || signal.aborted) return;
-    const version = updateVersion.current;
-    driver.screen.setConfig(update).then(
-      (updated) => {
-        if (
-          alive.current &&
-          !signal.aborted &&
-          version === updateVersion.current
-        ) {
-          setConfig(updated);
-          setError('');
-        }
-      },
-      (err) => {
-        if (alive.current && !signal.aborted) {
-          setError(errorMessage(err, 'Cannot update screen settings.'));
-        }
-      },
-    );
-  }
-
-  function queueUpdate(update: ScreenConfigUpdate, immediate = false) {
-    updateVersion.current++;
-    setConfig((previous) => (previous ? {...previous, ...update} : previous));
-    pendingUpdate.current = {...pendingUpdate.current, ...update};
-    setError('');
-    if (immediate) {
-      flushUpdate();
-    } else if (updateTimer.current === undefined) {
-      updateTimer.current = window.setTimeout(flushUpdate, 100);
-    }
-  }
+  const updates = useWriteQueue<ScreenConfigUpdate, ScreenConfig>({
+    send: (update) => driver.screen.setConfig(update),
+    merge: (pending, next) => ({...(pending ?? {}), ...next}),
+    isEmpty: (update) => Object.keys(update).length === 0,
+    isActive: () => alive.current && !signal.aborted,
+    onQueue: (update) => {
+      setConfig((previous) => (previous ? {...previous, ...update} : previous));
+      setError('');
+    },
+    onSuccess: (updated) => {
+      setConfig(updated);
+      setError('');
+    },
+    onError: (err) => {
+      setError(errorMessage(err, 'Cannot update screen settings.'));
+    },
+  });
 
   useEffect(() => {
     alive.current = true;
@@ -262,11 +237,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
     return () => {
       cancelled = true;
       alive.current = false;
-      if (updateTimer.current !== undefined) {
-        window.clearTimeout(updateTimer.current);
-        updateTimer.current = undefined;
-      }
-      pendingUpdate.current = {};
+      updates.invalidate();
     };
   }, [driver, signal]);
 
@@ -299,8 +270,8 @@ export function DynamicScreenTab({driver, signal}: Props) {
     nextDisabled: ScreenPage[],
   ) {
     if (!hasPages || !config || layoutBusyRef.current || signal.aborted) return;
-    flushUpdate();
-    const version = ++updateVersion.current;
+    updates.flush();
+    const version = updates.invalidate();
     layoutBusyRef.current = true;
     setLayoutBusy(true);
     setError('');
@@ -312,7 +283,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
       if (
         alive.current &&
         !signal.aborted &&
-        version === updateVersion.current
+        updates.isCurrent(version)
       ) {
         setConfig(updated);
         setError('');
@@ -423,7 +394,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
             value={currentPage}
             disabled={!config}
             onChange={(e) =>
-              queueUpdate(
+              updates.queue(
                 {page: Number(e.currentTarget.value) as ScreenPage},
                 true,
               )
@@ -517,7 +488,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
                               value={config?.heatHalfLifeMs ?? 400}
                               disabled={!config}
                               onChange={(e) =>
-                                queueUpdate({
+                                updates.queue({
                                   heatHalfLifeMs: e.currentTarget.valueAsNumber,
                                 })
                               }
@@ -535,7 +506,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
                               value={config?.wpmWindowS ?? 5}
                               disabled={!config}
                               onChange={(e) =>
-                                queueUpdate({
+                                updates.queue({
                                   wpmWindowS: e.currentTarget.valueAsNumber,
                                 })
                               }

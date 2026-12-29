@@ -11,6 +11,7 @@ import {
   knobIconGlyph,
   knobIconLabel,
 } from 'src/utils/knob-icons';
+import {useWriteQueue} from 'src/utils/write-queue';
 import {
   type DynamicDriver,
   type KnobConfig,
@@ -352,9 +353,6 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   const [keyPickerError, setKeyPickerError] = useState('');
   const alive = useRef(true);
   const layoutBusyRef = useRef(false);
-  const prefVersion = useRef(0);
-  const pendingPref = useRef<KnobPrefUpdate>();
-  const prefTimer = useRef<number>();
 
   function mergePref(updated: KnobPref) {
     setConfig((previous) => {
@@ -406,55 +404,24 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     });
   }
 
-  function flushPref() {
-    if (prefTimer.current !== undefined) {
-      window.clearTimeout(prefTimer.current);
-      prefTimer.current = undefined;
-    }
-    const patch = pendingPref.current;
-    pendingPref.current = undefined;
-    if (!patch || signal.aborted) return;
-    const version = prefVersion.current;
-    driver.knob.updatePref(patch).then(
-      (updated) => {
-        if (
-          alive.current &&
-          !signal.aborted &&
-          version === prefVersion.current
-        ) {
-          mergePref(updated);
-        }
-      },
-      (err) => {
-        if (alive.current && !signal.aborted) {
-          setError(errorMessage(err, 'Cannot update knob preferences.'));
-        }
-      },
-    );
-  }
-
-  function queuePref(patch: KnobPrefUpdate, immediate = false) {
-    if (pendingPref.current && pendingPref.current.layerId !== patch.layerId) {
-      flushPref();
-    }
-    prefVersion.current++;
-    applyLocalPref(patch);
-    pendingPref.current = pendingPref.current
-      ? {...pendingPref.current, ...patch}
-      : patch;
-    if (immediate) {
-      flushPref();
-    } else if (prefTimer.current === undefined) {
-      prefTimer.current = window.setTimeout(flushPref, 100);
-    }
-  }
+  const prefWrites = useWriteQueue<KnobPrefUpdate, KnobPref>({
+    send: (patch) => driver.knob.updatePref(patch),
+    merge: (pending, next) => (pending ? {...pending, ...next} : next),
+    flushBefore: (pending, next) => pending.layerId !== next.layerId,
+    isActive: () => alive.current && !signal.aborted,
+    onQueue: (patch) => applyLocalPref(patch),
+    onSuccess: (updated) => mergePref(updated),
+    onError: (err) => {
+      setError(errorMessage(err, 'Cannot update knob preferences.'));
+    },
+  });
 
   async function applyLayout(
     nextEnabled: KnobPref[],
     nextDisabled: KnobPref[],
   ) {
     if (!hasLayout || layoutBusyRef.current) return;
-    flushPref();
+    prefWrites.flush();
     layoutBusyRef.current = true;
     setLayoutBusy(true);
     setError('');
@@ -573,7 +540,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     }
     const patch: KnobPrefUpdate = {layerId: keyPicker.layerId, active: true};
     patch[keyPicker.field] = code;
-    queuePref(patch, true);
+    prefWrites.queue(patch, true);
     closeKeyPicker();
   }
 
@@ -609,11 +576,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     return () => {
       cancelled = true;
       alive.current = false;
-      if (prefTimer.current !== undefined) {
-        window.clearTimeout(prefTimer.current);
-        prefTimer.current = undefined;
-      }
-      pendingPref.current = undefined;
+      prefWrites.invalidate();
     };
   }, [driver, signal]);
 
@@ -750,7 +713,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                                 $active={selectedLayer === pref.layerId}
                                 aria-pressed={selectedLayer === pref.layerId}
                                 onClick={() => {
-                                  flushPref();
+                                  prefWrites.flush();
                                   setSelectedId(pref.layerId);
                                 }}
                               >
@@ -812,7 +775,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                                 $active={selectedLayer === pref.layerId}
                                 aria-pressed={selectedLayer === pref.layerId}
                                 onClick={() => {
-                                  flushPref();
+                                  prefWrites.flush();
                                   setSelectedId(pref.layerId);
                                 }}
                               >
@@ -854,7 +817,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                     setKeyPickerError('');
                     setKeyPicker({layerId: selectedPref.layerId, field});
                   }}
-                  onQueue={queuePref}
+                  onQueue={prefWrites.queue}
                 />
               ) : (
                 <Notice>{t('No knob layer preferences available.')}</Notice>
