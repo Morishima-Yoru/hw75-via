@@ -1,4 +1,4 @@
-import {DragEvent, useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import type {
@@ -9,6 +9,7 @@ import type {
 } from 'src/utils/zmkx';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
 import {useWriteQueue} from 'src/utils/write-queue';
+import {SplitDragHandle, SplitList} from './dynamic-split-list';
 import {
   ErrorMessage,
   Field,
@@ -36,62 +37,6 @@ const PAGES: ReadonlyArray<{
 
 const DEFAULT_PAGE_ORDER: readonly ScreenPage[] = [0, 1, 2];
 const PAGE_VU: ScreenPage = 1;
-
-const PageBoard = styled.div<{$two: boolean}>`
-  display: grid;
-  grid-template-columns: ${({$two}) =>
-    $two ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)'};
-  gap: 12px;
-  width: 100%;
-
-  @media (max-width: 680px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-const PageColumn = styled.div<{$dropOver?: boolean; $muted?: boolean}>`
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-height: 112px;
-  padding: 10px;
-  border: 1px dashed
-    ${({$dropOver}) =>
-      $dropOver ? 'var(--color_accent)' : 'var(--border_color_cell)'};
-  border-radius: 8px;
-  background: ${({$dropOver, $muted}) =>
-    $dropOver
-      ? 'var(--bg_outside-accent)'
-      : $muted
-        ? 'var(--bg_outside-accent)'
-        : 'transparent'};
-`;
-
-const ColumnTitle = styled.div`
-  font-size: 13px;
-  font-weight: 600;
-  opacity: 0.8;
-`;
-
-const EmptyHint = styled.div`
-  padding: 14px 6px;
-  font-size: 13px;
-  text-align: center;
-  opacity: 0.65;
-`;
-
-const DragHandle = styled.span`
-  padding: 0 2px;
-  font-size: 16px;
-  line-height: 1;
-  opacity: 0.55;
-  cursor: grab;
-  user-select: none;
-
-  &:active {
-    cursor: grabbing;
-  }
-`;
 
 const PageCard = styled.div<{
   $current?: boolean;
@@ -185,12 +130,6 @@ export function DynamicScreenTab({driver, signal}: Props) {
   const [styleBusy, setStyleBusy] = useState(false);
   const [styleError, setStyleError] = useState('');
   const [layoutBusy, setLayoutBusy] = useState(false);
-  const [draggingPage, setDraggingPage] = useState<ScreenPage | null>(null);
-  const [dropTarget, setDropTarget] = useState<{
-    list: 'enabled' | 'disabled';
-    page?: ScreenPage;
-    after?: boolean;
-  } | null>(null);
   const alive = useRef(true);
   const layoutBusyRef = useRef(false);
   const updates = useWriteQueue<ScreenConfigUpdate, ScreenConfig>({
@@ -220,8 +159,6 @@ export function DynamicScreenTab({driver, signal}: Props) {
     setStyleError('');
     setLayoutBusy(false);
     layoutBusyRef.current = false;
-    setDraggingPage(null);
-    setDropTarget(null);
     (async () => {
       try {
         const next = await driver.screen.getConfig();
@@ -298,71 +235,6 @@ export function DynamicScreenTab({driver, signal}: Props) {
     }
   }
 
-  function resetDrag() {
-    setDraggingPage(null);
-    setDropTarget(null);
-  }
-
-  function dragStart(event: DragEvent<HTMLDivElement>, page: ScreenPage) {
-    if (!canManage || layoutBusyRef.current) {
-      event.preventDefault();
-      return;
-    }
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', String(page));
-    setDraggingPage(page);
-  }
-
-  function dropIntoEnabled(targetPage: ScreenPage | null, after: boolean) {
-    if (
-      !config ||
-      draggingPage === null ||
-      layoutBusyRef.current ||
-      targetPage === draggingPage
-    ) {
-      resetDrag();
-      return;
-    }
-    const enabled = config.pageOrder.filter(
-      (page) => !config.pageDisabled.includes(page) && page !== draggingPage,
-    );
-    let index = enabled.length;
-    if (targetPage !== null) {
-      const targetIndex = enabled.indexOf(targetPage);
-      if (targetIndex >= 0) index = targetIndex + (after ? 1 : 0);
-    }
-    const nextEnabled = [...enabled];
-    nextEnabled.splice(index, 0, draggingPage);
-    const nextDisabled = config.pageDisabled.filter(
-      (page) => page !== draggingPage,
-    );
-    void applyLayout(nextEnabled, nextDisabled);
-    resetDrag();
-  }
-
-  function dropIntoDisabled() {
-    if (
-      !config ||
-      draggingPage === null ||
-      layoutBusyRef.current ||
-      config.pageDisabled.includes(draggingPage)
-    ) {
-      resetDrag();
-      return;
-    }
-    const enabled = config.pageOrder.filter(
-      (page) => !config.pageDisabled.includes(page),
-    );
-    if (enabled.length <= 1) {
-      resetDrag();
-      return;
-    }
-    const nextEnabled = enabled.filter((page) => page !== draggingPage);
-    const nextDisabled = [...config.pageDisabled, draggingPage];
-    void applyLayout(nextEnabled, nextDisabled);
-    resetDrag();
-  }
-
   if (loading && !config) {
     return (
       <Panel>
@@ -411,187 +283,127 @@ export function DynamicScreenTab({driver, signal}: Props) {
       <Field as="div">
         <span>{t('OLED pages')}</span>
         <FieldBody>
-          <PageBoard $two={hasPages}>
-            <PageColumn
-              $dropOver={
-                dropTarget?.list === 'enabled' && dropTarget.page === undefined
-              }
-              onDragOver={(event) => {
-                if (draggingPage === null || layoutBusyRef.current) return;
-                event.preventDefault();
-                setDropTarget({list: 'enabled'});
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                dropIntoEnabled(null, true);
-              }}
-            >
-              <ColumnTitle>{t('Enabled pages')}</ColumnTitle>
-              {enabledPages.map((page) => {
-                const dropEdge: 'before' | 'after' | undefined =
-                  dropTarget?.list === 'enabled' && dropTarget.page === page
-                    ? dropTarget.after
-                      ? 'after'
-                      : 'before'
-                    : undefined;
-                return (
-                  <PageCard
-                    key={page}
-                    $current={config?.page === page}
-                    $dragging={draggingPage === page}
-                    $dropEdge={dropEdge}
-                  >
-                    <PageHeader
-                      draggable={canManage}
-                      $draggable={canManage}
-                      onDragStart={(event) => dragStart(event, page)}
-                      onDragEnd={resetDrag}
-                      onDragOver={(event) => {
-                        if (draggingPage === null || layoutBusyRef.current) {
-                          return;
-                        }
-                        event.preventDefault();
-                        event.stopPropagation();
-                        const rect =
-                          event.currentTarget.getBoundingClientRect();
-                        const after =
-                          event.clientY > rect.top + rect.height / 2;
-                        setDropTarget({list: 'enabled', page, after});
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        const rect =
-                          event.currentTarget.getBoundingClientRect();
-                        const after =
-                          event.clientY > rect.top + rect.height / 2;
-                        dropIntoEnabled(page, after);
-                      }}
-                    >
-                      {hasPages && (
-                        <DragHandle title={t('Drag to reorder')}>⋮⋮</DragHandle>
-                      )}
-                      <PageTitle>{t(pageLabel(page))}</PageTitle>
-                      {config?.page === page && (
-                        <PageMeta>{t('Current')}</PageMeta>
-                      )}
-                    </PageHeader>
-                    {page === PAGE_VU ? (
-                      <PageProps>
-                        <Field>
-                          <span>{t('Heat half-life')}</span>
-                          <FieldBody>
-                            <Range
-                              min={100}
-                              max={2000}
-                              step={50}
-                              value={config?.heatHalfLifeMs ?? 400}
-                              disabled={!config}
-                              onChange={(e) =>
-                                updates.queue({
-                                  heatHalfLifeMs: e.currentTarget.valueAsNumber,
-                                })
-                              }
-                            />
-                            <output>{config?.heatHalfLifeMs ?? 400} ms</output>
-                          </FieldBody>
-                        </Field>
-                        <Field>
-                          <span>{t('WPM window')}</span>
-                          <FieldBody>
-                            <Range
-                              min={1}
-                              max={10}
-                              step={1}
-                              value={config?.wpmWindowS ?? 5}
-                              disabled={!config}
-                              onChange={(e) =>
-                                updates.queue({
-                                  wpmWindowS: e.currentTarget.valueAsNumber,
-                                })
-                              }
-                            />
-                            <output>{config?.wpmWindowS ?? 5} s</output>
-                          </FieldBody>
-                        </Field>
-                        {supportsVuStyle && (
-                          <>
-                            <Field>
-                              <span>{t('VU style')}</span>
-                              <FieldBody>
-                                <Select
-                                  value={selectedStyle.id}
-                                  disabled={!config || styleBusy}
-                                  onChange={(e) =>
-                                    applyVuStyle(Number(e.currentTarget.value))
-                                  }
-                                >
-                                  {VU_STYLES.map((style) => (
-                                    <option key={style.id} value={style.id}>
-                                      {t(style.name)}
-                                    </option>
-                                  ))}
-                                </Select>
-                              </FieldBody>
-                            </Field>
-                            <Hint>{t(selectedStyle.description)}</Hint>
-                            {styleBusy && (
-                              <StatusMessage role="status">
-                                {t('Applying VU style…')}
-                              </StatusMessage>
-                            )}
-                            {styleError && (
-                              <ErrorMessage role="alert">
-                                {t(styleError)}
-                              </ErrorMessage>
-                            )}
-                          </>
-                        )}
-                      </PageProps>
-                    ) : (
-                      pageHint(page) && <Hint>{t(pageHint(page))}</Hint>
-                    )}
-                  </PageCard>
-                );
-              })}
-              {!enabledPages.length && (
-                <EmptyHint>{t('No pages enabled.')}</EmptyHint>
-              )}
-            </PageColumn>
-            {hasPages && (
-              <PageColumn
-                $muted
-                $dropOver={dropTarget?.list === 'disabled'}
-                onDragOver={(event) => {
-                  if (draggingPage === null || layoutBusyRef.current) return;
-                  event.preventDefault();
-                  setDropTarget({list: 'disabled'});
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  dropIntoDisabled();
-                }}
+          <SplitList
+            enabled={enabledPages}
+            disabled={disabledPages}
+            getId={(page) => page}
+            canDrag={canManage}
+            showDisabled={hasPages}
+            minEnabled={1}
+            labels={{
+              enabled: t('Enabled pages'),
+              disabled: t('Available pages'),
+              emptyEnabled: t('No pages enabled.'),
+              emptyDisabled: t('Drag a page here to disable it.'),
+            }}
+            onCommit={(nextEnabled, nextDisabled) => {
+              void applyLayout(nextEnabled, nextDisabled);
+            }}
+            renderEnabled={(page, state) => (
+              <PageCard
+                $current={config?.page === page}
+                $dragging={state.dragging}
+                $dropEdge={state.dropEdge}
               >
-                <ColumnTitle>{t('Available pages')}</ColumnTitle>
-                {disabledPages.map((page) => (
-                  <DisabledRow
-                    key={page}
-                    draggable={canManage}
-                    $draggable={canManage}
-                    $dragging={draggingPage === page}
-                    onDragStart={(event) => dragStart(event, page)}
-                    onDragEnd={resetDrag}
-                  >
-                    <DragHandle title={t('Drag to enable')}>⋮⋮</DragHandle>
-                    <PageTitle>{t(pageLabel(page))}</PageTitle>
-                  </DisabledRow>
-                ))}
-                {!disabledPages.length && (
-                  <EmptyHint>{t('Drag a page here to disable it.')}</EmptyHint>
+                <PageHeader {...state.dragProps} $draggable={canManage}>
+                  {hasPages && (
+                    <SplitDragHandle title={t('Drag to reorder')}>
+                      ⋮⋮
+                    </SplitDragHandle>
+                  )}
+                  <PageTitle>{t(pageLabel(page))}</PageTitle>
+                  {config?.page === page && (
+                    <PageMeta>{t('Current')}</PageMeta>
+                  )}
+                </PageHeader>
+                {page === PAGE_VU ? (
+                  <PageProps>
+                    <Field>
+                      <span>{t('Heat half-life')}</span>
+                      <FieldBody>
+                        <Range
+                          min={100}
+                          max={2000}
+                          step={50}
+                          value={config?.heatHalfLifeMs ?? 400}
+                          disabled={!config}
+                          onChange={(e) =>
+                            updates.queue({
+                              heatHalfLifeMs: e.currentTarget.valueAsNumber,
+                            })
+                          }
+                        />
+                        <output>{config?.heatHalfLifeMs ?? 400} ms</output>
+                      </FieldBody>
+                    </Field>
+                    <Field>
+                      <span>{t('WPM window')}</span>
+                      <FieldBody>
+                        <Range
+                          min={1}
+                          max={10}
+                          step={1}
+                          value={config?.wpmWindowS ?? 5}
+                          disabled={!config}
+                          onChange={(e) =>
+                            updates.queue({
+                              wpmWindowS: e.currentTarget.valueAsNumber,
+                            })
+                          }
+                        />
+                        <output>{config?.wpmWindowS ?? 5} s</output>
+                      </FieldBody>
+                    </Field>
+                    {supportsVuStyle && (
+                      <>
+                        <Field>
+                          <span>{t('VU style')}</span>
+                          <FieldBody>
+                            <Select
+                              value={selectedStyle.id}
+                              disabled={!config || styleBusy}
+                              onChange={(e) =>
+                                applyVuStyle(Number(e.currentTarget.value))
+                              }
+                            >
+                              {VU_STYLES.map((style) => (
+                                <option key={style.id} value={style.id}>
+                                  {t(style.name)}
+                                </option>
+                              ))}
+                            </Select>
+                          </FieldBody>
+                        </Field>
+                        <Hint>{t(selectedStyle.description)}</Hint>
+                        {styleBusy && (
+                          <StatusMessage role="status">
+                            {t('Applying VU style…')}
+                          </StatusMessage>
+                        )}
+                        {styleError && (
+                          <ErrorMessage role="alert">
+                            {t(styleError)}
+                          </ErrorMessage>
+                        )}
+                      </>
+                    )}
+                  </PageProps>
+                ) : (
+                  pageHint(page) && <Hint>{t(pageHint(page))}</Hint>
                 )}
-              </PageColumn>
+              </PageCard>
             )}
-          </PageBoard>
+            renderDisabled={(page, state) => (
+              <DisabledRow
+                {...state.dragProps}
+                $draggable={canManage}
+                $dragging={state.dragging}
+              >
+                <SplitDragHandle title={t('Drag to enable')}>⋮⋮</SplitDragHandle>
+                <PageTitle>{t(pageLabel(page))}</PageTitle>
+              </DisabledRow>
+            )}
+          />
           <Hint>
             {hasPages
               ? t(

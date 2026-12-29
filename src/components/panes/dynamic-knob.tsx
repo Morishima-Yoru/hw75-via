@@ -1,4 +1,4 @@
-import {DragEvent, useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {useAppSelector} from 'src/store/hooks';
@@ -21,6 +21,7 @@ import {
 } from 'src/utils/zmkx';
 import {KNOB_LAYER_NAME_MAX_BYTES} from 'src/utils/zmkx-protocol';
 import {KeycodePane} from './configure-panes/keycode';
+import {SplitDragHandle, SplitList} from './dynamic-split-list';
 import {
   Checkbox,
   ErrorMessage,
@@ -49,48 +50,6 @@ const PREF_MODES: readonly {value: KnobMode; label: string}[] = [
   {value: MODE_SWITCH, label: 'Switch'},
 ];
 
-const FunctionBoard = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  width: 100%;
-
-  @media (max-width: 680px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-const FunctionColumn = styled.div<{$dropOver?: boolean; $muted?: boolean}>`
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-height: 112px;
-  padding: 10px;
-  border: 1px dashed
-    ${({$dropOver}) =>
-      $dropOver ? 'var(--color_accent)' : 'var(--border_color_cell)'};
-  border-radius: 8px;
-  background: ${({$dropOver, $muted}) =>
-    $dropOver
-      ? 'var(--bg_outside-accent)'
-      : $muted
-        ? 'var(--bg_outside-accent)'
-        : 'transparent'};
-`;
-
-const ColumnTitle = styled.div`
-  font-size: 13px;
-  font-weight: 600;
-  opacity: 0.8;
-`;
-
-const EmptyHint = styled.div`
-  padding: 14px 6px;
-  font-size: 13px;
-  text-align: center;
-  opacity: 0.65;
-`;
-
 const FunctionMain = styled.div`
   display: flex;
   gap: 8px;
@@ -111,19 +70,6 @@ const IconGlyph = styled.span<{$size?: number}>`
   line-height: 1;
   font-style: normal;
   font-weight: normal;
-`;
-
-const DragHandle = styled.span`
-  padding: 0 2px;
-  font-size: 16px;
-  line-height: 1;
-  opacity: 0.55;
-  cursor: grab;
-  user-select: none;
-
-  &:active {
-    cursor: grabbing;
-  }
 `;
 
 const FunctionRow = styled.div<{
@@ -340,12 +286,6 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   const [error, setError] = useState('');
   const [layoutBusy, setLayoutBusy] = useState(false);
   const [selectedId, setSelectedId] = useState(0);
-  const [draggingId, setDraggingId] = useState<number | null>(null);
-  const [dropTarget, setDropTarget] = useState<{
-    list: 'enabled' | 'disabled';
-    id?: number;
-    after?: boolean;
-  } | null>(null);
   const [keyPicker, setKeyPicker] = useState<{
     layerId: number;
     field: 'keyUp' | 'keyDown';
@@ -440,76 +380,6 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
       layoutBusyRef.current = false;
       if (alive.current && !signal.aborted) setLayoutBusy(false);
     }
-  }
-
-  function resetDrag() {
-    setDraggingId(null);
-    setDropTarget(null);
-  }
-
-  function dragStart(event: DragEvent<HTMLDivElement>, layerId: number) {
-    if (!hasLayout || layoutBusyRef.current) {
-      event.preventDefault();
-      return;
-    }
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', String(layerId));
-    setDraggingId(layerId);
-  }
-
-  function dropIntoEnabled(targetId: number | null, after: boolean) {
-    if (
-      !config ||
-      draggingId === null ||
-      layoutBusyRef.current ||
-      targetId === draggingId
-    ) {
-      resetDrag();
-      return;
-    }
-    const dragged = config.prefs.find((pref) => pref.layerId === draggingId);
-    if (!dragged) {
-      resetDrag();
-      return;
-    }
-    const enabled = config.prefs.filter(
-      (pref) => !pref.disabled && pref.layerId !== draggingId,
-    );
-    let index = enabled.length;
-    if (targetId !== null) {
-      const targetIndex = enabled.findIndex(
-        (pref) => pref.layerId === targetId,
-      );
-      if (targetIndex >= 0) index = targetIndex + (after ? 1 : 0);
-    }
-    const nextEnabled = [...enabled];
-    nextEnabled.splice(index, 0, {...dragged, disabled: false});
-    const nextDisabled = config.prefs.filter(
-      (pref) => pref.disabled && pref.layerId !== draggingId,
-    );
-    void applyLayout(nextEnabled, nextDisabled);
-    resetDrag();
-  }
-
-  function dropIntoDisabled() {
-    if (!config || draggingId === null || layoutBusyRef.current) {
-      resetDrag();
-      return;
-    }
-    const dragged = config.prefs.find((pref) => pref.layerId === draggingId);
-    if (!dragged || dragged.disabled) {
-      resetDrag();
-      return;
-    }
-    const nextEnabled = config.prefs.filter(
-      (pref) => !pref.disabled && pref.layerId !== draggingId,
-    );
-    const nextDisabled = [
-      ...config.prefs.filter((pref) => pref.disabled),
-      {...dragged, disabled: true},
-    ];
-    void applyLayout(nextEnabled, nextDisabled);
-    resetDrag();
   }
 
   function formatKeycode(code?: number) {
@@ -607,6 +477,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   );
   const enabledPrefs = config.prefs.filter((pref) => !pref.disabled);
   const disabledPrefs = config.prefs.filter((pref) => pref.disabled);
+  const canDrag = hasLayout && !layoutBusy;
   const keyPickerPref = keyPicker
     ? config.prefs.find((pref) => pref.layerId === keyPicker.layerId)
     : undefined;
@@ -633,170 +504,94 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
               <Field as="div">
                 <span>{t('Knob functions')}</span>
                 <FieldBody>
-                  <FunctionBoard>
-                    <FunctionColumn
-                      $dropOver={
-                        dropTarget?.list === 'enabled' &&
-                        dropTarget.id === undefined
-                      }
-                      onDragOver={(event) => {
-                        if (draggingId === null || layoutBusyRef.current)
-                          return;
-                        event.preventDefault();
-                        setDropTarget({list: 'enabled'});
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        dropIntoEnabled(null, true);
-                      }}
-                    >
-                      <ColumnTitle>{t('Enabled functions')}</ColumnTitle>
-                      {enabledPrefs.map((pref) => {
-                        const name = renderFunctionName(pref);
-                        const dropEdge =
-                          dropTarget?.list === 'enabled' &&
-                          dropTarget.id === pref.layerId
-                            ? dropTarget.after
-                              ? 'after'
-                              : 'before'
-                            : undefined;
-                        return (
-                          <FunctionRow
-                            key={pref.layerId}
-                            draggable={hasLayout && !layoutBusy}
-                            $draggable={hasLayout && !layoutBusy}
-                            $selected={selectedLayer === pref.layerId}
-                            $disabled={false}
-                            $dragging={draggingId === pref.layerId}
-                            $dropEdge={dropEdge}
-                            onDragStart={(event) =>
-                              dragStart(event, pref.layerId)
-                            }
-                            onDragEnd={resetDrag}
-                            onDragOver={(event) => {
-                              if (
-                                draggingId === null ||
-                                layoutBusyRef.current
-                              ) {
-                                return;
-                              }
-                              event.preventDefault();
-                              event.stopPropagation();
-                              const rect =
-                                event.currentTarget.getBoundingClientRect();
-                              const after =
-                                event.clientY > rect.top + rect.height / 2;
-                              setDropTarget({
-                                list: 'enabled',
-                                id: pref.layerId,
-                                after,
-                              });
-                            }}
-                            onDrop={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              const rect =
-                                event.currentTarget.getBoundingClientRect();
-                              const after =
-                                event.clientY > rect.top + rect.height / 2;
-                              dropIntoEnabled(pref.layerId, after);
-                            }}
-                          >
-                            <FunctionMain>
-                              {hasLayout && (
-                                <DragHandle title={t('Drag to reorder')}>
-                                  ⋮⋮
-                                </DragHandle>
-                              )}
-                              <SmallButton
-                                type="button"
-                                $active={selectedLayer === pref.layerId}
-                                aria-pressed={selectedLayer === pref.layerId}
-                                onClick={() => {
-                                  prefWrites.flush();
-                                  setSelectedId(pref.layerId);
-                                }}
-                              >
-                                <FunctionButtonContent>
-                                  <IconGlyph aria-hidden="true">
-                                    {knobIconGlyph(pref.icon)}
-                                  </IconGlyph>
-                                  <span>{name}</span>
-                                </FunctionButtonContent>
-                              </SmallButton>
-                            </FunctionMain>
-                          </FunctionRow>
-                        );
-                      })}
-                      {!enabledPrefs.length && (
-                        <EmptyHint>
-                          {t('Drag a function here to enable it.')}
-                        </EmptyHint>
-                      )}
-                    </FunctionColumn>
-                    <FunctionColumn
-                      $muted
-                      $dropOver={dropTarget?.list === 'disabled'}
-                      onDragOver={(event) => {
-                        if (draggingId === null || layoutBusyRef.current)
-                          return;
-                        event.preventDefault();
-                        setDropTarget({list: 'disabled'});
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        dropIntoDisabled();
-                      }}
-                    >
-                      <ColumnTitle>{t('Available functions')}</ColumnTitle>
-                      {disabledPrefs.map((pref) => {
-                        const name = renderFunctionName(pref);
-                        return (
-                          <FunctionRow
-                            key={pref.layerId}
-                            draggable={hasLayout && !layoutBusy}
-                            $draggable={hasLayout && !layoutBusy}
-                            $selected={selectedLayer === pref.layerId}
-                            $disabled
-                            $dragging={draggingId === pref.layerId}
-                            onDragStart={(event) =>
-                              dragStart(event, pref.layerId)
-                            }
-                            onDragEnd={resetDrag}
-                          >
-                            <FunctionMain>
-                              {hasLayout && (
-                                <DragHandle title={t('Drag to reorder')}>
-                                  ⋮⋮
-                                </DragHandle>
-                              )}
-                              <SmallButton
-                                type="button"
-                                $active={selectedLayer === pref.layerId}
-                                aria-pressed={selectedLayer === pref.layerId}
-                                onClick={() => {
-                                  prefWrites.flush();
-                                  setSelectedId(pref.layerId);
-                                }}
-                              >
-                                <FunctionButtonContent>
-                                  <IconGlyph aria-hidden="true">
-                                    {knobIconGlyph(pref.icon)}
-                                  </IconGlyph>
-                                  <span>{name}</span>
-                                </FunctionButtonContent>
-                              </SmallButton>
-                            </FunctionMain>
-                          </FunctionRow>
-                        );
-                      })}
-                      {!disabledPrefs.length && (
-                        <EmptyHint>
-                          {t('Drag a function here to disable it.')}
-                        </EmptyHint>
-                      )}
-                    </FunctionColumn>
-                  </FunctionBoard>
+                  <SplitList
+                    enabled={enabledPrefs}
+                    disabled={disabledPrefs}
+                    getId={(pref) => pref.layerId}
+                    canDrag={canDrag}
+                    labels={{
+                      enabled: t('Enabled functions'),
+                      disabled: t('Available functions'),
+                      emptyEnabled: t('Drag a function here to enable it.'),
+                      emptyDisabled: t('Drag a function here to disable it.'),
+                    }}
+                    onCommit={(nextEnabled, nextDisabled) => {
+                      void applyLayout(nextEnabled, nextDisabled);
+                    }}
+                    renderEnabled={(pref, state) => {
+                      const name = renderFunctionName(pref);
+                      return (
+                        <FunctionRow
+                          {...state.dragProps}
+                          $draggable={canDrag}
+                          $selected={selectedLayer === pref.layerId}
+                          $disabled={false}
+                          $dragging={state.dragging}
+                          $dropEdge={state.dropEdge}
+                        >
+                          <FunctionMain>
+                            {hasLayout && (
+                              <SplitDragHandle title={t('Drag to reorder')}>
+                                ⋮⋮
+                              </SplitDragHandle>
+                            )}
+                            <SmallButton
+                              type="button"
+                              $active={selectedLayer === pref.layerId}
+                              aria-pressed={selectedLayer === pref.layerId}
+                              onClick={() => {
+                                prefWrites.flush();
+                                setSelectedId(pref.layerId);
+                              }}
+                            >
+                              <FunctionButtonContent>
+                                <IconGlyph aria-hidden="true">
+                                  {knobIconGlyph(pref.icon)}
+                                </IconGlyph>
+                                <span>{name}</span>
+                              </FunctionButtonContent>
+                            </SmallButton>
+                          </FunctionMain>
+                        </FunctionRow>
+                      );
+                    }}
+                    renderDisabled={(pref, state) => {
+                      const name = renderFunctionName(pref);
+                      return (
+                        <FunctionRow
+                          {...state.dragProps}
+                          $draggable={canDrag}
+                          $selected={selectedLayer === pref.layerId}
+                          $disabled
+                          $dragging={state.dragging}
+                        >
+                          <FunctionMain>
+                            {hasLayout && (
+                              <SplitDragHandle title={t('Drag to reorder')}>
+                                ⋮⋮
+                              </SplitDragHandle>
+                            )}
+                            <SmallButton
+                              type="button"
+                              $active={selectedLayer === pref.layerId}
+                              aria-pressed={selectedLayer === pref.layerId}
+                              onClick={() => {
+                                prefWrites.flush();
+                                setSelectedId(pref.layerId);
+                              }}
+                            >
+                              <FunctionButtonContent>
+                                <IconGlyph aria-hidden="true">
+                                  {knobIconGlyph(pref.icon)}
+                                </IconGlyph>
+                                <span>{name}</span>
+                              </FunctionButtonContent>
+                            </SmallButton>
+                          </FunctionMain>
+                        </FunctionRow>
+                      );
+                    }}
+                  />
                   <Hint>
                     {t(
                       'Drag functions between the lists to enable or disable them. Drag within Enabled functions to change their order.',
