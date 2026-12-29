@@ -6,6 +6,7 @@ import type {
   ScreenConfigUpdate,
   ScreenLanguage,
 } from 'src/utils/zmkx';
+import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {useWriteQueue} from 'src/utils/write-queue';
 import {
   ErrorMessage,
@@ -120,7 +121,7 @@ export function DynamicSettingsTab({driver, signal}: Props) {
             <span>{t('OLED language')}</span>
             <FieldBody>
               <Select
-                value={config?.language ?? 0}
+                value={config?.language ?? LANGUAGES[0].value}
                 disabled={!config}
                 onChange={(e) =>
                   updates.queue(
@@ -148,16 +149,18 @@ export function DynamicSettingsTab({driver, signal}: Props) {
         <span>{t('Long press duration')}</span>
         <FieldBody>
           <Range
-            min={200}
-            max={2000}
-            step={50}
-            value={config?.longPressMs ?? 500}
+            min={SCREEN_LIMITS.longPressMs.min}
+            max={SCREEN_LIMITS.longPressMs.max}
+            step={SCREEN_LIMITS.longPressMs.step}
+            value={config?.longPressMs ?? SCREEN_LIMITS.longPressMs.default}
             disabled={!config}
             onChange={(e) =>
               updates.queue({longPressMs: e.currentTarget.valueAsNumber})
             }
           />
-          <output>{config?.longPressMs ?? 500} ms</output>
+          <output>
+            {config?.longPressMs ?? SCREEN_LIMITS.longPressMs.default} ms
+          </output>
         </FieldBody>
       </Field>
       <Hint>{t('Changes are saved to the keyboard.')}</Hint>

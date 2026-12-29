@@ -1,7 +1,10 @@
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import type {DynamicDriver} from 'src/utils/zmkx';
-import {FEATURE_IDS} from 'src/utils/zmkx-protocol';
+import {
+  featureLabel,
+  isKnownFeatureId,
+} from 'src/utils/zmkx-protocol';
 import {
   Field,
   FieldBody,
@@ -24,27 +27,11 @@ const LinkRow = styled.div`
   }
 `;
 
-const FEATURE_NAMES: readonly {key: string; label: string}[] = [
-  {key: 'rgb', label: 'RGB'},
-  {key: 'rgbFullControl', label: 'RGB full control'},
-  {key: 'rgbIndicator', label: 'RGB indicator'},
-  {key: 'rgbIndicatorEffect', label: 'RGB indicator effect'},
-  {key: 'eink', label: 'E-Ink'},
-  {key: 'knob', label: 'Knob'},
-  {key: 'knobPrefs', label: 'Knob preferences'},
-  {key: 'knobProfileSwitch', label: 'Knob profile switch'},
-  {key: 'knobSpringReport', label: 'Knob spring report'},
-  {key: 'knobLayout', label: 'Knob layout'},
-  {key: 'knobDynamicKeybind', label: 'Knob dynamic keybind'},
-];
-
-const KNOWN_FEATURE_IDS = new Set<number>(Object.values(FEATURE_IDS));
-
 export function DynamicDeviceTab({driver}: {driver: DynamicDriver}) {
   const {t} = useTranslation();
   const hex = (value: number) => value.toString(16).padStart(4, '0');
   const unknownFeatures = [...driver.rawFeatures].filter(
-    (id) => !KNOWN_FEATURE_IDS.has(id),
+    (id) => !isKnownFeatureId(id),
   );
 
   return (
@@ -111,13 +98,7 @@ export function DynamicDeviceTab({driver}: {driver: DynamicDriver}) {
           <span>{t('Enabled')}</span>
           <FieldBody>
             {driver.features.size ? (
-              [...driver.features]
-                .map(
-                  (key) =>
-                    FEATURE_NAMES.find((item) => item.key === key)?.label ??
-                    key,
-                )
-                .join(', ')
+              [...driver.features].map(featureLabel).join(', ')
             ) : (
               <StatusMessage>{t('None')}</StatusMessage>
             )}

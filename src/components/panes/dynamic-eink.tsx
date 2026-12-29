@@ -1,7 +1,8 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {HEIGHT, loadImage, monochrome, WIDTH} from 'src/utils/eink-image';
+import {loadImage, monochrome} from 'src/utils/eink-image';
+import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import type {DynamicDriver} from 'src/utils/zmkx';
 import {PrimaryAccentButton} from '../inputs/accent-button';
 import {AccentUploadButton} from '../inputs/accent-upload-button';

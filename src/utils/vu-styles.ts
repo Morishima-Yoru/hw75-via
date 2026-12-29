@@ -1,4 +1,4 @@
-import {VU_STYLE_MAX_BYTES} from './zmkx-protocol';
+import {VU_STYLE_MAX_BYTES} from './zmkx-schema';
 
 // Keep in sync with app/include/app/vu_style.h in hw75-zmk-config.
 const OP = {

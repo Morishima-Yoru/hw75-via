@@ -7,6 +7,7 @@ import type {
   RgbIndicator,
   RgbState,
 } from 'src/utils/zmkx';
+import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {useWriteQueue} from 'src/utils/write-queue';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSelect} from '../inputs/accent-select';
@@ -50,15 +51,21 @@ function errorMessage(error: unknown, fallback: string) {
 // indicator protocol uses hue 0..359 and saturation 0..100.
 function toPickerColor(hue: number, saturation: number) {
   return {
-    hue: Math.round((hue * 255) / 359),
-    sat: Math.round((saturation * 255) / 100),
+    hue: Math.round((hue * 255) / RGB_INDICATOR_LIMITS.hue.max),
+    sat: Math.round(
+      (saturation * 255) / RGB_INDICATOR_LIMITS.saturation.max,
+    ),
   };
 }
 
 function fromPickerColor(hue255: number, sat255: number) {
   return {
-    hue: Math.round((hue255 * 359) / 255),
-    saturation: Math.round((sat255 * 100) / 255),
+    hue: Math.round(
+      (hue255 * RGB_INDICATOR_LIMITS.hue.max) / 255,
+    ),
+    saturation: Math.round(
+      (sat255 * RGB_INDICATOR_LIMITS.saturation.max) / 255,
+    ),
   };
 }
 
@@ -365,8 +372,8 @@ export function DynamicRgbTab({driver, signal}: Props) {
             <Label>{t('Brightness')}</Label>
             <Detail>
               <AccentRange
-                min={0}
-                max={255}
+                min={RGB_INDICATOR_LIMITS.brightness.min}
+                max={RGB_INDICATOR_LIMITS.brightness.max}
                 value={indicator?.brightness ?? 0}
                 disabled={!indicatorOn}
                 onChange={(brightness) => {
@@ -387,7 +394,8 @@ export function DynamicRgbTab({driver, signal}: Props) {
                 <ColorPicker
                   color={toPickerColor(
                     indicator?.hue ?? 120,
-                    indicator?.saturation ?? 100,
+                    indicator?.saturation ??
+                      RGB_INDICATOR_LIMITS.saturation.max,
                   )}
                   setColor={(hue, sat) => {
                     if (!indicatorOn) return;

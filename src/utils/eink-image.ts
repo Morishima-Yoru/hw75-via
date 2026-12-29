@@ -1,6 +1,4 @@
-export const WIDTH = 128;
-export const HEIGHT = 296;
-export const FRAME_BYTES = (WIDTH * HEIGHT) / 8;
+import {FRAME_BYTES, HEIGHT, WIDTH} from './hw75-constants';
 
 export async function loadImage(file: File) {
   const header = new DataView(await file.slice(0, 8).arrayBuffer());

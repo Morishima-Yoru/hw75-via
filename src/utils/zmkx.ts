@@ -14,7 +14,7 @@ import type {
   ScreenConfigUpdate,
   ScreenLanguage,
   ScreenPage,
-} from './zmkx-protocol';
+} from './zmkx-types';
 
 export type {
   ControlMode,
@@ -37,46 +37,17 @@ export type {
   ScreenConfigUpdate,
   ScreenLanguage,
   ScreenPage,
-} from './zmkx-protocol';
+} from './zmkx-types';
+import {zmkxCodec} from './zmkx-protocol';
 import {
-  checkImageReply,
-  getKnobConfigRequest,
-  getMotorStateRequest,
-  getRgbIndicatorRequest,
-  getRgbStateRequest,
-  getScreenConfigRequest,
-  imageRequest,
   INVALID_REPLY,
-  readKnobConfigReply,
-  readKnobLayoutReply,
-  readKnobPrefReply,
-  readKnobSetConfigReply,
-  readMotorStateReply,
-  readRgbControlReply,
-  readRgbIndicatorReply,
-  readRgbSetIndicatorReply,
-  readRgbSetStateReply,
-  readRgbStateReply,
-  readScreenConfigReply,
-  readScreenSetConfigReply,
-  readVersion,
-  readVuStyleReply,
-  replyBuffer,
   REPORT_BYTES,
   REPORT_ID,
+  replyBuffer,
   reports,
-  rgbControlRequest,
-  setKnobConfigRequest,
-  setKnobLayoutRequest,
-  setRgbIndicatorRequest,
-  setRgbStateRequest,
-  setScreenConfigRequest,
-  setVuStyleRequest,
-  updateKnobPrefRequest,
-  VERSION_REQUEST,
-} from './zmkx-protocol';
+} from './zmkx-wire';
 
-export {KNOB_FUNCTION_KINDS} from './zmkx-protocol';
+export {KNOB_FUNCTION_KINDS} from './zmkx-types';
 
 const COMMAND_TIMEOUT_MS = 5000;
 const UPLOAD_TIMEOUT_MS = 20000;
@@ -331,7 +302,11 @@ async function openDynamic(
     });
   }
 
-  const info = await exchange(VERSION_REQUEST, readVersion, COMMAND_TIMEOUT_MS);
+  const info = await exchange(
+    zmkxCodec.device.request,
+    zmkxCodec.device.read,
+    COMMAND_TIMEOUT_MS,
+  );
   const version: DynamicVersion = {
     zephyr: info.zephyr,
     zmk: info.zmk,
@@ -360,8 +335,8 @@ async function openDynamic(
       requireFeature('eink', 'E-Ink upload');
       const id = crypto.getRandomValues(new Uint32Array(1))[0];
       return exchange(
-        imageRequest(id, bits),
-        (body) => checkImageReply(body, id),
+        zmkxCodec.image.request(id, bits),
+        (body) => zmkxCodec.image.checkReply(body, id),
         UPLOAD_TIMEOUT_MS,
         progress,
       );
@@ -370,8 +345,8 @@ async function openDynamic(
       async getState() {
         requireFeature('knob', 'knob motor telemetry');
         return exchange(
-          getMotorStateRequest(),
-          readMotorStateReply,
+          zmkxCodec.motor.getStateRequest(),
+          zmkxCodec.motor.readStateReply,
           COMMAND_TIMEOUT_MS,
         );
       },
@@ -380,32 +355,32 @@ async function openDynamic(
       async getConfig() {
         requireFeature('knob', 'knob configuration');
         return exchange(
-          getKnobConfigRequest(),
-          readKnobConfigReply,
+          zmkxCodec.knob.getConfigRequest(),
+          zmkxCodec.knob.readConfigReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async setDemoConfig(config) {
         requireFeature('knob', 'knob configuration');
         return exchange(
-          setKnobConfigRequest(config),
-          readKnobSetConfigReply,
+          zmkxCodec.knob.setDemoConfigRequest(config),
+          zmkxCodec.knob.readSetConfigReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async setLayout(layout) {
         requireFeature('knobLayout', 'knob layout');
         return exchange(
-          setKnobLayoutRequest(layout),
-          readKnobLayoutReply,
+          zmkxCodec.knob.setLayoutRequest(layout),
+          zmkxCodec.knob.readLayoutReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async updatePref(pref) {
         requireFeature('knobPrefs', 'knob preferences');
         return exchange(
-          updateKnobPrefRequest(pref),
-          readKnobPrefReply,
+          zmkxCodec.knob.updatePrefRequest(pref),
+          zmkxCodec.knob.readPrefReply,
           COMMAND_TIMEOUT_MS,
         );
       },
@@ -414,40 +389,40 @@ async function openDynamic(
       async getState() {
         requireFeature('rgb', 'RGB state');
         return exchange(
-          getRgbStateRequest(),
-          readRgbStateReply,
+          zmkxCodec.rgb.getStateRequest(),
+          zmkxCodec.rgb.readStateReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async setState(state) {
         requireFeature('rgb', 'RGB state');
         return exchange(
-          setRgbStateRequest(state),
-          readRgbSetStateReply,
+          zmkxCodec.rgb.setStateRequest(state),
+          zmkxCodec.rgb.readSetStateReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async control(command) {
         requireFeature('rgb', 'RGB control');
         return exchange(
-          rgbControlRequest(command),
-          readRgbControlReply,
+          zmkxCodec.rgb.controlRequest(command),
+          zmkxCodec.rgb.readControlReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async getIndicator() {
         requireFeature('rgbIndicator', 'RGB indicator');
         return exchange(
-          getRgbIndicatorRequest(),
-          readRgbIndicatorReply,
+          zmkxCodec.rgb.getIndicatorRequest(),
+          zmkxCodec.rgb.readIndicatorReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async setIndicator(indicator) {
         requireFeature('rgbIndicator', 'RGB indicator');
         return exchange(
-          setRgbIndicatorRequest(indicator),
-          readRgbSetIndicatorReply,
+          zmkxCodec.rgb.setIndicatorRequest(indicator),
+          zmkxCodec.rgb.readSetIndicatorReply,
           COMMAND_TIMEOUT_MS,
         );
       },
@@ -456,24 +431,24 @@ async function openDynamic(
       async getConfig() {
         requireFeature('screen', 'screen settings');
         return exchange(
-          getScreenConfigRequest(),
-          readScreenConfigReply,
+          zmkxCodec.screen.getConfigRequest(),
+          zmkxCodec.screen.readConfigReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async setConfig(update) {
         requireFeature('screen', 'screen settings');
         return exchange(
-          setScreenConfigRequest(update),
-          readScreenSetConfigReply,
+          zmkxCodec.screen.setConfigRequest(update),
+          zmkxCodec.screen.readSetConfigReply,
           COMMAND_TIMEOUT_MS,
         );
       },
       async setVuStyle(id, program) {
         requireFeature('screenVuStyle', 'VU styles');
         return exchange(
-          setVuStyleRequest(id, program),
-          (body) => readVuStyleReply(body, id),
+          zmkxCodec.screen.setVuStyleRequest(id, program),
+          (body) => zmkxCodec.screen.readVuStyleReply(body, id),
           COMMAND_TIMEOUT_MS,
         );
       },

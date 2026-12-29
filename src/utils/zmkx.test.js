@@ -1,38 +1,48 @@
 import {expect, spyOn, test} from 'bun:test';
 import {loadImage, monochrome} from './eink-image';
 import {connectDynamic, connectGrantedDynamic} from './zmkx';
-import {
-  checkImageReply,
-  getKnobConfigRequest,
-  getMotorStateRequest,
-  getRgbIndicatorRequest,
-  getRgbStateRequest,
-  imageRequest,
-  readKnobConfigReply,
-  readKnobLayoutReply,
-  readKnobPrefReply,
-  readKnobSetConfigReply,
-  readMotorStateReply,
-  readRgbControlReply,
-  readRgbIndicatorReply,
-  readRgbSetIndicatorReply,
-  readRgbSetStateReply,
-  readRgbStateReply,
-  readScreenConfigReply,
-  readVersion,
-  readVuStyleReply,
-  replyBuffer,
-  reports,
-  rgbControlRequest,
-  setKnobConfigRequest,
-  setKnobLayoutRequest,
-  setRgbIndicatorRequest,
-  setRgbStateRequest,
-  setScreenConfigRequest,
-  setVuStyleRequest,
-  updateKnobPrefRequest,
-  VU_STYLE_MAX_BYTES,
-} from './zmkx-protocol';
+import {zmkxCodec, VU_STYLE_MAX_BYTES} from './zmkx-protocol';
+import {replyBuffer, reports} from './zmkx-wire';
+
+const {
+  device: {read: readVersion},
+  motor: {
+    getStateRequest: getMotorStateRequest,
+    readStateReply: readMotorStateReply,
+  },
+  knob: {
+    getConfigRequest: getKnobConfigRequest,
+    readConfigReply: readKnobConfigReply,
+    setDemoConfigRequest: setKnobConfigRequest,
+    readSetConfigReply: readKnobSetConfigReply,
+    setLayoutRequest: setKnobLayoutRequest,
+    readLayoutReply: readKnobLayoutReply,
+    updatePrefRequest: updateKnobPrefRequest,
+    readPrefReply: readKnobPrefReply,
+  },
+  rgb: {
+    getStateRequest: getRgbStateRequest,
+    readStateReply: readRgbStateReply,
+    setStateRequest: setRgbStateRequest,
+    readSetStateReply: readRgbSetStateReply,
+    controlRequest: rgbControlRequest,
+    readControlReply: readRgbControlReply,
+    getIndicatorRequest: getRgbIndicatorRequest,
+    readIndicatorReply: readRgbIndicatorReply,
+    setIndicatorRequest: setRgbIndicatorRequest,
+    readSetIndicatorReply: readRgbSetIndicatorReply,
+  },
+  screen: {
+    readConfigReply: readScreenConfigReply,
+    setConfigRequest: setScreenConfigRequest,
+    setVuStyleRequest,
+    readVuStyleReply,
+  },
+  image: {
+    request: imageRequest,
+    checkReply: checkImageReply,
+  },
+} = zmkxCodec;
 import {VU_STYLES} from './vu-styles';
 import {isKeybindKeycode} from './keybind-keycode';
 import {

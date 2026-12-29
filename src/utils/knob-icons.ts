@@ -1,4 +1,4 @@
-import {KNOB_ICON_MAX, KNOB_ICON_MIN} from './zmkx-protocol';
+import {KNOB_LIMITS, isKnobIcon} from './zmkx-schema';
 
 export type KnobIcon = {
   codepoint: number;
@@ -58,23 +58,16 @@ const ICON_LABELS = [
 
 export const KNOB_ICONS: readonly KnobIcon[] = ICON_LABELS.map(
   (label, index) => ({
-    codepoint: KNOB_ICON_MIN + index,
+    codepoint: KNOB_LIMITS.icon.min + index,
     label,
   }),
 );
 
-export function isKnobIcon(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= KNOB_ICON_MIN &&
-    value <= KNOB_ICON_MAX
-  );
-}
+export {isKnobIcon};
 
 export function knobIconLabel(codepoint: number) {
   return isKnobIcon(codepoint)
-    ? KNOB_ICONS[codepoint - KNOB_ICON_MIN].label
+    ? KNOB_ICONS[codepoint - KNOB_LIMITS.icon.min].label
     : undefined;
 }
 

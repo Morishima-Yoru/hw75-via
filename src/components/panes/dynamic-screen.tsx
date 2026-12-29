@@ -7,6 +7,7 @@ import type {
   ScreenConfigUpdate,
   ScreenPage,
 } from 'src/utils/zmkx';
+import {SCREEN_LIMITS, SCREEN_PAGES} from 'src/utils/zmkx-protocol';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
 import {useWriteQueue} from 'src/utils/write-queue';
 import {SplitDragHandle, SplitList} from './dynamic-split-list';
@@ -35,7 +36,6 @@ const PAGES: ReadonlyArray<{
   {value: 2, label: 'Pet', hint: 'Shows the typing pet.'},
 ];
 
-const DEFAULT_PAGE_ORDER: readonly ScreenPage[] = [0, 1, 2];
 const PAGE_VU: ScreenPage = 1;
 
 const PageCard = styled.div<{
@@ -246,7 +246,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
   }
 
   const supportsVuStyle = driver.supports('screenVuStyle');
-  const pageOrder = config?.pageOrder ?? DEFAULT_PAGE_ORDER;
+  const pageOrder = config?.pageOrder ?? SCREEN_PAGES;
   const pageDisabled = config?.pageDisabled ?? [];
   const enabledPages = pageOrder.filter((page) => !pageDisabled.includes(page));
   const disabledPages = pageOrder.filter((page) => pageDisabled.includes(page));
@@ -322,10 +322,13 @@ export function DynamicScreenTab({driver, signal}: Props) {
                       <span>{t('Heat half-life')}</span>
                       <FieldBody>
                         <Range
-                          min={100}
-                          max={2000}
-                          step={50}
-                          value={config?.heatHalfLifeMs ?? 400}
+                          min={SCREEN_LIMITS.heatHalfLifeMs.min}
+                          max={SCREEN_LIMITS.heatHalfLifeMs.max}
+                          step={SCREEN_LIMITS.heatHalfLifeMs.step}
+                          value={
+                            config?.heatHalfLifeMs ??
+                            SCREEN_LIMITS.heatHalfLifeMs.default
+                          }
                           disabled={!config}
                           onChange={(e) =>
                             updates.queue({
@@ -333,17 +336,24 @@ export function DynamicScreenTab({driver, signal}: Props) {
                             })
                           }
                         />
-                        <output>{config?.heatHalfLifeMs ?? 400} ms</output>
+                        <output>
+                          {config?.heatHalfLifeMs ??
+                            SCREEN_LIMITS.heatHalfLifeMs.default}{' '}
+                          ms
+                        </output>
                       </FieldBody>
                     </Field>
                     <Field>
                       <span>{t('WPM window')}</span>
                       <FieldBody>
                         <Range
-                          min={1}
-                          max={10}
-                          step={1}
-                          value={config?.wpmWindowS ?? 5}
+                          min={SCREEN_LIMITS.wpmWindowS.min}
+                          max={SCREEN_LIMITS.wpmWindowS.max}
+                          step={SCREEN_LIMITS.wpmWindowS.step}
+                          value={
+                            config?.wpmWindowS ??
+                            SCREEN_LIMITS.wpmWindowS.default
+                          }
                           disabled={!config}
                           onChange={(e) =>
                             updates.queue({
@@ -351,7 +361,11 @@ export function DynamicScreenTab({driver, signal}: Props) {
                             })
                           }
                         />
-                        <output>{config?.wpmWindowS ?? 5} s</output>
+                        <output>
+                          {config?.wpmWindowS ??
+                            SCREEN_LIMITS.wpmWindowS.default}{' '}
+                          s
+                        </output>
                       </FieldBody>
                     </Field>
                     {supportsVuStyle && (

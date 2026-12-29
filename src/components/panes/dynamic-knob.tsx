@@ -19,7 +19,7 @@ import {
   type KnobPref,
   type KnobPrefUpdate,
 } from 'src/utils/zmkx';
-import {KNOB_LAYER_NAME_MAX_BYTES} from 'src/utils/zmkx-protocol';
+import {KNOB_LIMITS} from 'src/utils/zmkx-protocol';
 import {KeycodePane} from './configure-panes/keycode';
 import {SplitDragHandle, SplitList} from './dynamic-split-list';
 import {
@@ -714,10 +714,10 @@ function KnobPrefsEditor({
     setDraftName(value);
     const bytes = textEncoder.encode(value.trim()).length;
     setNameError(
-      bytes > KNOB_LAYER_NAME_MAX_BYTES
+      bytes > KNOB_LIMITS.layerNameMaxBytes
         ? t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
             bytes,
-            max: KNOB_LAYER_NAME_MAX_BYTES,
+            max: KNOB_LIMITS.layerNameMaxBytes,
           })
         : '',
     );
@@ -730,11 +730,11 @@ function KnobPrefsEditor({
       return;
     }
     const bytes = textEncoder.encode(name).length;
-    if (bytes > KNOB_LAYER_NAME_MAX_BYTES) {
+    if (bytes > KNOB_LIMITS.layerNameMaxBytes) {
       setNameError(
         t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
           bytes,
-          max: KNOB_LAYER_NAME_MAX_BYTES,
+          max: KNOB_LIMITS.layerNameMaxBytes,
         }),
       );
       return;
@@ -776,7 +776,7 @@ function KnobPrefsEditor({
             }}
           />
           <span>
-            {nameBytes}/{KNOB_LAYER_NAME_MAX_BYTES}
+            {nameBytes}/{KNOB_LIMITS.layerNameMaxBytes}
           </span>
           {nameError && <NameError role="alert">{nameError}</NameError>}
         </FieldBody>
@@ -860,8 +860,8 @@ function KnobPrefsEditor({
           <span>{t('Steps')}</span>
           <FieldBody>
             <Range
-              min={8}
-              max={96}
+              min={KNOB_LIMITS.ppr.min}
+              max={KNOB_LIMITS.ppr.max}
               value={pref.ppr ?? 24}
               disabled={disabled || !pref.active}
               onChange={(e) =>
@@ -881,8 +881,8 @@ function KnobPrefsEditor({
           <span>{t('Torque')}</span>
           <FieldBody>
             <Range
-              min={0}
-              max={3}
+              min={KNOB_LIMITS.torqueLimit.min}
+              max={KNOB_LIMITS.torqueLimit.max}
               step={0.1}
               value={pref.torqueLimit ?? 0}
               disabled={disabled || !pref.active}
