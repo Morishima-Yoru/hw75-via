@@ -1,232 +1,32 @@
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import styled from 'styled-components';
 import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
-import {anyKeycodeToString} from 'src/utils/advanced-keys';
+import {formatKnobKeycode} from 'src/utils/knob-keycode-format';
 import {isKeybindKeycode} from 'src/utils/keybind-keycode';
-import {
-  DEFAULT_KNOB_ICON,
-  KNOB_ICONS,
-  knobIconGlyph,
-  knobIconLabel,
-} from 'src/utils/knob-icons';
 import {useWriteQueue} from 'src/utils/write-queue';
 import {
   type DynamicDriver,
   type KnobConfig,
-  type KnobMode,
   type KnobPref,
   type KnobPrefUpdate,
 } from 'src/utils/zmkx';
-import {KNOB_LIMITS} from 'src/utils/zmkx-protocol';
-import {KeycodePane} from './configure-panes/keycode';
-import {SplitDragHandle, SplitList} from './dynamic-split-list';
 import {
-  Checkbox,
+  KnobFunctionRow,
+  KnobPrefsEditor,
+  knobModeOptions,
+} from './dynamic-knob-editor';
+import {KeycodePickerModal} from './dynamic-knob-picker';
+import {SplitList} from './dynamic-split-list';
+import {
   ErrorMessage,
   Field,
   FieldBody,
   Hint,
   Notice,
   Panel,
-  Range,
-  Segmented,
-  SmallButton,
   StatusMessage,
 } from './dynamic-ui';
-
-const MODE_DISABLE = 0;
-const MODE_INERTIA = 1;
-const MODE_ENCODER = 2;
-const MODE_SPRING = 3;
-const MODE_SWITCH = 7;
-
-const PREF_MODES: readonly {value: KnobMode; label: string}[] = [
-  {value: MODE_DISABLE, label: 'Disable'},
-  {value: MODE_INERTIA, label: 'Inertia'},
-  {value: MODE_ENCODER, label: 'Encoder'},
-  {value: MODE_SPRING, label: 'Spring'},
-  {value: MODE_SWITCH, label: 'Switch'},
-];
-
-const FunctionMain = styled.div`
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-`;
-
-const FunctionButtonContent = styled.span`
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-`;
-
-const IconGlyph = styled.span<{$size?: number}>`
-  display: inline-block;
-  font-family: 'HW75 Icons';
-  font-size: ${({$size}) => $size ?? 18}px;
-  line-height: 1;
-  font-style: normal;
-  font-weight: normal;
-`;
-
-const FunctionRow = styled.div<{
-  $selected: boolean;
-  $disabled: boolean;
-  $draggable?: boolean;
-  $dragging?: boolean;
-  $dropEdge?: 'before' | 'after';
-}>`
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 8px 10px;
-  border: 1px solid
-    ${({$selected}) =>
-      $selected ? 'var(--color_accent)' : 'var(--border_color_cell)'};
-  border-radius: 6px;
-  background: ${({$selected}) =>
-    $selected ? 'var(--bg_outside-accent)' : 'transparent'};
-  opacity: ${({$disabled, $dragging}) =>
-    $dragging ? 0.45 : $disabled ? 0.72 : 1};
-  cursor: ${({$draggable}) => ($draggable ? 'grab' : 'default')};
-  box-shadow: ${({$dropEdge}) =>
-    $dropEdge === 'before'
-      ? 'inset 0 2px 0 var(--color_accent)'
-      : $dropEdge === 'after'
-        ? 'inset 0 -2px 0 var(--color_accent)'
-        : 'none'};
-`;
-
-const KeyPickerOverlay = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgb(0 0 0 / 55%);
-`;
-
-const KeyPickerDialog = styled.div`
-  display: flex;
-  flex-direction: column;
-  width: min(1000px, 100%);
-  height: min(720px, 88vh);
-  overflow: hidden;
-  border: 1px solid var(--border_color_cell);
-  border-radius: 8px;
-  background: var(--bg_control);
-  color: var(--color_label-highlighted);
-`;
-
-const KeyPickerHeader = styled.div`
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border_color_cell);
-`;
-
-const KeyPickerBody = styled.div`
-  display: grid;
-  flex: 1;
-  grid-template-columns: min-content minmax(0, 1fr);
-  min-height: 0;
-  overflow: hidden;
-`;
-
-const KeyPickerNotice = styled.div`
-  padding: 10px 16px;
-  color: var(--color_error, #d15e5e);
-  font-size: 14px;
-`;
-
-const NameInput = styled.input`
-  min-width: 160px;
-  height: 34px;
-  box-sizing: border-box;
-  padding: 0 10px;
-  border: 1px solid var(--border_color_cell);
-  border-radius: 5px;
-  background: var(--bg_outside-accent);
-  color: var(--color_label-highlighted);
-  font-family: inherit;
-  font-size: 14px;
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-  &:focus {
-    outline: 2px solid var(--color_accent);
-    outline-offset: 1px;
-  }
-`;
-
-const NameError = styled.span`
-  color: var(--color_error, #d15e5e);
-  font-size: 13px;
-`;
-
-const IconPickerDialog = styled.div`
-  display: flex;
-  flex-direction: column;
-  width: min(900px, 100%);
-  height: min(680px, 86vh);
-  overflow: hidden;
-  border: 1px solid var(--border_color_cell);
-  border-radius: 8px;
-  background: var(--bg_control);
-  color: var(--color_label-highlighted);
-`;
-
-const IconPickerBody = styled.div`
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 12px 16px;
-`;
-
-const IconPickerGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 8px;
-`;
-
-const IconChoice = styled.button<{$active?: boolean}>`
-  display: grid;
-  gap: 5px;
-  justify-items: center;
-  padding: 8px 4px;
-  border: 1px solid
-    ${({$active}) =>
-      $active ? 'var(--color_accent)' : 'var(--border_color_cell)'};
-  border-radius: 6px;
-  background: ${({$active}) =>
-    $active ? 'var(--bg_outside-accent)' : 'transparent'};
-  color: var(--color_label-highlighted);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 11px;
-  line-height: 1.2;
-  text-align: center;
-
-  &:hover,
-  &:focus-visible {
-    border-color: var(--color_accent);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--color_accent);
-    outline-offset: 1px;
-  }
-`;
 
 type ParentProps = {
   driver: DynamicDriver;
@@ -237,43 +37,6 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.name === 'Error'
     ? error.message
     : fallback;
-}
-
-function radNorm(rad: number) {
-  const full = Math.PI * 2;
-  const normalized = rad % full;
-  return normalized >= 0 ? normalized : normalized + full;
-}
-
-function radToDeg(rad: number) {
-  return (360 * rad) / (Math.PI * 2);
-}
-
-const textEncoder = new TextEncoder();
-
-const MOUSE_KEY_NAMES = [
-  'Mouse ↑',
-  'Mouse ↓',
-  'Mouse ←',
-  'Mouse →',
-  'Mouse Btn1',
-  'Mouse Btn2',
-  'Mouse Btn3',
-  'Mouse Btn4',
-  'Mouse Btn5',
-  'Mouse Btn6',
-  'Mouse Btn7',
-  'Mouse Btn8',
-  'Mouse Wh ↑',
-  'Mouse Wh ↓',
-] as const;
-
-function mouseKeycodeName(base: number) {
-  if (base >= 0xcd && base <= 0xda) return MOUSE_KEY_NAMES[base - 0xcd];
-  if (base >= 0xf0 && base <= 0xf8) return MOUSE_KEY_NAMES[base - 0xf0];
-  if (base === 0xf9) return MOUSE_KEY_NAMES[12];
-  if (base === 0xfa) return MOUSE_KEY_NAMES[13];
-  return undefined;
 }
 
 export function DynamicKnobTab({driver, signal}: ParentProps) {
@@ -383,18 +146,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   }
 
   function formatKeycode(code?: number) {
-    if (!code) return t('Unassigned');
-    const mouseName = mouseKeycodeName(code);
-    try {
-      const name = anyKeycodeToString(code, basicKeyToByte, byteToKey);
-      if (name) {
-        return mouseName && name.startsWith('KC_MS_') ? mouseName : name;
-      }
-    } catch {
-      // Fall through to the mouse fallback and hex formatting below.
-    }
-    if (mouseName) return mouseName;
-    return `0x${code.toString(16).toUpperCase()}`;
+    return formatKnobKeycode(code, basicKeyToByte, byteToKey, t('Unassigned'));
   }
 
   function closeKeyPicker() {
@@ -413,15 +165,6 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     prefWrites.queue(patch, true);
     closeKeyPicker();
   }
-
-  useEffect(() => {
-    if (!keyPicker) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeKeyPicker();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [keyPicker]);
 
   useEffect(() => {
     alive.current = true;
@@ -468,12 +211,9 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   const selectedPref =
     config.prefs.find((pref) => pref.layerId === selectedId) ?? config.prefs[0];
   const selectedLayer = selectedPref?.layerId ?? 0;
-  const showSpring = driver.supports('knobSpringReport');
-  const showSwitch = driver.supports('knobProfileSwitch');
-  const prefModes = PREF_MODES.filter(
-    (mode) =>
-      (mode.value !== MODE_SPRING || showSpring) &&
-      (mode.value !== MODE_SWITCH || showSwitch),
+  const prefModes = knobModeOptions(
+    driver.supports('knobSpringReport'),
+    driver.supports('knobProfileSwitch'),
   );
   const enabledPrefs = config.prefs.filter((pref) => !pref.disabled);
   const disabledPrefs = config.prefs.filter((pref) => pref.disabled);
@@ -487,6 +227,10 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     return pref.layerId === 0
       ? t('Keybind')
       : `${t('Keybind')} ${pref.layerId + 1}`;
+  };
+  const selectPref = (pref: KnobPref) => {
+    prefWrites.flush();
+    setSelectedId(pref.layerId);
   };
 
   return (
@@ -518,79 +262,32 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                     onCommit={(nextEnabled, nextDisabled) => {
                       void applyLayout(nextEnabled, nextDisabled);
                     }}
-                    renderEnabled={(pref, state) => {
-                      const name = renderFunctionName(pref);
-                      return (
-                        <FunctionRow
-                          {...state.dragProps}
-                          $draggable={canDrag}
-                          $selected={selectedLayer === pref.layerId}
-                          $disabled={false}
-                          $dragging={state.dragging}
-                          $dropEdge={state.dropEdge}
-                        >
-                          <FunctionMain>
-                            {hasLayout && (
-                              <SplitDragHandle title={t('Drag to reorder')}>
-                                ⋮⋮
-                              </SplitDragHandle>
-                            )}
-                            <SmallButton
-                              type="button"
-                              $active={selectedLayer === pref.layerId}
-                              aria-pressed={selectedLayer === pref.layerId}
-                              onClick={() => {
-                                prefWrites.flush();
-                                setSelectedId(pref.layerId);
-                              }}
-                            >
-                              <FunctionButtonContent>
-                                <IconGlyph aria-hidden="true">
-                                  {knobIconGlyph(pref.icon)}
-                                </IconGlyph>
-                                <span>{name}</span>
-                              </FunctionButtonContent>
-                            </SmallButton>
-                          </FunctionMain>
-                        </FunctionRow>
-                      );
-                    }}
-                    renderDisabled={(pref, state) => {
-                      const name = renderFunctionName(pref);
-                      return (
-                        <FunctionRow
-                          {...state.dragProps}
-                          $draggable={canDrag}
-                          $selected={selectedLayer === pref.layerId}
-                          $disabled
-                          $dragging={state.dragging}
-                        >
-                          <FunctionMain>
-                            {hasLayout && (
-                              <SplitDragHandle title={t('Drag to reorder')}>
-                                ⋮⋮
-                              </SplitDragHandle>
-                            )}
-                            <SmallButton
-                              type="button"
-                              $active={selectedLayer === pref.layerId}
-                              aria-pressed={selectedLayer === pref.layerId}
-                              onClick={() => {
-                                prefWrites.flush();
-                                setSelectedId(pref.layerId);
-                              }}
-                            >
-                              <FunctionButtonContent>
-                                <IconGlyph aria-hidden="true">
-                                  {knobIconGlyph(pref.icon)}
-                                </IconGlyph>
-                                <span>{name}</span>
-                              </FunctionButtonContent>
-                            </SmallButton>
-                          </FunctionMain>
-                        </FunctionRow>
-                      );
-                    }}
+                    renderEnabled={(pref, state) => (
+                      <KnobFunctionRow
+                        pref={pref}
+                        name={renderFunctionName(pref)}
+                        selected={selectedLayer === pref.layerId}
+                        draggable={canDrag}
+                        dragging={state.dragging}
+                        dropEdge={state.dropEdge}
+                        dragProps={state.dragProps}
+                        showDragHandle={hasLayout}
+                        onSelect={() => selectPref(pref)}
+                      />
+                    )}
+                    renderDisabled={(pref, state) => (
+                      <KnobFunctionRow
+                        pref={pref}
+                        name={renderFunctionName(pref)}
+                        selected={selectedLayer === pref.layerId}
+                        draggable={canDrag}
+                        disabled
+                        dragging={state.dragging}
+                        dragProps={state.dragProps}
+                        showDragHandle={hasLayout}
+                        onSelect={() => selectPref(pref)}
+                      />
+                    )}
                   />
                   <Hint>
                     {t(
@@ -628,329 +325,14 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
       )}
       {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
       {keyPicker && (
-        <KeyPickerOverlay
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('Choose keycode')}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeKeyPicker();
-          }}
-        >
-          <KeyPickerDialog>
-            <KeyPickerHeader>
-              <strong>
-                {t('Choose keycode')} —{' '}
-                {t(keyPicker.field === 'keyUp' ? 'Up key' : 'Down key')}
-              </strong>
-              <SmallButton type="button" onClick={closeKeyPicker}>
-                {t('Close')}
-              </SmallButton>
-            </KeyPickerHeader>
-            {keyPickerError && (
-              <KeyPickerNotice role="alert">
-                {t(keyPickerError)}
-              </KeyPickerNotice>
-            )}
-            <KeyPickerBody>
-              <KeycodePane
-                key={`${keyPicker.layerId}-${keyPicker.field}`}
-                selectedKeycode={keyPickerPref?.[keyPicker.field]}
-                onSelectKeycode={selectKeycode}
-                isKeycodeEnabled={isKeybindKeycode}
-              />
-            </KeyPickerBody>
-          </KeyPickerDialog>
-        </KeyPickerOverlay>
+        <KeycodePickerModal
+          target={keyPicker}
+          selectedKeycode={keyPickerPref?.[keyPicker.field]}
+          error={keyPickerError}
+          onSelect={selectKeycode}
+          onClose={closeKeyPicker}
+        />
       )}
     </div>
-  );
-}
-
-type PrefsEditorProps = {
-  pref: KnobPref;
-  modes: readonly {value: KnobMode; label: string}[];
-  disabled?: boolean;
-  formatKeycode: (code?: number) => string;
-  onPickKey: (field: 'keyUp' | 'keyDown') => void;
-  onQueue: (patch: KnobPrefUpdate, immediate?: boolean) => void;
-};
-
-function KnobPrefsEditor({
-  pref,
-  modes,
-  disabled = false,
-  formatKeycode,
-  onPickKey,
-  onQueue,
-}: PrefsEditorProps) {
-  const {t} = useTranslation();
-  const [draftName, setDraftName] = useState(pref.layerName ?? '');
-  const [nameError, setNameError] = useState('');
-  const [iconPickerOpen, setIconPickerOpen] = useState(false);
-  const mode = pref.mode ?? MODE_DISABLE;
-  const showSteps = mode !== MODE_SPRING && mode !== MODE_SWITCH;
-  const showTorque = mode !== MODE_DISABLE;
-  const iconGlyph = knobIconGlyph(pref.icon);
-  const iconLabel =
-    knobIconLabel(pref.icon ?? DEFAULT_KNOB_ICON) ?? t('Icon');
-  const trimmedName = draftName.trim();
-  const nameBytes = textEncoder.encode(trimmedName).length;
-
-  useEffect(() => {
-    setDraftName(pref.layerName ?? '');
-    setNameError('');
-  }, [pref.layerId, pref.layerName]);
-
-  useEffect(() => {
-    if (!iconPickerOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIconPickerOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [iconPickerOpen]);
-
-  function changeName(value: string) {
-    setDraftName(value);
-    const bytes = textEncoder.encode(value.trim()).length;
-    setNameError(
-      bytes > KNOB_LIMITS.layerNameMaxBytes
-        ? t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
-            bytes,
-            max: KNOB_LIMITS.layerNameMaxBytes,
-          })
-        : '',
-    );
-  }
-
-  function commitName() {
-    const name = draftName.trim();
-    if (!name) {
-      setNameError(t('Name cannot be empty.'));
-      return;
-    }
-    const bytes = textEncoder.encode(name).length;
-    if (bytes > KNOB_LIMITS.layerNameMaxBytes) {
-      setNameError(
-        t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
-          bytes,
-          max: KNOB_LIMITS.layerNameMaxBytes,
-        }),
-      );
-      return;
-    }
-    setNameError('');
-    setDraftName(name);
-    if (name !== (pref.layerName ?? '')) {
-      onQueue(
-        {layerId: pref.layerId, active: true, layerName: name},
-        true,
-      );
-    }
-  }
-
-  return (
-    <>
-      <Field>
-        <span>{t('Name')}</span>
-        <FieldBody>
-          <IconGlyph $size={20} aria-hidden="true">
-            {iconGlyph}
-          </IconGlyph>
-          <NameInput
-            type="text"
-            value={draftName}
-            disabled={disabled}
-            aria-invalid={Boolean(nameError)}
-            onChange={(e) => changeName(e.currentTarget.value)}
-            onBlur={commitName}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                e.currentTarget.blur();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setDraftName(pref.layerName ?? '');
-                setNameError('');
-              }
-            }}
-          />
-          <span>
-            {nameBytes}/{KNOB_LIMITS.layerNameMaxBytes}
-          </span>
-          {nameError && <NameError role="alert">{nameError}</NameError>}
-        </FieldBody>
-      </Field>
-      <Field>
-        <span>{t('Icon')}</span>
-        <FieldBody>
-          <SmallButton
-            type="button"
-            disabled={disabled}
-            onClick={() => setIconPickerOpen(true)}
-          >
-            <FunctionButtonContent>
-              <IconGlyph aria-hidden="true">{iconGlyph}</IconGlyph>
-              <span>{iconLabel}</span>
-            </FunctionButtonContent>
-          </SmallButton>
-        </FieldBody>
-      </Field>
-      <Field>
-        <span>{t('Customize')}</span>
-        <FieldBody>
-          <Checkbox
-            checked={pref.active}
-            disabled={disabled}
-            onChange={(e) =>
-              onQueue({
-                layerId: pref.layerId,
-                active: e.currentTarget.checked,
-              })
-            }
-          />
-          <span>{pref.active ? t('On') : t('Off')}</span>
-        </FieldBody>
-      </Field>
-      <Field>
-        <span>{t('Mode')}</span>
-        <FieldBody>
-          <Segmented>
-            {modes.map((item) => (
-              <SmallButton
-                key={item.value}
-                type="button"
-                $active={mode === item.value}
-                disabled={disabled || !pref.active}
-                onClick={() =>
-                  onQueue({
-                    layerId: pref.layerId,
-                    active: true,
-                    mode: item.value,
-                  })
-                }
-              >
-                {t(item.label)}
-              </SmallButton>
-            ))}
-          </Segmented>
-        </FieldBody>
-      </Field>
-      <Field>
-        <span>{t('Keybind')}</span>
-        <FieldBody>
-          <SmallButton
-            type="button"
-            disabled={disabled}
-            onClick={() => onPickKey('keyUp')}
-          >
-            {t('Up key')}: {formatKeycode(pref.keyUp)}
-          </SmallButton>
-          <SmallButton
-            type="button"
-            disabled={disabled}
-            onClick={() => onPickKey('keyDown')}
-          >
-            {t('Down key')}: {formatKeycode(pref.keyDown)}
-          </SmallButton>
-        </FieldBody>
-      </Field>
-      {showSteps && (
-        <Field>
-          <span>{t('Steps')}</span>
-          <FieldBody>
-            <Range
-              min={KNOB_LIMITS.ppr.min}
-              max={KNOB_LIMITS.ppr.max}
-              value={pref.ppr ?? 24}
-              disabled={disabled || !pref.active}
-              onChange={(e) =>
-                onQueue({
-                  layerId: pref.layerId,
-                  active: true,
-                  ppr: e.currentTarget.valueAsNumber,
-                })
-              }
-            />
-            <output>{pref.ppr ?? 24}</output>
-          </FieldBody>
-        </Field>
-      )}
-      {showTorque && (
-        <Field>
-          <span>{t('Torque')}</span>
-          <FieldBody>
-            <Range
-              min={KNOB_LIMITS.torqueLimit.min}
-              max={KNOB_LIMITS.torqueLimit.max}
-              step={0.1}
-              value={pref.torqueLimit ?? 0}
-              disabled={disabled || !pref.active}
-              onChange={(e) =>
-                onQueue({
-                  layerId: pref.layerId,
-                  active: true,
-                  torqueLimit: e.currentTarget.valueAsNumber,
-                })
-              }
-            />
-            <output>{(pref.torqueLimit ?? 0).toFixed(1)}</output>
-          </FieldBody>
-        </Field>
-      )}
-      {iconPickerOpen && (
-        <KeyPickerOverlay
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('Choose icon')}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setIconPickerOpen(false);
-          }}
-        >
-          <IconPickerDialog>
-            <KeyPickerHeader>
-              <strong>{t('Choose icon')}</strong>
-              <SmallButton
-                type="button"
-                onClick={() => setIconPickerOpen(false)}
-              >
-                {t('Close')}
-              </SmallButton>
-            </KeyPickerHeader>
-            <IconPickerBody>
-              <IconPickerGrid>
-                {KNOB_ICONS.map((icon) => (
-                  <IconChoice
-                    key={icon.codepoint}
-                    type="button"
-                    $active={pref.icon === icon.codepoint}
-                    aria-pressed={pref.icon === icon.codepoint}
-                    title={`${icon.label} (U+${icon.codepoint
-                      .toString(16)
-                      .toUpperCase()})`}
-                    onClick={() => {
-                      onQueue(
-                        {
-                          layerId: pref.layerId,
-                          active: true,
-                          icon: icon.codepoint,
-                        },
-                        true,
-                      );
-                      setIconPickerOpen(false);
-                    }}
-                  >
-                    <IconGlyph $size={22} aria-hidden="true">
-                      {String.fromCodePoint(icon.codepoint)}
-                    </IconGlyph>
-                    <span>{icon.label}</span>
-                  </IconChoice>
-                ))}
-              </IconPickerGrid>
-            </IconPickerBody>
-          </IconPickerDialog>
-        </KeyPickerOverlay>
-      )}
-    </>
   );
 }
