@@ -75,11 +75,6 @@ test('samples sequentially on the configured interval and keeps bounded history'
   const third = deferred<MotorState | undefined>();
   const reads = [first, second, third];
   const samples: Array<{state: MotorState; history: MotorState[]}> = [];
-  const updates: Array<{
-    motor?: MotorState;
-    history: MotorState[];
-    error: unknown;
-  }> = [];
   let readCount = 0;
   const sampler = createMotorTelemetrySampler({
     read: () => reads[readCount++].promise,
@@ -87,8 +82,6 @@ test('samples sequentially on the configured interval and keeps bounded history'
     historyLimit: 2,
     scheduler: fake.scheduler,
     onSample: (state, history) => samples.push({state, history: [...history]}),
-    onUpdate: (update) =>
-      updates.push({...update, history: [...update.history]}),
   });
   sampler.start();
   sampler.start();
@@ -100,17 +93,8 @@ test('samples sequentially on the configured interval and keeps bounded history'
 
   expect(fake.active()).toHaveLength(1);
   expect(fake.last()?.delayMs).toBe(40);
-  expect(sampler.history.map((state) => state.timestamp)).toEqual([1]);
-  expect(sampler.motor).toEqual(motorState({timestamp: 1}));
   expect(samples).toEqual([
     {state: motorState({timestamp: 1}), history: [motorState({timestamp: 1})]},
-  ]);
-  expect(updates).toEqual([
-    {
-      motor: motorState({timestamp: 1}),
-      history: [motorState({timestamp: 1})],
-      error: undefined,
-    },
   ]);
 
   expect(readCount).toBe(1);
@@ -125,10 +109,9 @@ test('samples sequentially on the configured interval and keeps bounded history'
   third.resolve(motorState({timestamp: 3}));
   await flush();
 
-  expect(sampler.history.map((state) => state.timestamp)).toEqual([2, 3]);
+  expect(samples).toHaveLength(3);
+  expect(samples[1].history.map((state) => state.timestamp)).toEqual([1, 2]);
   expect(samples[2].history.map((state) => state.timestamp)).toEqual([2, 3]);
-  expect(updates[2].history.map((state) => state.timestamp)).toEqual([2, 3]);
-  expect(sampler.motor).toEqual(motorState({timestamp: 3}));
   sampler.stop();
 });
 
@@ -142,11 +125,6 @@ test('reports transient read failures and keeps polling until a sample recovers'
   ];
   let reads = 0;
   const errors: unknown[] = [];
-  const updates: Array<{
-    motor?: MotorState;
-    history: MotorState[];
-    error: unknown;
-  }> = [];
   const samples: MotorState[] = [];
   const sampler = createMotorTelemetrySampler({
     read: () => results[reads++](),
@@ -155,8 +133,6 @@ test('reports transient read failures and keeps polling until a sample recovers'
     scheduler: fake.scheduler,
     onSample: (state) => samples.push(state),
     onError: (error) => errors.push(error),
-    onUpdate: (update) =>
-      updates.push({...update, history: [...update.history]}),
   });
   sampler.start();
   await flush();
@@ -164,11 +140,6 @@ test('reports transient read failures and keeps polling until a sample recovers'
   expect(reads).toBe(1);
   expect(errors).toHaveLength(1);
   expect((errors[0] as Error).message).toBe('motor offline');
-  expect(updates[0]).toEqual({
-    motor: undefined,
-    history: [],
-    error: errors[0],
-  });
   expect(samples).toEqual([]);
   expect(fake.active()).toHaveLength(1);
 
@@ -177,11 +148,6 @@ test('reports transient read failures and keeps polling until a sample recovers'
 
   expect(reads).toBe(2);
   expect(samples).toEqual([motorState({timestamp: 5})]);
-  expect(updates[1]).toEqual({
-    motor: motorState({timestamp: 5}),
-    history: [motorState({timestamp: 5})],
-    error: undefined,
-  });
   expect(fake.active()).toHaveLength(1);
   sampler.stop();
 });
@@ -190,7 +156,7 @@ test('captures synchronous reader exceptions and continues past undefined sample
   const fake = createFakeScheduler();
   let reads = 0;
   const errors: unknown[] = [];
-  const samples: MotorState[] = [];
+  const samples: Array<{state: MotorState; history: MotorState[]}> = [];
   const sampler = createMotorTelemetrySampler({
     read: () => {
       reads++;
@@ -200,7 +166,7 @@ test('captures synchronous reader exceptions and continues past undefined sample
     },
     scheduler: fake.scheduler,
     onError: (error) => errors.push(error),
-    onSample: (state) => samples.push(state),
+    onSample: (state, history) => samples.push({state, history: [...history]}),
   });
   sampler.start();
   expect(reads).toBe(1);
@@ -221,17 +187,20 @@ test('captures synchronous reader exceptions and continues past undefined sample
   await flush();
 
   expect(reads).toBe(3);
-  expect(samples).toEqual([motorState({timestamp: 3})]);
-  expect(sampler.history).toEqual([motorState({timestamp: 3})]);
+  expect(samples).toEqual([
+    {state: motorState({timestamp: 3}), history: [motorState({timestamp: 3})]},
+  ]);
   sampler.stop();
 });
 
 test('uses a 50 ms cadence and 250-sample history by default', async () => {
   const fake = createFakeScheduler();
   let reads = 0;
+  const histories: MotorState[][] = [];
   const sampler = createMotorTelemetrySampler({
     read: async () => motorState({timestamp: ++reads}),
     scheduler: fake.scheduler,
+    onSample: (_state, history) => histories.push([...history]),
   });
   expect(DEFAULT_TELEMETRY_INTERVAL_MS).toBe(50);
   expect(DEFAULT_TELEMETRY_HISTORY_LIMIT).toBe(250);
@@ -245,9 +214,12 @@ test('uses a 50 ms cadence and 250-sample history by default', async () => {
   }
 
   expect(reads).toBe(255);
-  expect(sampler.history).toHaveLength(250);
-  expect(sampler.history[0].timestamp).toBe(6);
-  expect(sampler.history[249].timestamp).toBe(255);
+  expect(histories).toHaveLength(255);
+  expect(histories[0].map((state) => state.timestamp)).toEqual([1]);
+  expect(histories[1].map((state) => state.timestamp)).toEqual([1, 2]);
+  expect(histories[254]).toHaveLength(250);
+  expect(histories[254][0].timestamp).toBe(6);
+  expect(histories[254][249].timestamp).toBe(255);
   sampler.stop();
 });
 
@@ -257,7 +229,6 @@ test('stop cancels pending timers and ignores a late in-flight sample', async ()
   let reads = 0;
   const samples: MotorState[] = [];
   const errors: unknown[] = [];
-  const updates: unknown[] = [];
   const sampler = createMotorTelemetrySampler({
     read: () => {
       reads++;
@@ -266,7 +237,6 @@ test('stop cancels pending timers and ignores a late in-flight sample', async ()
     scheduler: fake.scheduler,
     onSample: (state) => samples.push(state),
     onError: (error) => errors.push(error),
-    onUpdate: (update) => updates.push(update),
   });
   sampler.start();
   expect(reads).toBe(1);
@@ -278,24 +248,26 @@ test('stop cancels pending timers and ignores a late in-flight sample', async ()
 
   expect(samples).toEqual([]);
   expect(errors).toEqual([]);
-  expect(updates).toEqual([]);
   expect(fake.active()).toHaveLength(0);
-  expect(sampler.history).toEqual([]);
-  expect(sampler.motor).toBeUndefined();
   expect(reads).toBe(1);
 });
 
 test('stop clears a scheduled timer before the next poll', async () => {
   const fake = createFakeScheduler();
   let reads = 0;
+  const samples: Array<{state: MotorState; history: MotorState[]}> = [];
   const sampler = createMotorTelemetrySampler({
     read: async () => motorState({timestamp: ++reads}),
     scheduler: fake.scheduler,
+    onSample: (state, history) => samples.push({state, history: [...history]}),
   });
   sampler.start();
   await flush();
 
   expect(reads).toBe(1);
+  expect(samples).toEqual([
+    {state: motorState({timestamp: 1}), history: [motorState({timestamp: 1})]},
+  ]);
   expect(fake.active()).toHaveLength(1);
   const timer = fake.last()!;
   sampler.stop();
@@ -305,7 +277,7 @@ test('stop clears a scheduled timer before the next poll', async () => {
   await flush();
 
   expect(reads).toBe(1);
-  expect(sampler.history.map((state) => state.timestamp)).toEqual([1]);
+  expect(samples).toHaveLength(1);
 });
 
 test('ignores a late in-flight failure after stop', async () => {

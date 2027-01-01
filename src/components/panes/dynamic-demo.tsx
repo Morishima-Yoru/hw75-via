@@ -12,18 +12,17 @@ import {
   type KnobModeOption,
 } from 'src/utils/knob-domain';
 import {
-  ANGLE_CONTROL_MODE,
-  chartPoints,
   createMotorTelemetrySampler,
-  currentAngleDegrees,
-  currentAngleSample,
-  currentVelocitySample,
   DEFAULT_TELEMETRY_HISTORY_LIMIT,
   DEFAULT_TELEMETRY_INTERVAL_MS,
-  targetAngleDegrees,
-  targetAngleSample,
-  targetVelocitySample,
 } from 'src/utils/motor-telemetry';
+import {
+  ANGLE_CHART_SERIES,
+  chartSeriesPoints,
+  telemetryMetrics,
+  VELOCITY_CHART_SERIES,
+  type TelemetrySeries,
+} from 'src/utils/motor-telemetry-view';
 import type {
   DynamicDriver,
   KnobConfig,
@@ -189,22 +188,9 @@ function KnobDemoPanel({
   }, [onReadState, onReadSuccess, onReadError]);
 
   useEffect(() => {
-    drawAngleChart(angleCanvas.current, history);
-    drawVelocityChart(velocityCanvas.current, history);
+    drawChart(angleCanvas.current, history, ANGLE_CHART_SERIES);
+    drawChart(velocityCanvas.current, history, VELOCITY_CHART_SERIES);
   }, [history]);
-
-  const precision = (value: number | undefined, digits: number) =>
-    value === undefined ? '---' : value.toFixed(digits);
-  const controlMode =
-    motor?.controlMode === 0
-      ? t('Torque')
-      : motor?.controlMode === 1
-        ? t('Velocity')
-        : motor?.controlMode === ANGLE_CONTROL_MODE
-          ? t('Angle')
-          : '---';
-  const currentAngle = currentAngleDegrees(motor);
-  const targetAngle = targetAngleDegrees(motor);
 
   return (
     <Panel>
@@ -238,56 +224,34 @@ function KnobDemoPanel({
         ))}
       </Segmented>
       <MetricGrid>
-        <Metric>
-          <MetricLabel>{t('Control mode')}</MetricLabel>
-          <MetricValue>{controlMode}</MetricValue>
-        </Metric>
-        <Metric>
-          <MetricLabel>{t('Current angle')}</MetricLabel>
-          <MetricValue>
-            {currentAngle === undefined
-              ? '---'
-              : `${precision(currentAngle, 1)}°`}
-          </MetricValue>
-        </Metric>
-        <Metric>
-          <MetricLabel>{t('Current velocity')}</MetricLabel>
-          <MetricValue>
-            {motor ? `${precision(motor.currentVelocity, 2)} rad/s` : '---'}
-          </MetricValue>
-        </Metric>
-        <Metric>
-          <MetricLabel>{t('Target angle')}</MetricLabel>
-          <MetricValue>
-            {targetAngle === undefined
-              ? '---'
-              : `${precision(targetAngle, 1)}°`}
-          </MetricValue>
-        </Metric>
-        <Metric>
-          <MetricLabel>{t('Target velocity')}</MetricLabel>
-          <MetricValue>
-            {motor ? `${precision(motor.targetVelocity, 2)} rad/s` : '---'}
-          </MetricValue>
-        </Metric>
-        <Metric>
-          <MetricLabel>{t('Target voltage')}</MetricLabel>
-          <MetricValue>
-            {motor ? `${precision(motor.targetVoltage, 3)} V` : '---'}
-          </MetricValue>
-        </Metric>
+        {telemetryMetrics(motor).map((metric) => (
+          <Metric key={metric.id}>
+            <MetricLabel>{t(metric.label)}</MetricLabel>
+            <MetricValue>
+              {metric.value.kind === 'label'
+                ? t(metric.value.key)
+                : metric.value.text}
+            </MetricValue>
+          </Metric>
+        ))}
       </MetricGrid>
       <ControlRow>
         <ChartLegend>
-          <LegendItem $color="#69b1ff">{t('Current angle')}</LegendItem>
-          <LegendItem $color="#95de64">{t('Target angle')}</LegendItem>
+          {ANGLE_CHART_SERIES.map((series) => (
+            <LegendItem key={series.key} $color={series.color}>
+              {t(series.label)}
+            </LegendItem>
+          ))}
         </ChartLegend>
       </ControlRow>
       <Chart ref={angleCanvas} width={960} height={180} />
       <ControlRow>
         <ChartLegend>
-          <LegendItem $color="#ffd666">{t('Current velocity')}</LegendItem>
-          <LegendItem $color="#ff7875">{t('Target velocity')}</LegendItem>
+          {VELOCITY_CHART_SERIES.map((series) => (
+            <LegendItem key={series.key} $color={series.color}>
+              {t(series.label)}
+            </LegendItem>
+          ))}
         </ChartLegend>
       </ControlRow>
       <Chart ref={velocityCanvas} width={960} height={180} />
@@ -297,14 +261,18 @@ function KnobDemoPanel({
 
 function pathFor(
   context: CanvasRenderingContext2D,
-  count: number,
-  width: number,
-  height: number,
-  value: (index: number) => number | undefined,
+  canvas: HTMLCanvasElement,
+  history: readonly MotorState[],
+  series: TelemetrySeries,
 ) {
   context.beginPath();
   let started = false;
-  for (const point of chartPoints(count, width, height, value)) {
+  for (const point of chartSeriesPoints(
+    history,
+    canvas.width,
+    canvas.height,
+    series,
+  )) {
     if (!point) {
       started = false;
       continue;
@@ -336,38 +304,17 @@ function prepareChart(canvas: HTMLCanvasElement | null) {
   context.stroke();
 }
 
-function drawAngleChart(
+function drawChart(
   canvas: HTMLCanvasElement | null,
   history: readonly MotorState[],
+  series: readonly TelemetrySeries[],
 ) {
   prepareChart(canvas);
   if (!canvas) return;
   const context = canvas.getContext('2d');
   if (!context) return;
-  context.strokeStyle = '#69b1ff';
-  pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    currentAngleSample(history[index]),
-  );
-  context.strokeStyle = '#95de64';
-  pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    targetAngleSample(history[index]),
-  );
-}
-
-function drawVelocityChart(
-  canvas: HTMLCanvasElement | null,
-  history: readonly MotorState[],
-) {
-  prepareChart(canvas);
-  if (!canvas) return;
-  const context = canvas.getContext('2d');
-  if (!context) return;
-  context.strokeStyle = '#ffd666';
-  pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    currentVelocitySample(history[index]),
-  );
-  context.strokeStyle = '#ff7875';
-  pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    targetVelocitySample(history[index]),
-  );
+  for (const item of series) {
+    context.strokeStyle = item.color;
+    pathFor(context, canvas, history, item);
+  }
 }
