@@ -1,4 +1,5 @@
 import type {MotorState} from './zmkx';
+import {createPollKernel} from './poll-kernel';
 
 export const DEFAULT_TELEMETRY_INTERVAL_MS = 50;
 export const DEFAULT_TELEMETRY_HISTORY_LIMIT = 250;
@@ -64,13 +65,6 @@ const defaultScheduler: MotorTelemetryScheduler = {
     globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-function resolveIntervalMs(intervalMs: number | undefined): number {
-  if (intervalMs === undefined) return DEFAULT_TELEMETRY_INTERVAL_MS;
-  return Number.isFinite(intervalMs)
-    ? Math.max(0, intervalMs)
-    : DEFAULT_TELEMETRY_INTERVAL_MS;
-}
-
 function resolveHistoryLimit(historyLimit: number | undefined): number {
   if (historyLimit === undefined) return DEFAULT_TELEMETRY_HISTORY_LIMIT;
   return Number.isFinite(historyLimit)
@@ -129,49 +123,22 @@ export function targetVelocitySample(state: MotorState): number {
 export function createMotorTelemetrySampler(
   options: MotorTelemetrySamplerOptions,
 ): MotorTelemetrySampler {
-  const intervalMs = resolveIntervalMs(options.intervalMs);
   const historyLimit = resolveHistoryLimit(options.historyLimit);
   const scheduler = options.scheduler ?? defaultScheduler;
   let motor: MotorState | undefined;
   let history: MotorState[] = [];
-  let running = false;
-  let generation = 0;
-  let timerHandle: unknown;
-  let hasTimer = false;
 
-  function clearTimer() {
-    if (!hasTimer) return;
-    hasTimer = false;
-    const handle = timerHandle;
-    timerHandle = undefined;
-    scheduler.clearTimeout(handle);
-  }
-
-  function scheduleNext() {
-    if (!running) return;
-    hasTimer = true;
-    timerHandle = scheduler.setTimeout(() => {
-      hasTimer = false;
-      timerHandle = undefined;
-      if (running) void poll();
-    }, intervalMs);
-  }
-
-  async function poll() {
-    if (!running) return;
-    const token = generation;
-    let sample: MotorState | undefined;
-    try {
-      sample = await options.read();
-    } catch (error) {
-      if (!running || token !== generation) return;
-      options.onError?.(error);
-      options.onUpdate?.({motor, history, error});
-      scheduleNext();
-      return;
-    }
-    if (!running || token !== generation) return;
-    if (sample !== undefined) {
+  const kernel = createPollKernel<MotorState | undefined>({
+    defaultIntervalMs: DEFAULT_TELEMETRY_INTERVAL_MS,
+    intervalMs: options.intervalMs,
+    mode: 'successor',
+    scheduler: {
+      set: (callback, delayMs) => scheduler.setTimeout(callback, delayMs),
+      clear: (handle) => scheduler.clearTimeout(handle),
+    },
+    poll: () => options.read(),
+    onResult: (sample) => {
+      if (sample === undefined) return;
       motor = sample;
       const next = [...history, sample];
       history =
@@ -180,9 +147,12 @@ export function createMotorTelemetrySampler(
           : next;
       options.onSample?.(sample, history);
       options.onUpdate?.({motor, history, error: undefined});
-    }
-    scheduleNext();
-  }
+    },
+    onError: (error) => {
+      options.onError?.(error);
+      options.onUpdate?.({motor, history, error});
+    },
+  });
 
   return {
     get motor() {
@@ -192,18 +162,13 @@ export function createMotorTelemetrySampler(
       return history;
     },
     get running() {
-      return running;
+      return kernel.running;
     },
     start() {
-      if (running) return;
-      running = true;
-      generation++;
-      void poll();
+      kernel.start();
     },
     stop() {
-      running = false;
-      generation++;
-      clearTimer();
+      kernel.stop();
     },
   };
 }

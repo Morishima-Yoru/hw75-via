@@ -1,4 +1,5 @@
 import type {ScreenConfig} from './zmkx-types';
+import {createPollKernel} from './poll-kernel';
 
 export const SCREEN_SYNC_INTERVAL_MS = 2500;
 
@@ -46,88 +47,47 @@ const documentVisibility: ScreenSyncVisibility = {
   },
 };
 
-function resolveIntervalMs(intervalMs: number | undefined): number {
-  if (intervalMs === undefined) return SCREEN_SYNC_INTERVAL_MS;
-  return Number.isFinite(intervalMs)
-    ? Math.max(0, intervalMs)
-    : SCREEN_SYNC_INTERVAL_MS;
-}
-
 export function createScreenSync(options: ScreenSyncOptions): ScreenSync {
-  const intervalMs = resolveIntervalMs(options.intervalMs);
   const scheduler = options.scheduler ?? defaultScheduler;
   const visibility = options.visibility ?? documentVisibility;
-  let running = false;
-  let syncing = false;
-  let generation = 0;
-  let timerHandle: unknown;
-  let hasTimer = false;
   let unsubscribeVisibility: (() => void) | undefined;
 
-  function clearTimer() {
-    if (!hasTimer) return;
-    hasTimer = false;
-    const handle = timerHandle;
-    timerHandle = undefined;
-    scheduler.clearInterval(handle);
-  }
-
-  function attemptSync() {
-    if (!running || syncing) return;
-    if (!visibility.isVisible() || options.isBusy()) return;
-    syncing = true;
-    const token = generation;
-    let pending: ScreenConfig | undefined | Promise<ScreenConfig | undefined>;
-    try {
-      pending = options.read();
-    } catch (error) {
-      syncing = false;
-      if (token === generation) options.onError?.(error);
-      return;
-    }
-    Promise.resolve(pending).then(
-      (config) => {
-        if (token !== generation) return;
-        syncing = false;
-        if (config !== undefined) options.onConfig?.(config);
-      },
-      (error) => {
-        if (token !== generation) return;
-        syncing = false;
-        options.onError?.(error);
-      },
-    );
-  }
+  const kernel = createPollKernel<ScreenConfig | undefined>({
+    defaultIntervalMs: SCREEN_SYNC_INTERVAL_MS,
+    intervalMs: options.intervalMs,
+    mode: 'interval',
+    scheduler: {
+      set: (callback, delayMs) => scheduler.setInterval(callback, delayMs),
+      clear: (handle) => scheduler.clearInterval(handle),
+    },
+    canTick: () => visibility.isVisible() && !options.isBusy(),
+    poll: () => options.read(),
+    onResult: (config) => {
+      if (config !== undefined) options.onConfig?.(config);
+    },
+    onError: (error) => options.onError?.(error),
+  });
 
   return {
     get running() {
-      return running;
+      return kernel.running;
     },
     get syncing() {
-      return syncing;
+      return kernel.inFlight;
     },
     start() {
-      if (running) return;
-      running = true;
-      generation++;
-      unsubscribeVisibility = visibility.subscribe(attemptSync);
-      attemptSync();
-      hasTimer = true;
-      timerHandle = scheduler.setInterval(attemptSync, intervalMs);
+      if (kernel.running) return;
+      unsubscribeVisibility = visibility.subscribe(() => kernel.trigger());
+      kernel.start();
     },
     stop() {
-      if (running) {
-        running = false;
-        generation++;
-        clearTimer();
-        const unsubscribe = unsubscribeVisibility;
-        unsubscribeVisibility = undefined;
-        unsubscribe?.();
-      }
-      syncing = false;
+      kernel.stop();
+      const unsubscribe = unsubscribeVisibility;
+      unsubscribeVisibility = undefined;
+      unsubscribe?.();
     },
     syncNow() {
-      attemptSync();
+      kernel.trigger();
     },
   };
 }
