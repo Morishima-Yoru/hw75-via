@@ -308,7 +308,9 @@ export function DynamicScreenTab({driver, host}: Props) {
                 $draggable={canManage}
                 $dragging={state.dragging}
               >
-                <SplitDragHandle title={t('Drag to enable')}>⋮⋮</SplitDragHandle>
+                <SplitDragHandle title={t('Drag to enable')}>
+                  ⋮⋮
+                </SplitDragHandle>
                 <PageTitle>{t(screenPageLabel(page))}</PageTitle>
               </DisabledRow>
             )}

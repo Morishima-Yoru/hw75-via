@@ -198,21 +198,20 @@ export function createDynamicResourceHost({
     confirmed: (value, updated) => ({...(value ?? {}), state: updated}),
     errorMessage: 'Cannot update RGB lighting.',
   });
-  const rgbIndicatorWrites = rgbBase.resource.write<
-    RgbIndicator,
-    RgbIndicator
-  >({
-    send: (patch) => driver.rgb.setIndicator(patch),
-    optimistic: (value, patch) => ({
-      ...(value ?? {}),
-      indicator: applyRgbIndicatorPatch(value?.indicator, patch),
-    }),
-    confirmed: (value, updated) => ({
-      ...(value ?? {}),
-      indicator: applyRgbIndicatorPatch(value?.indicator, updated),
-    }),
-    errorMessage: 'Cannot update RGB indicator.',
-  });
+  const rgbIndicatorWrites = rgbBase.resource.write<RgbIndicator, RgbIndicator>(
+    {
+      send: (patch) => driver.rgb.setIndicator(patch),
+      optimistic: (value, patch) => ({
+        ...(value ?? {}),
+        indicator: applyRgbIndicatorPatch(value?.indicator, patch),
+      }),
+      confirmed: (value, updated) => ({
+        ...(value ?? {}),
+        indicator: applyRgbIndicatorPatch(value?.indicator, updated),
+      }),
+      errorMessage: 'Cannot update RGB indicator.',
+    },
+  );
   const rgbControlOperation = rgbBase.resource.operation({
     queue: rgbStateWrites,
     errorMessage: 'Cannot control RGB lighting.',

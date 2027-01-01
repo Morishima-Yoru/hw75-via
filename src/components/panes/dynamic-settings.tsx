@@ -3,10 +3,7 @@ import {
   useScreenConfig,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
-import {
-  SCREEN_LANGUAGE_METADATA,
-  screenView,
-} from 'src/utils/screen-view';
+import {SCREEN_LANGUAGE_METADATA, screenView} from 'src/utils/screen-view';
 import type {DynamicDriver, ScreenLanguage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {

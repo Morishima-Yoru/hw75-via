@@ -59,6 +59,7 @@ export type EinkJob = {
 };
 
 function failureMessage(error: unknown, fallback: string): string {
+  // Product errors carry user-facing messages; runtime errors use the fallback.
   return error instanceof Error &&
     (error.name === 'Error' || isDynamicFailure(error))
     ? error.message
@@ -171,11 +172,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
           next.dither,
         )
       : undefined;
-    update({
-      options: next,
-      frame,
-      ack: frame === snapshot.frame ? snapshot.ack : undefined,
-    });
+    update({options: next, frame, ack: undefined});
   }
 
   async function upload() {

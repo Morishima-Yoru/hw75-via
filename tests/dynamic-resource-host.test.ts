@@ -346,9 +346,9 @@ test('shares loading and error state across subscribers', async () => {
     loading: false,
     error: 'screen offline',
   });
-  expect(updates.filter((entry) => entry.tab === 'screen').slice(-1)[0]).toEqual(
-    {tab: 'screen', loading: false, error: 'screen offline'},
-  );
+  expect(
+    updates.filter((entry) => entry.tab === 'screen').slice(-1)[0],
+  ).toEqual({tab: 'screen', loading: false, error: 'screen offline'});
   expect(
     updates.filter((entry) => entry.tab === 'settings').slice(-1)[0],
   ).toEqual({tab: 'settings', loading: false, error: 'screen offline'});

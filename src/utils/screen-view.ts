@@ -1,7 +1,7 @@
 import {resolveCurrentPage, splitScreenPages} from './screen-pages';
 import {SCREEN_LIMITS} from './zmkx-schema';
 import type {ScreenConfig, ScreenLanguage, ScreenPage} from './zmkx-types';
-import {findVuStyle, VU_STYLES, type VuStyle} from './vu-styles';
+import {findVuStyle, type VuStyle} from './vu-styles';
 
 export type ScreenLanguageMetadata = {
   readonly value: ScreenLanguage;
@@ -42,6 +42,6 @@ export function screenView(config: ScreenConfig | undefined): ScreenView {
       config === undefined
         ? undefined
         : resolveCurrentPage(config.page, enabled),
-    selectedStyle: findVuStyle(config?.vuStyleId) ?? VU_STYLES[0],
+    selectedStyle: findVuStyle(config?.vuStyleId, true),
   };
 }

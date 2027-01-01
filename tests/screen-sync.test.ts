@@ -100,10 +100,7 @@ test('syncs immediately on start and repeats on the default interval', async () 
   scheduler.tick();
   expect(reads).toBe(2);
   await flush();
-  expect(configs).toEqual([
-    screenConfig({page: 1}),
-    screenConfig({page: 2}),
-  ]);
+  expect(configs).toEqual([screenConfig({page: 1}), screenConfig({page: 2})]);
 
   sync.syncNow();
   expect(reads).toBe(3);
@@ -184,10 +181,7 @@ test('skips sync attempts while busy and resumes once idle', async () => {
 test('skips overlapping syncs until the in-flight sync completes', async () => {
   const scheduler = createFakeScheduler();
   const visibility = createFakeVisibility('visible');
-  const pending = [
-    deferred<ScreenConfig>(),
-    deferred<ScreenConfig>(),
-  ];
+  const pending = [deferred<ScreenConfig>(), deferred<ScreenConfig>()];
   const configs: ScreenConfig[] = [];
   let reads = 0;
   const sync = createScreenSync({

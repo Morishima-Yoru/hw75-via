@@ -105,7 +105,27 @@ export function DynamicEinkTab({driver, signal, beginActivity}: Props) {
     };
   }
   const job = jobRef.current.job;
-  useEffect(() => () => job.dispose(), [job]);
+  const pendingDispose = useRef<{
+    job: EinkJob;
+    timer: ReturnType<typeof setTimeout>;
+  }>();
+  useEffect(() => {
+    const pending = pendingDispose.current;
+    if (pending?.job === job) {
+      clearTimeout(pending.timer);
+      pendingDispose.current = undefined;
+    }
+    return () => {
+      // StrictMode remounts effects synchronously; defer so setup can cancel it.
+      const timer = setTimeout(() => {
+        if (pendingDispose.current?.timer === timer) {
+          pendingDispose.current = undefined;
+        }
+        job.dispose();
+      }, 0);
+      pendingDispose.current = {job, timer};
+    };
+  }, [job]);
   const {phase, source, options, frame, progress, ack, error} =
     useSyncExternalStore(job.subscribe, job.getSnapshot);
   const reading = phase === 'reading';

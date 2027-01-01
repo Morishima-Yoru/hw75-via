@@ -77,6 +77,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
       keyPicker.field,
       code,
     );
+    // KeycodeChooser filters with isKeybindKeycode; rejection is defensive.
     if (!result.ok) return;
     prefWrites.queue(result.patch, result.immediate);
     closeKeyPicker();
