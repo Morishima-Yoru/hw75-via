@@ -11,6 +11,17 @@ import {
   knobDemoModeOptions,
   type KnobModeOption,
 } from 'src/utils/knob-domain';
+import {
+  createMotorTelemetrySampler,
+  currentAngleDegrees,
+  currentAngleSample,
+  currentVelocitySample,
+  DEFAULT_TELEMETRY_HISTORY_LIMIT,
+  DEFAULT_TELEMETRY_INTERVAL_MS,
+  targetAngleDegrees,
+  targetAngleSample,
+  targetVelocitySample,
+} from 'src/utils/motor-telemetry';
 import type {
   DynamicDriver,
   KnobConfig,
@@ -60,16 +71,6 @@ type Props = {
   host: DynamicResourceHost;
 };
 
-function radNorm(rad: number) {
-  const full = Math.PI * 2;
-  const normalized = rad % full;
-  return normalized >= 0 ? normalized : normalized + full;
-}
-
-function radToDeg(rad: number) {
-  return (360 * rad) / (Math.PI * 2);
-}
-
 export function DynamicDemoTab({driver, host}: Props) {
   const {t} = useTranslation();
   const {resource} = useKnobConfig(host);
@@ -79,16 +80,20 @@ export function DynamicDemoTab({driver, host}: Props) {
     singleFlight: false,
   });
   const readMotorState = useCallback(async () => {
-    try {
-      const state = await driver.motor.getState();
-      return resource.isActive() ? state : undefined;
-    } catch (error) {
+    const state = await driver.motor.getState();
+    return resource.isActive() ? state : undefined;
+  }, [driver, resource]);
+  const handleMotorSample = useCallback(() => {
+    if (resource.isActive()) setMotorError('');
+  }, [resource]);
+  const handleMotorError = useCallback(
+    (error: unknown) => {
       if (resource.isActive()) {
         setMotorError(errorMessage(error, 'Cannot read knob motor state.'));
       }
-      return undefined;
-    }
-  }, [driver, resource]);
+    },
+    [resource],
+  );
   const {value: config, loading, error} = resource;
 
   async function setDemo(demo: boolean) {
@@ -130,6 +135,8 @@ export function DynamicDemoTab({driver, host}: Props) {
         onToggleDemo={setDemo}
         onChangeMode={changeDemoMode}
         onReadState={readMotorState}
+        onReadSuccess={handleMotorSample}
+        onReadError={handleMotorError}
       />
       {displayError && (
         <ErrorMessage role="alert">{t(displayError)}</ErrorMessage>
@@ -144,6 +151,8 @@ type DemoProps = {
   onToggleDemo: (demo: boolean) => void;
   onChangeMode: (mode: KnobMode) => void;
   onReadState: () => Promise<MotorState | undefined>;
+  onReadSuccess: () => void;
+  onReadError: (error: unknown) => void;
 };
 
 function KnobDemoPanel({
@@ -152,34 +161,30 @@ function KnobDemoPanel({
   onToggleDemo,
   onChangeMode,
   onReadState,
+  onReadSuccess,
+  onReadError,
 }: DemoProps) {
   const {t} = useTranslation();
   const [motor, setMotor] = useState<MotorState>();
-  const [history, setHistory] = useState<MotorState[]>([]);
+  const [history, setHistory] = useState<readonly MotorState[]>([]);
   const angleCanvas = useRef<HTMLCanvasElement>(null);
   const velocityCanvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    let timer: number | undefined;
-    async function poll() {
-      if (cancelled) return;
-      const state = await onReadState();
-      if (cancelled || state === undefined) return;
-      setMotor(state);
-      setHistory((previous) => {
-        const next = [...previous, state];
-        if (next.length > 250) next.shift();
-        return next;
-      });
-      if (!cancelled) timer = window.setTimeout(poll, 50);
-    }
-    poll();
-    return () => {
-      cancelled = true;
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [onReadState]);
+    const sampler = createMotorTelemetrySampler({
+      read: onReadState,
+      intervalMs: DEFAULT_TELEMETRY_INTERVAL_MS,
+      historyLimit: DEFAULT_TELEMETRY_HISTORY_LIMIT,
+      onSample(state, nextHistory) {
+        setMotor(state);
+        setHistory(nextHistory);
+        onReadSuccess();
+      },
+      onError: onReadError,
+    });
+    sampler.start();
+    return () => sampler.stop();
+  }, [onReadState, onReadSuccess, onReadError]);
 
   useEffect(() => {
     drawAngleChart(angleCanvas.current, history);
@@ -196,10 +201,8 @@ function KnobDemoPanel({
         : motor?.controlMode === 2
           ? t('Angle')
           : '---';
-  const targetAngle =
-    motor?.controlMode === 2
-      ? `${precision(radToDeg(radNorm(motor.targetAngle)), 1)}°`
-      : '---';
+  const currentAngle = currentAngleDegrees(motor);
+  const targetAngle = targetAngleDegrees(motor);
 
   return (
     <Panel>
@@ -240,9 +243,9 @@ function KnobDemoPanel({
         <Metric>
           <MetricLabel>{t('Current angle')}</MetricLabel>
           <MetricValue>
-            {motor
-              ? `${precision(radToDeg(radNorm(motor.currentAngle)), 1)}°`
-              : '---'}
+            {currentAngle === undefined
+              ? '---'
+              : `${precision(currentAngle, 1)}°`}
           </MetricValue>
         </Metric>
         <Metric>
@@ -253,7 +256,11 @@ function KnobDemoPanel({
         </Metric>
         <Metric>
           <MetricLabel>{t('Target angle')}</MetricLabel>
-          <MetricValue>{targetAngle}</MetricValue>
+          <MetricValue>
+            {targetAngle === undefined
+              ? '---'
+              : `${precision(targetAngle, 1)}°`}
+          </MetricValue>
         </Metric>
         <Metric>
           <MetricLabel>{t('Target velocity')}</MetricLabel>
@@ -333,7 +340,7 @@ function prepareChart(canvas: HTMLCanvasElement | null) {
 
 function drawAngleChart(
   canvas: HTMLCanvasElement | null,
-  history: MotorState[],
+  history: readonly MotorState[],
 ) {
   prepareChart(canvas);
   if (!canvas) return;
@@ -341,31 +348,28 @@ function drawAngleChart(
   if (!context) return;
   context.strokeStyle = '#69b1ff';
   pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    Math.sin(history[index].currentAngle),
+    currentAngleSample(history[index]),
   );
   context.strokeStyle = '#95de64';
   pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    history[index].controlMode === 2
-      ? Math.sin(history[index].targetAngle)
-      : undefined,
+    targetAngleSample(history[index]),
   );
 }
 
 function drawVelocityChart(
   canvas: HTMLCanvasElement | null,
-  history: MotorState[],
+  history: readonly MotorState[],
 ) {
   prepareChart(canvas);
   if (!canvas) return;
   const context = canvas.getContext('2d');
   if (!context) return;
-  const clamp = (value: number) => Math.max(-100, Math.min(100, value)) / 100;
   context.strokeStyle = '#ffd666';
   pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    clamp(history[index].currentVelocity),
+    currentVelocitySample(history[index]),
   );
   context.strokeStyle = '#ff7875';
   pathFor(context, history.length, canvas.width, canvas.height, (index) =>
-    clamp(history[index].targetVelocity),
+    targetVelocitySample(history[index]),
   );
 }
