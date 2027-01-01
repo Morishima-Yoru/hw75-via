@@ -1,15 +1,6 @@
-import {
-  createDynamicDriver,
-  type DynamicDriver,
-  type Exchange,
-} from './zmkx-driver';
-import {
-  INVALID_REPLY,
-  REPORT_BYTES,
-  REPORT_ID,
-  replyBuffer,
-  reports,
-} from './zmkx-wire';
+import {createExchangeChannel, type ExchangePort} from './zmkx-channel';
+import {createDynamicDriver, type DynamicDriver} from './zmkx-driver';
+import {REPORT_BYTES, REPORT_ID} from './zmkx-wire';
 
 const filter = {
   vendorId: 0x1d50,
@@ -113,110 +104,26 @@ async function openDynamic(
     throw error;
   }
 
-  async function performExchange<T>(
-    request: Uint8Array,
-    decode: (body: Uint8Array) => T,
-    timeoutMs: number,
-    progress?: (percent: number) => void,
-  ) {
-    signal.throwIfAborted();
-    const listeners = new AbortController();
-    const options = {signal: listeners.signal};
-    const timer = setTimeout(
-      () => session.abort(new Error('HW-75 Dynamic timed out.')),
-      timeoutMs,
-    );
-    const cancelled = new Promise<never>((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), options);
-    });
-    let awaitingReply = false;
-    const append = replyBuffer();
-    const reply = new Promise<Uint8Array>((resolve, reject) => {
+  const port: ExchangePort = {
+    check() {
+      if (!isDynamic(device))
+        throw new Error('Invalid HW-75 Dynamic interface.');
+    },
+    async write(chunk) {
+      if (!device.opened) throw new Error('HW-75 Dynamic disconnected.');
+      await device.sendReport(REPORT_ID, chunk);
+    },
+    subscribe(onReport) {
       const receive = (event: HIDInputReportEvent) => {
-        try {
-          if (
-            !awaitingReply ||
-            event.device !== device ||
-            event.reportId !== REPORT_ID
-          ) {
-            throw new Error(INVALID_REPLY);
-          }
-          const body = append(event.data);
-          if (body) resolve(body);
-        } catch (error) {
-          reject(error);
+        if (event.device === device && event.reportId === REPORT_ID) {
+          onReport(event.data);
+        } else {
+          onReport(null);
         }
       };
       device.addEventListener('inputreport', receive);
-      listeners.signal.addEventListener('abort', () =>
-        device.removeEventListener('inputreport', receive),
-      );
-    });
-
-    async function send() {
-      if (!isDynamic(device))
-        throw new Error('Invalid HW-75 Dynamic interface.');
-      const chunks = Array.from(reports(request));
-      for (const [index, chunk] of chunks.entries()) {
-        signal.throwIfAborted();
-        if (!device.opened) throw new Error('HW-75 Dynamic disconnected.');
-        awaitingReply = index === chunks.length - 1;
-        await device.sendReport(REPORT_ID, chunk);
-        signal.throwIfAborted();
-        progress?.(Math.floor(((index + 1) * 100) / chunks.length));
-      }
-    }
-
-    try {
-      // The last send can still be pending when the input event fires.
-      const [body] = await Promise.race([
-        cancelled,
-        Promise.all([reply, send()]),
-      ]);
-      signal.throwIfAborted();
-      return decode(body);
-    } catch (error) {
-      session.abort(error);
-      throw error;
-    } finally {
-      clearTimeout(timer);
-      listeners.abort();
-    }
-  }
-
-  let active = false;
-  const queue: Array<() => void> = [];
-  function pump() {
-    if (active || !queue.length) return;
-    active = true;
-    queue.shift()!();
-  }
-  function next() {
-    active = false;
-    pump();
-  }
-  const exchange: Exchange = (request, decode, timeoutMs, progress) => {
-    signal.throwIfAborted();
-    return new Promise((resolve, reject) => {
-      queue.push(() => {
-        if (signal.aborted) {
-          reject(signal.reason);
-          next();
-          return;
-        }
-        performExchange(request, decode, timeoutMs, progress).then(
-          (value) => {
-            resolve(value);
-            next();
-          },
-          (error) => {
-            reject(error);
-            next();
-          },
-        );
-      });
-      pump();
-    });
+      return () => device.removeEventListener('inputreport', receive);
+    },
   };
 
   return createDynamicDriver({
@@ -225,6 +132,6 @@ async function openDynamic(
       vendorId: device.vendorId,
       productId: device.productId,
     },
-    exchange,
+    exchange: createExchangeChannel(port, session),
   });
 }
