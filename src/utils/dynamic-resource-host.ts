@@ -5,6 +5,7 @@ import {
   type ResourceLoader,
 } from './dynamic-resource';
 import {applyKnobPrefPatch, mergeKnobPref} from './knob-domain';
+import {applyRgbIndicatorPatch} from './rgb-domain';
 import type {
   DynamicDriver,
   KnobConfig,
@@ -173,7 +174,7 @@ export function createDynamicResourceHost({
     send: (patch) => driver.rgb.setIndicator(patch),
     optimistic: (value, patch) => ({
       ...(value ?? {}),
-      indicator: {...value?.indicator, ...patch},
+      indicator: applyRgbIndicatorPatch(value?.indicator, patch),
     }),
     confirmed: (value, updated) => ({
       ...(value ?? {}),
