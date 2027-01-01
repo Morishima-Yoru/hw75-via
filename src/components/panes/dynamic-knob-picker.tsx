@@ -163,9 +163,11 @@ export function KeycodePickerModal({
         <PickerBody>
           <KeycodePane
             key={`${target.layerId}-${target.field}`}
-            selectedKeycode={selectedKeycode}
-            onSelectKeycode={onSelect}
-            isKeycodeEnabled={isKeybindKeycode}
+            picker={{
+              selectedKeycode,
+              isKeycodeEnabled: isKeybindKeycode,
+              onSelectKeycode: onSelect,
+            }}
           />
         </PickerBody>
       </PickerDialog>

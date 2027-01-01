@@ -18,6 +18,7 @@ import {
 } from 'src/store/settingsSlice';
 import {getDarkenedColor} from 'src/utils/color-math';
 import {OVERRIDE_HID_CHECK} from 'src/utils/override';
+import {paneHidesCanvas} from 'src/utils/pane-config';
 import {useSize} from 'src/utils/use-size';
 import styled from 'styled-components';
 import {useLocation} from 'wouter';
@@ -87,9 +88,7 @@ export const CanvasRouter = () => {
   const showAuthorizeButton = 'hid' in navigator || OVERRIDE_HID_CHECK;
   const hideCanvasScene =
     !showAuthorizeButton ||
-    ['/settings', '/errors', '/console', '/firmware', '/dynamic'].includes(
-      path,
-    ) ||
+    paneHidesCanvas(path) ||
     hideDesignScene ||
     showLoader;
   const configureKeyboardIsSelectable = useAppSelector(

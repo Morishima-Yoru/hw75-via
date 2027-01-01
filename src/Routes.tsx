@@ -2,7 +2,7 @@ import {UnconnectedGlobalMenu} from './components/menus/global';
 import {Redirect, Route} from 'wouter';
 import {FirmwareUpdate} from './components/panes/firmware-update';
 import {FirmwareTabWarning} from './components/inputs/firmware-warning-dialog';
-import PANES from './utils/pane-config';
+import PANES, {paneAllowsWithoutHID} from './utils/pane-config';
 import {Home} from './components/Home';
 import {createGlobalStyle} from 'styled-components';
 import {CanvasRouter as CanvasRouter3D} from './components/three-fiber/canvas-router';
@@ -76,7 +76,7 @@ export default () => {
         <Home
           hasHIDSupport={hasHIDSupport}
           allowWithoutHID={
-            location === '/dynamic' ||
+            paneAllowsWithoutHID(location) ||
             (hasUSBSupport &&
               (firmwareActive ||
                 location === '/settings' ||

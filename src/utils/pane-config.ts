@@ -1,3 +1,4 @@
+import type {IconProp} from '@fortawesome/fontawesome-svg-core';
 import {
   faBrush,
   faBug,
@@ -7,6 +8,7 @@ import {
   faKeyboard,
   faStethoscope,
 } from '@fortawesome/free-solid-svg-icons';
+import type {ComponentType} from 'react';
 import {firmwareUpdateIcon} from '../components/icons/firmware-update';
 import {ConfigurePane} from '../components/panes/configure';
 import {Debug} from '../components/panes/debug';
@@ -19,7 +21,17 @@ import {HIDConsole} from '../components/panes/hid-console';
 
 import {FirmwareUpdate} from '../components/panes/firmware-update';
 
-export default [
+export type PaneConfig = {
+  key: string;
+  component: ComponentType<any>;
+  icon: IconProp;
+  title: string;
+  path: string;
+  allowWithoutHID?: boolean;
+  hideCanvas?: boolean;
+};
+
+const PANES: PaneConfig[] = [
   {
     key: 'default',
     component: ConfigurePane,
@@ -40,6 +52,8 @@ export default [
     icon: faImage,
     path: '/dynamic',
     title: 'Dynamic',
+    allowWithoutHID: true,
+    hideCanvas: true,
   },
   {
     key: 'design',
@@ -54,6 +68,7 @@ export default [
     icon: faTerminal,
     path: '/console',
     title: 'HID Console',
+    hideCanvas: true,
   },
   {
     key: 'firmware',
@@ -61,6 +76,7 @@ export default [
     icon: firmwareUpdateIcon,
     path: '/firmware',
     title: 'Firmware Update',
+    hideCanvas: true,
   },
   {
     key: 'settings',
@@ -68,6 +84,7 @@ export default [
     icon: faGear,
     path: '/settings',
     title: 'Settings',
+    hideCanvas: true,
   },
   {
     key: 'debug',
@@ -78,3 +95,12 @@ export default [
   },
   ErrorsPaneConfig,
 ];
+
+export default PANES;
+
+export const paneAllowsWithoutHID = (path: string) =>
+  PANES.some((pane) => pane.path === path && pane.allowWithoutHID);
+
+export const paneHidesCanvas = (path: string) =>
+  path === ErrorsPaneConfig.path ||
+  PANES.some((pane) => pane.path === path && pane.hideCanvas);

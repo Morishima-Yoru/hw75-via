@@ -21,6 +21,12 @@ import {
   categoriesForKeycodeModule,
   getQMKLightingKeycodes,
 } from '../../../utils/key';
+import {
+  getPickerKeycodeMenus,
+  isPickerKeycodeEnabled,
+  selectPickerKeycode,
+  type KeycodePicker,
+} from '../../../utils/keycode-picker';
 import {ErrorMessage} from '../../styled';
 import {
   KeycodeType,
@@ -192,20 +198,9 @@ export const Pane: FC = () => {
   return <KeycodePane />;
 };
 
-type KeycodePaneProps = {
-  onSelectKeycode?: (keycode: number) => void;
-  selectedKeycode?: number;
-  isKeycodeEnabled?: (keycode: number) => boolean;
-};
-
-export const KeycodePane: FC<KeycodePaneProps> = ({
-  onSelectKeycode,
-  selectedKeycode,
-  isKeycodeEnabled,
-}) => {
+export const KeycodePane: FC<{picker?: KeycodePicker}> = ({picker}) => {
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
-  const pickerMode = onSelectKeycode !== undefined;
   const macros = useAppSelector((state: any) => state.macros);
   const selectedDefinition = useAppSelector(getSelectedDefinition);
   const selectedDevice = useAppSelector(getSelectedConnectedDevice);
@@ -235,10 +230,7 @@ export const KeycodePane: FC<KeycodePaneProps> = ({
   );
 
   // TODO: improve typing so we can get rid of this
-  if (
-    !pickerMode &&
-    (!selectedDefinition || !selectedDevice || !matrixKeycodes)
-  ) {
+  if (!picker && (!selectedDefinition || !selectedDevice || !matrixKeycodes)) {
     return null;
   }
 
@@ -251,9 +243,7 @@ export const KeycodePane: FC<KeycodePaneProps> = ({
 
   const getEnabledMenus = (): IKeycodeMenu[] => {
     if (!selectedDefinition || !selectedDevice) {
-      return KeycodeCategories.filter(
-        ({id}) => !['custom', 'lighting', 'qmk_lighting'].includes(id),
-      );
+      return getPickerKeycodeMenus(KeycodeCategories);
     }
     if (isVIADefinitionV3(selectedDefinition)) {
       return getEnabledMenusV3(selectedDefinition);
@@ -325,24 +315,20 @@ export const KeycodePane: FC<KeycodePaneProps> = ({
     return (
       <KeycodeModal
         defaultValue={
-          pickerMode
-            ? selectedKeycode
+          picker
+            ? picker.selectedKeycode
             : selectedKey !== null
               ? matrixKeycodes?.[selectedKey]
               : undefined
         }
-        isKeycodeValid={isKeycodeEnabled}
+        isKeycodeValid={picker?.isKeycodeEnabled}
         onExit={() => {
           dispatch(enableGlobalHotKeys());
           setShowKeyTextInputModal(false);
         }}
         onConfirm={(keycode) => {
           dispatch(enableGlobalHotKeys());
-          if (pickerMode) {
-            onSelectKeycode(keycode);
-          } else {
-            updateKey(keycode);
-          }
+          (picker ? picker.onSelectKeycode : updateKey)(keycode);
           setShowKeyTextInputModal(false);
         }}
       />
@@ -362,38 +348,14 @@ export const KeycodePane: FC<KeycodePaneProps> = ({
     }
   };
 
-  const keycodeValue = (code: string) => {
-    if (!keycodeInMaster(code, basicKeyToByte)) return undefined;
-    try {
-      return getByteForCode(code, basicKeyToByte);
-    } catch {
-      return undefined;
-    }
-  };
-
-  const isKeycodeAvailable = (code: string) => {
-    const value = keycodeValue(code);
-    return (
-      value !== undefined && (!isKeycodeEnabled || isKeycodeEnabled(value))
-    );
-  };
+  const isKeycodeAvailable = (code: string) =>
+    isPickerKeycodeEnabled(code, basicKeyToByte, picker);
 
   const handleClick = (code: string, i: number) => {
     if (code == 'text') {
       setShowKeyTextInputModal(true);
     } else {
-      const value = keycodeValue(code);
-      if (
-        value === undefined ||
-        (isKeycodeEnabled && !isKeycodeEnabled(value))
-      ) {
-        return false;
-      }
-      if (pickerMode) {
-        onSelectKeycode(value);
-        return true;
-      }
-      return updateKey(value);
+      return selectPickerKeycode(code, basicKeyToByte, picker, updateKey);
     }
   };
 
@@ -450,7 +412,7 @@ export const KeycodePane: FC<KeycodePaneProps> = ({
       <CustomKeycode
         key="customKeycode"
         onClick={() =>
-          (pickerMode || selectedKey !== null) && handleClick('text', 0)
+          (picker || selectedKey !== null) && handleClick('text', 0)
         }
         onMouseOver={() => setMouseOverDesc(t('Enter any QMK Keycode'))}
         onMouseOut={() => setMouseOverDesc(null)}
