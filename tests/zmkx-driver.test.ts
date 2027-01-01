@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test';
+import {DynamicFailure} from '../src/utils/dynamic-failure';
 import {createDynamicDriver, type Exchange} from '../src/utils/zmkx-driver';
 import {zmkxCodec} from '../src/utils/zmkx-protocol';
 import {pbBool, pbBytes, pbText, pbUint, replyBody} from './zmkx-test-helpers';
@@ -110,4 +111,11 @@ test('driver rejects unsupported features before touching exchange', async () =>
     'does not support E-Ink',
   );
   expect(scripted.requests).toHaveLength(1);
+
+  const error = await driver.motor.getState().catch((caught) => caught);
+  expect(error).toBeInstanceOf(DynamicFailure);
+  expect((error as DynamicFailure).code).toBe('unsupportedFeature');
+  expect((error as DynamicFailure).message).toBe(
+    'HW-75 Dynamic does not support Knob.',
+  );
 });

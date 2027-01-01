@@ -1,3 +1,4 @@
+import {DynamicFailure} from './dynamic-failure';
 import {featureLabel} from './zmkx-features';
 import {zmkxCodec} from './zmkx-protocol';
 import type {
@@ -87,7 +88,8 @@ export async function createDynamicDriver({
 
   function requireFeature(feature: DynamicFeature) {
     if (!features.has(feature)) {
-      throw new Error(
+      throw new DynamicFailure(
+        'unsupportedFeature',
         `HW-75 Dynamic does not support ${featureLabel(feature)}.`,
       );
     }

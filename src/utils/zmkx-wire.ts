@@ -1,8 +1,11 @@
 // ZMKX proto2 over delimited protobuf messages and 63-byte HID reports.
+import {DynamicFailure, INVALID_REPLY} from './dynamic-failure';
+
+export {INVALID_REPLY};
+
 export const REPORT_ID = 1;
 export const REPORT_BYTES = 63;
 const PAYLOAD = REPORT_BYTES - 1;
-export const INVALID_REPLY = 'Invalid reply from HW-75 Dynamic.';
 
 function varint(value: number) {
   if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
@@ -37,7 +40,7 @@ function readUint(data: Uint8Array, start: number): [number, number] {
       return [value, i + 1];
     }
   }
-  throw new Error(INVALID_REPLY);
+  throw new DynamicFailure('invalidReply');
 }
 
 export function replyBuffer() {
@@ -45,10 +48,11 @@ export function replyBuffer() {
   const data = new Uint8Array(4096);
   let used = 0;
   return (report: DataView) => {
-    if (report.byteLength !== REPORT_BYTES) throw new Error(INVALID_REPLY);
+    if (report.byteLength !== REPORT_BYTES)
+      throw new DynamicFailure('invalidReply');
     const count = report.getUint8(0);
     if (!count || count > PAYLOAD || used + count > data.length) {
-      throw new Error(INVALID_REPLY);
+      throw new DynamicFailure('invalidReply');
     }
     data.set(new Uint8Array(report.buffer, report.byteOffset + 1, count), used);
     used += count;
@@ -56,7 +60,7 @@ export function replyBuffer() {
     const end = start + length;
     if (used === end) return data.subarray(start, end);
     if (used > end || end > data.length || count < PAYLOAD) {
-      throw new Error(INVALID_REPLY);
+      throw new DynamicFailure('invalidReply');
     }
   };
 }
@@ -74,26 +78,27 @@ export function parseFields(data: Uint8Array): WireField[] {
     const [key, start] = readUint(data, pos);
     const id = Math.floor(key / 8);
     const wire = key & 7;
-    if (!id) throw new Error(INVALID_REPLY);
+    if (!id) throw new DynamicFailure('invalidReply');
     let value: number | Uint8Array;
     let next: number;
     if (wire === 0) {
       [value, next] = readUint(data, start);
     } else if (wire === 1) {
-      if (start + 8 > data.length) throw new Error(INVALID_REPLY);
+      if (start + 8 > data.length) throw new DynamicFailure('invalidReply');
       value = data.slice(start, start + 8);
       next = start + 8;
     } else if (wire === 2) {
       const [length, offset] = readUint(data, start);
-      if (offset + length > data.length) throw new Error(INVALID_REPLY);
+      if (offset + length > data.length)
+        throw new DynamicFailure('invalidReply');
       value = data.subarray(offset, offset + length);
       next = offset + length;
     } else if (wire === 5) {
-      if (start + 4 > data.length) throw new Error(INVALID_REPLY);
+      if (start + 4 > data.length) throw new DynamicFailure('invalidReply');
       value = data.slice(start, start + 4);
       next = start + 4;
     } else {
-      throw new Error(INVALID_REPLY);
+      throw new DynamicFailure('invalidReply');
     }
     values.push({id, wire, value});
     pos = next;
@@ -108,26 +113,26 @@ function singleField(
   required: boolean,
 ) {
   const matches = fields.filter((field) => field.id === id);
-  if (matches.length > 1) throw new Error(INVALID_REPLY);
+  if (matches.length > 1) throw new DynamicFailure('invalidReply');
   if (!matches.length) {
-    if (required) throw new Error(INVALID_REPLY);
+    if (required) throw new DynamicFailure('invalidReply');
     return undefined;
   }
-  if (matches[0].wire !== wire) throw new Error(INVALID_REPLY);
+  if (matches[0].wire !== wire) throw new DynamicFailure('invalidReply');
   return matches[0];
 }
 
 export function bytesField(fields: WireField[], id: number, required: boolean) {
   const value = singleField(fields, id, 2, required)?.value;
   if (value === undefined) return undefined;
-  if (!(value instanceof Uint8Array)) throw new Error(INVALID_REPLY);
+  if (!(value instanceof Uint8Array)) throw new DynamicFailure('invalidReply');
   return value;
 }
 
 export function uintField(fields: WireField[], id: number, required: boolean) {
   const value = singleField(fields, id, 0, required)?.value;
   if (value === undefined) return undefined;
-  if (typeof value !== 'number') throw new Error(INVALID_REPLY);
+  if (typeof value !== 'number') throw new DynamicFailure('invalidReply');
   return value;
 }
 
@@ -137,10 +142,12 @@ export function uintListField(fields: WireField[], id: number) {
   const values: number[] = [];
   for (const field of matches) {
     if (field.wire === 0) {
-      if (typeof field.value !== 'number') throw new Error(INVALID_REPLY);
+      if (typeof field.value !== 'number')
+        throw new DynamicFailure('invalidReply');
       values.push(field.value);
     } else if (field.wire === 2) {
-      if (!(field.value instanceof Uint8Array)) throw new Error(INVALID_REPLY);
+      if (!(field.value instanceof Uint8Array))
+        throw new DynamicFailure('invalidReply');
       let pos = 0;
       while (pos < field.value.length) {
         const [value, next] = readUint(field.value, pos);
@@ -148,7 +155,7 @@ export function uintListField(fields: WireField[], id: number) {
         pos = next;
       }
     } else {
-      throw new Error(INVALID_REPLY);
+      throw new DynamicFailure('invalidReply');
     }
   }
   return values;
@@ -157,7 +164,7 @@ export function uintListField(fields: WireField[], id: number) {
 export function boolField(fields: WireField[], id: number, required: boolean) {
   const value = uintField(fields, id, required);
   if (value === undefined) return undefined;
-  if (value !== 0 && value !== 1) throw new Error(INVALID_REPLY);
+  if (value !== 0 && value !== 1) throw new DynamicFailure('invalidReply');
   return value === 1;
 }
 
@@ -165,14 +172,14 @@ export function floatField(fields: WireField[], id: number, required: boolean) {
   const value = singleField(fields, id, 5, required)?.value;
   if (value === undefined) return undefined;
   if (!(value instanceof Uint8Array) || value.length !== 4) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   const number = new DataView(
     value.buffer,
     value.byteOffset,
     value.byteLength,
   ).getFloat32(0, true);
-  if (!Number.isFinite(number)) throw new Error(INVALID_REPLY);
+  if (!Number.isFinite(number)) throw new DynamicFailure('invalidReply');
   return number;
 }
 
@@ -184,7 +191,7 @@ export function enumField<T extends number>(
 ) {
   const value = uintField(fields, id, required);
   if (value === undefined) return undefined;
-  if (!allowed.includes(value as T)) throw new Error(INVALID_REPLY);
+  if (!allowed.includes(value as T)) throw new DynamicFailure('invalidReply');
   return value as T;
 }
 
@@ -193,7 +200,11 @@ const decoder = new TextDecoder('utf-8', {fatal: true});
 export function textField(fields: WireField[], id: number, required: boolean) {
   const value = bytesField(fields, id, required);
   if (value === undefined) return undefined;
-  return decoder.decode(value);
+  try {
+    return decoder.decode(value);
+  } catch {
+    throw new DynamicFailure('invalidReply');
+  }
 }
 
 export function replyPayload(body: Uint8Array, action: number, tag: number) {
@@ -201,10 +212,10 @@ export function replyPayload(body: Uint8Array, action: number, tag: number) {
   const actionField = singleField(reply, 1, 0, true);
   const payload = singleField(reply, tag, 2, true);
   if (actionField?.value !== action || reply.length !== 2) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   if (!(payload?.value instanceof Uint8Array)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   return parseFields(payload.value);
 }

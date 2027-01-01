@@ -1,5 +1,9 @@
 import {expect, test} from 'bun:test';
 import {
+  DYNAMIC_FAILURE_MESSAGES,
+  DynamicFailure,
+} from '../src/utils/dynamic-failure';
+import {
   classifyDynamicFailure,
   createDynamicSession,
   createWebHidPort,
@@ -57,7 +61,7 @@ function fakePort({
   return {port, calls};
 }
 
-test('maps transport failures to typed error messages', () => {
+test('classifies typed failures by code without matching messages', () => {
   expect(
     classifyDynamicFailure(new DOMException('cancelled', 'AbortError')),
   ).toBeUndefined();
@@ -67,21 +71,47 @@ test('maps transport failures to typed error messages', () => {
   expect(dynamicErrorMessage({code: 'noDeviceSelected'})).toBe(
     'No device selected.',
   );
+  expect(classifyDynamicFailure(new DynamicFailure('disconnected'))).toEqual({
+    code: 'disconnected',
+  });
   expect(
     classifyDynamicFailure(new Error('HW-75 Dynamic disconnected.')),
-  ).toEqual({code: 'disconnected'});
+  ).toEqual({message: 'HW-75 Dynamic disconnected.'});
   expect(classifyDynamicFailure(new Error('custom failure'))).toEqual({
     message: 'custom failure',
   });
   expect(
     classifyDynamicFailure(new DOMException('denied', 'NotAllowedError')),
   ).toEqual({code: 'webHidFailed'});
+  expect(
+    classifyDynamicFailure(
+      new DynamicFailure(
+        'unsupportedFeature',
+        'HW-75 Dynamic does not support Knob.',
+      ),
+    ),
+  ).toEqual({message: 'HW-75 Dynamic does not support Knob.'});
 
   for (const [code, message] of Object.entries(DYNAMIC_ERROR_MESSAGES)) {
-    expect(classifyDynamicFailure(new Error(message))).toEqual({
+    const failure = new DynamicFailure(code as DynamicErrorCode);
+    expect(classifyDynamicFailure(failure)).toEqual({
       code: code as DynamicErrorCode,
     });
     expect(dynamicErrorMessage({code: code as DynamicErrorCode})).toBe(message);
+    expect(failure.message).toBe(message);
+  }
+});
+
+test('session error messages match every session failure code', () => {
+  const sessionCodes = Object.keys(DYNAMIC_FAILURE_MESSAGES)
+    .filter((code) => code !== 'unsupportedFeature')
+    .sort();
+  expect(Object.keys(DYNAMIC_ERROR_MESSAGES).sort()).toEqual(sessionCodes);
+  for (const code of sessionCodes) {
+    const key = code as keyof typeof DYNAMIC_FAILURE_MESSAGES;
+    expect(DYNAMIC_ERROR_MESSAGES[key as DynamicErrorCode]).toBe(
+      DYNAMIC_FAILURE_MESSAGES[key],
+    );
   }
 });
 
@@ -169,7 +199,7 @@ test('connect failures abort the session and map errors', async () => {
       'No device selected.',
     ],
     [
-      new Error('Select one available HW-75 Dynamic in normal mode.'),
+      new DynamicFailure('selectDevice'),
       'Select one available HW-75 Dynamic in normal mode.',
     ],
     [new Error('unexpected transport error'), 'unexpected transport error'],
@@ -197,6 +227,47 @@ test('connect failures abort the session and map errors', async () => {
     expect(session.getState().driver).toBeUndefined();
     expect(fake.calls.connect[0].signal.aborted).toBe(true);
   }
+});
+
+test('typed connect failures map by code across the port seam', async () => {
+  const codes: DynamicErrorCode[] = [
+    'noDeviceSelected',
+    'selectDevice',
+    'disconnected',
+    'timedOut',
+    'invalidInterface',
+    'invalidReply',
+    'webHidFailed',
+  ];
+  for (const code of codes) {
+    const fake = fakePort({
+      connect: async () => {
+        throw new DynamicFailure(code);
+      },
+    });
+    const session = createDynamicSession(fake.port);
+    await session.connect();
+
+    expect(session.getState()).toMatchObject({
+      status: 'error',
+      error: DYNAMIC_ERROR_MESSAGES[code],
+      uploading: false,
+    });
+  }
+});
+
+test('AbortError rejection cancels without surfacing a failure', async () => {
+  const fake = fakePort({
+    connect: async () => {
+      throw new DOMException('cancelled', 'AbortError');
+    },
+  });
+  const session = createDynamicSession(fake.port);
+  await session.connect();
+
+  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState().error).toBeUndefined();
+  expect(fake.calls.connect[0].signal.aborted).toBe(true);
 });
 
 test('reconnecting after an error clears the error state', async () => {
@@ -270,7 +341,8 @@ test('session abort reason maps to an error state and releases the driver', asyn
   await session.connect();
   session.setUploading(true);
 
-  fake.calls.connect[0].abort(new Error('HW-75 Dynamic timed out.'));
+  const reason = new DynamicFailure('timedOut');
+  fake.calls.connect[0].abort(reason);
 
   expect(session.getState()).toMatchObject({
     status: 'error',
@@ -279,6 +351,7 @@ test('session abort reason maps to an error state and releases the driver', asyn
   });
   expect(session.getState().driver).toBeUndefined();
   expect(session.getState().signal).toBeUndefined();
+  expect(fake.calls.connect[0].signal.reason).toBe(reason);
 });
 
 test('disconnect clears a connected session without an error', async () => {
@@ -308,6 +381,9 @@ test('disconnect during upload reports the transfer stopped error', async () => 
     error: 'Transfer stopped. Unplug and reconnect the module before retrying.',
   });
   expect(session.getState().driver).toBeUndefined();
+  const reason = fake.calls.connect[0].signal.reason;
+  expect(reason).toBeInstanceOf(DynamicFailure);
+  expect((reason as DynamicFailure).code).toBe('transferStopped');
 });
 
 test('connect resets upload gating', async () => {
@@ -360,7 +436,7 @@ test('resolves the active tab against available capabilities', () => {
   expect(resolveDynamicTab([], 'eink')).toBe('device');
 });
 
-test('WebHID port reports availability and rejects without transport', async () => {
+test('WebHID port reports availability and rejects with typed failures', async () => {
   const port = createWebHidPort(undefined);
   expect(port.available).toBe(false);
   await expect(port.connect(new AbortController())).rejects.toThrow(
@@ -369,4 +445,11 @@ test('WebHID port reports availability and rejects without transport', async () 
   await expect(port.connectGranted(new AbortController())).rejects.toThrow(
     'WebHID failed. Check permission and reconnect the module.',
   );
+  for (const failure of [
+    await port.connect(new AbortController()).catch((error) => error),
+    await port.connectGranted(new AbortController()).catch((error) => error),
+  ]) {
+    expect(failure).toBeInstanceOf(DynamicFailure);
+    expect((failure as DynamicFailure).code).toBe('webHidFailed');
+  }
 });

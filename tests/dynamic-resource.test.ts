@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test';
+import {DynamicFailure} from '../src/utils/dynamic-failure';
 import {
   createDynamicResource,
   errorMessage,
@@ -19,8 +20,11 @@ function deferred<T>() {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test('classifies only plain Error messages and falls back otherwise', () => {
+test('classifies plain Error and typed failure messages and falls back otherwise', () => {
   expect(errorMessage(new Error('plain'), 'fallback')).toBe('plain');
+  expect(errorMessage(new DynamicFailure('disconnected'), 'fallback')).toBe(
+    'HW-75 Dynamic disconnected.',
+  );
   expect(errorMessage(new TypeError('typed'), 'fallback')).toBe('fallback');
   expect(
     errorMessage(new DOMException('aborted', 'AbortError'), 'fallback'),
