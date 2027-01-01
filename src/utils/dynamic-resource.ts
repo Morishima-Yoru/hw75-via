@@ -117,8 +117,6 @@ export type UseDynamicResourceOptions<T> = {
   initialLoading?: boolean;
 };
 
-export const errorMessage = dynamicFailureMessage;
-
 function mergeUpdates<P extends object>(pending: P | undefined, next: P): P {
   return {...pending, ...next};
 }
@@ -165,7 +163,7 @@ function writeQueueOptions<T, P extends object, R>(
     },
     onError: (error) => {
       if (!resource.isAlive()) return;
-      resource.setError(errorMessage(error, options.errorMessage));
+      resource.setError(dynamicFailureMessage(error, options.errorMessage));
     },
   };
 }
@@ -245,7 +243,7 @@ export function createDynamicResource<T>(
     } catch (error) {
       if (token !== loadToken) return;
       if (readSignal()?.aborted) return;
-      setError(errorMessage(error, loadError));
+      setError(dynamicFailureMessage(error, loadError));
     } finally {
       if (token === loadToken) update({loading: false});
     }
@@ -271,7 +269,7 @@ export function createDynamicResource<T>(
       return result;
     } catch (error) {
       if (!isActive() || token !== lifecycle) return undefined;
-      const message = errorMessage(error, runOptions.errorMessage);
+      const message = dynamicFailureMessage(error, runOptions.errorMessage);
       if (runOptions.onError) runOptions.onError(message);
       else setError(message);
       return undefined;

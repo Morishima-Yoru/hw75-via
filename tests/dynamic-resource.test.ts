@@ -1,8 +1,6 @@
 import {expect, test} from 'bun:test';
-import {dynamicFailureMessage} from '../src/utils/dynamic-failure';
 import {
   createDynamicResource,
-  errorMessage,
   type ResourceWriteOptions,
 } from '../src/utils/dynamic-resource';
 import {deferred} from './deferred';
@@ -10,12 +8,6 @@ import {deferred} from './deferred';
 type Patch = {a?: number; b?: number; layerId?: number};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-test('re-exports the shared failure message classifier', () => {
-  expect(errorMessage).toBe(dynamicFailureMessage);
-  expect(errorMessage(new Error('plain'), 'fallback')).toBe('plain');
-  expect(errorMessage(new TypeError('typed'), 'fallback')).toBe('fallback');
-});
 
 test('loads a value and clears a previous error', async () => {
   const resource = createDynamicResource<string>();
