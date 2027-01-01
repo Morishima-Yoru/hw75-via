@@ -17,6 +17,20 @@ export const THEMES = {
       mod: {c: '#3B4252', t: '#88C0D0'},
       accent: {c: '#456488', t: '#ECEFF4'},
     },
+    PROTOLIVIA: {
+      alpha: {
+        c: '#505557',
+        t: '#aeb0b0',
+      },
+      mod: {
+        c: '#6b7173',
+        t: '#aeb0b0',
+      },
+      accent: {
+        c: '#afb0ae',
+        t: '#505557',
+      },
+    },
     OLIVIA_DARK: {
       alpha: {
         c: '#363434',

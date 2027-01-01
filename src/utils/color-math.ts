@@ -3,7 +3,7 @@ import {THEMES} from 'src/utils/themes';
 export const isNordTheme = (themeName: string) => themeName === 'NORD';
 
 export const updateCSSVariables = (themeName: keyof typeof THEMES) => {
-  const selectedTheme = THEMES[themeName] || THEMES['OLIVIA_DARK'];
+  const selectedTheme = THEMES[themeName] || THEMES['PROTOLIVIA'];
   const root = document.documentElement;
 
   if (isNordTheme(themeName)) {
