@@ -7,7 +7,13 @@ import {
   knobPrefEditPatch,
   type KnobModeOption,
 } from 'src/utils/knob-domain';
-import {checkKnobLayerName} from 'src/utils/knob-keycode-format';
+import {
+  commitKnobLayerName,
+  createKnobLayerNameDraft,
+  editKnobLayerName,
+  revertKnobLayerName,
+  type KnobLayerNameDraft,
+} from 'src/utils/knob-naming';
 import {
   DEFAULT_KNOB_ICON,
   knobIconGlyph,
@@ -173,48 +179,40 @@ export function KnobPrefsEditor({
   onQueue,
 }: KnobPrefsEditorProps) {
   const {t} = useTranslation();
-  const [draftName, setDraftName] = useState(pref.layerName ?? '');
-  const [nameError, setNameError] = useState('');
+  const [nameState, setNameState] = useState<KnobLayerNameDraft>(() =>
+    createKnobLayerNameDraft(pref),
+  );
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const {mode, showSteps, showTorque} = knobModeUi(pref.mode);
   const iconGlyph = knobIconGlyph(pref.icon);
   const iconLabel = knobIconLabel(pref.icon ?? DEFAULT_KNOB_ICON) ?? t('Icon');
-  const nameBytes = checkKnobLayerName(draftName).bytes;
+  const nameBytes = nameState.bytes;
 
   useEffect(() => {
-    setDraftName(pref.layerName ?? '');
-    setNameError('');
+    setNameState(createKnobLayerNameDraft(pref));
   }, [pref.layerId, pref.layerName]);
 
-  function nameErrorText(check: ReturnType<typeof checkKnobLayerName>) {
-    if (check.error === 'empty') return t('Name cannot be empty.');
-    if (check.error === 'too-long') {
+  function nameErrorText(error: KnobLayerNameDraft['error'], bytes: number) {
+    if (error === 'empty') return t('Name cannot be empty.');
+    if (error === 'too-long') {
       return t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
-        bytes: check.bytes,
+        bytes,
         max: KNOB_LIMITS.layerNameMaxBytes,
       });
     }
     return '';
   }
 
+  const nameError = nameErrorText(nameState.error, nameState.bytes);
+
   function changeName(value: string) {
-    setDraftName(value);
-    const check = checkKnobLayerName(value);
-    setNameError(check.error === 'too-long' ? nameErrorText(check) : '');
+    setNameState(editKnobLayerName(value));
   }
 
   function commitName() {
-    const check = checkKnobLayerName(draftName);
-    const error = nameErrorText(check);
-    if (error) {
-      setNameError(error);
-      return;
-    }
-    setNameError('');
-    setDraftName(check.name);
-    if (check.name !== (pref.layerName ?? '')) {
-      onQueue(knobPrefEditPatch(pref, {layerName: check.name}), true);
-    }
+    const result = commitKnobLayerName(nameState, pref);
+    setNameState(result.state);
+    if (result.patch) onQueue(result.patch, result.immediate);
   }
 
   return (
@@ -227,7 +225,7 @@ export function KnobPrefsEditor({
           </KnobIconGlyph>
           <NameInput
             type="text"
-            value={draftName}
+            value={nameState.draft}
             disabled={disabled || !pref.active}
             aria-invalid={Boolean(nameError)}
             onChange={(e) => changeName(e.currentTarget.value)}
@@ -238,8 +236,7 @@ export function KnobPrefsEditor({
                 e.currentTarget.blur();
               } else if (e.key === 'Escape') {
                 e.preventDefault();
-                setDraftName(pref.layerName ?? '');
-                setNameError('');
+                setNameState(revertKnobLayerName(pref));
               }
             }}
           />

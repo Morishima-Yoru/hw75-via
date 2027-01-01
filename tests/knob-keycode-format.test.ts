@@ -1,6 +1,5 @@
 import {expect, test} from 'bun:test';
 import {
-  checkKnobLayerName,
   formatKnobKeycode,
   knobKeybindPatch,
 } from '../src/utils/knob-keycode-format';
@@ -121,33 +120,5 @@ test('falls back to an unknown-layer pref when given only a layer id', () => {
   expect(knobKeybindPatch(9, 'keyDown', 0x01)).toEqual({
     ok: false,
     reason: 'unsupportedKeycode',
-  });
-});
-
-test('validates trimmed knob layer name byte length', () => {
-  expect(checkKnobLayerName('')).toEqual({name: '', bytes: 0, error: 'empty'});
-  expect(checkKnobLayerName('   ')).toEqual({
-    name: '',
-    bytes: 0,
-    error: 'empty',
-  });
-  expect(checkKnobLayerName('  Foo  ')).toEqual({
-    name: 'Foo',
-    bytes: 3,
-    error: null,
-  });
-  expect(checkKnobLayerName('a'.repeat(31))).toEqual({
-    name: 'a'.repeat(31),
-    bytes: 31,
-    error: null,
-  });
-  expect(checkKnobLayerName('a'.repeat(32)).error).toBe('too-long');
-  expect(checkKnobLayerName('鍵'.repeat(10) + 'a')).toMatchObject({
-    bytes: 31,
-    error: null,
-  });
-  expect(checkKnobLayerName('鍵'.repeat(11))).toMatchObject({
-    bytes: 33,
-    error: 'too-long',
   });
 });

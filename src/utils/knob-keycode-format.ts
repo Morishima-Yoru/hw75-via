@@ -1,9 +1,6 @@
 import {anyKeycodeToString} from './advanced-keys';
 import {knobPrefEditPatch} from './knob-domain';
-import {knobLayerNameError} from './zmkx-schema';
 import type {KnobPref, KnobPrefUpdate} from './zmkx-types';
-
-const textEncoder = new TextEncoder();
 
 const MOUSE_KEYCODE_NAMES: Record<number, string> = {
   0xcd: 'Mouse ↑',
@@ -104,14 +101,4 @@ export function formatKnobKeycode(
   }
   if (mouseName) return mouseName;
   return `0x${code.toString(16).toUpperCase()}`;
-}
-
-export function checkKnobLayerName(value: string): {
-  name: string;
-  bytes: number;
-  error: ReturnType<typeof knobLayerNameError>;
-} {
-  const name = value.trim();
-  const bytes = textEncoder.encode(name).length;
-  return {name, bytes, error: knobLayerNameError(name, bytes)};
 }

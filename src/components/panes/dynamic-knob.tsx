@@ -16,6 +16,7 @@ import {
   formatKnobKeycode,
   knobKeybindPatch,
 } from 'src/utils/knob-keycode-format';
+import {knobLayerDisplayName} from 'src/utils/knob-naming';
 import type {DynamicDriver, KnobPref} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
@@ -109,13 +110,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   const keyPickerPref = keyPicker
     ? config.prefs.find((pref) => pref.layerId === keyPicker.layerId)
     : undefined;
-  const renderFunctionName = (pref: KnobPref) => {
-    const layerName = pref.layerName?.trim();
-    if (layerName) return layerName;
-    return pref.layerId === 0
-      ? t('Keybind')
-      : `${t('Keybind')} ${pref.layerId + 1}`;
-  };
   const selectPref = (pref: KnobPref) => {
     prefWrites.flush();
     setSelectedId(pref.layerId);
@@ -127,7 +121,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   ) => (
     <KnobFunctionRow
       pref={pref}
-      name={renderFunctionName(pref)}
+      name={knobLayerDisplayName(pref, {keybind: t('Keybind')})}
       selected={selectedLayer === pref.layerId}
       draggable={canDrag}
       disabled={disabled}
