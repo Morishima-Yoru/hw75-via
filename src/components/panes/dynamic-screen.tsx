@@ -8,9 +8,12 @@ import {
 import type {DynamicDriver, ScreenPage} from 'src/utils/zmkx';
 import {
   MIN_ENABLED_SCREEN_PAGES,
+  PAGE_VU,
   isScreenPageLayoutValid,
   packScreenPages,
   resolveCurrentPage,
+  screenPageHint,
+  screenPageLabel,
   splitScreenPages,
 } from 'src/utils/screen-pages';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
@@ -26,22 +29,6 @@ import {
   Select,
   StatusMessage,
 } from './dynamic-ui';
-
-const PAGES: ReadonlyArray<{
-  value: ScreenPage;
-  label: string;
-  hint?: string;
-}> = [
-  {
-    value: 0,
-    label: 'Knob Functions',
-    hint: 'Shows the active layer and knob functions.',
-  },
-  {value: 1, label: 'VU Meter'},
-  {value: 2, label: 'Pet', hint: 'Shows the typing pet.'},
-];
-
-const PAGE_VU: ScreenPage = 1;
 
 const PageCard = styled.div<{
   $current?: boolean;
@@ -110,16 +97,6 @@ type Props = {
   driver: DynamicDriver;
   host: DynamicResourceHost;
 };
-
-function pageLabel(page: ScreenPage) {
-  return (
-    PAGES.find((candidate) => candidate.value === page)?.label ?? `Page ${page}`
-  );
-}
-
-function pageHint(page: ScreenPage) {
-  return PAGES.find((candidate) => candidate.value === page)?.hint ?? '';
-}
 
 export function DynamicScreenTab({driver, host}: Props) {
   const {t} = useTranslation();
@@ -195,7 +172,7 @@ export function DynamicScreenTab({driver, host}: Props) {
           >
             {enabledPages.map((page) => (
               <option key={page} value={page}>
-                {t(pageLabel(page))}
+                {t(screenPageLabel(page))}
               </option>
             ))}
           </Select>
@@ -232,7 +209,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                       ⋮⋮
                     </SplitDragHandle>
                   )}
-                  <PageTitle>{t(pageLabel(page))}</PageTitle>
+                  <PageTitle>{t(screenPageLabel(page))}</PageTitle>
                   {config?.page === page && (
                     <PageMeta>{t('Current')}</PageMeta>
                   )}
@@ -319,7 +296,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                     )}
                   </PageProps>
                 ) : (
-                  pageHint(page) && <Hint>{t(pageHint(page))}</Hint>
+                  screenPageHint(page) && <Hint>{t(screenPageHint(page))}</Hint>
                 )}
               </PageCard>
             )}
@@ -330,7 +307,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                 $dragging={state.dragging}
               >
                 <SplitDragHandle title={t('Drag to enable')}>⋮⋮</SplitDragHandle>
-                <PageTitle>{t(pageLabel(page))}</PageTitle>
+                <PageTitle>{t(screenPageLabel(page))}</PageTitle>
               </DisabledRow>
             )}
           />
