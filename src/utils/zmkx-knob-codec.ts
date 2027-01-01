@@ -1,8 +1,8 @@
 import {
-  KNOB_LIMITS,
   isKnobIcon,
   isValidKnobPpr,
   isValidKnobTorque,
+  knobLayerNameError,
 } from './zmkx-schema';
 import {
   KNOB_FUNCTION_KINDS,
@@ -83,11 +83,11 @@ function updateKnobPrefRequest(pref: KnobPrefUpdate) {
   const payload: number[] = [];
   appendUintField(payload, 1, pref.layerId);
   if (pref.layerName !== undefined) {
-    if (typeof pref.layerName !== 'string' || !pref.layerName.trim()) {
+    if (typeof pref.layerName !== 'string') {
       throw new Error('Invalid knob layer name.');
     }
     const bytes = encoder.encode(pref.layerName);
-    if (!bytes.length || bytes.length > KNOB_LIMITS.layerNameMaxBytes) {
+    if (knobLayerNameError(pref.layerName, bytes.length)) {
       throw new Error('Invalid knob layer name.');
     }
     appendBytesField(payload, 2, bytes);

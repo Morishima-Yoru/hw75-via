@@ -83,7 +83,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
   const stateWrites = useWriteQueue<RgbState, RgbState>({
     send: (next) => driver.rgb.setState(next),
     merge: (_pending, next) => next,
-    isActive: () => alive.current && !signal.aborted,
+    signal,
     onQueue: (next) => setState(next),
     onSuccess: (updated) => setState(updated),
     onError: (err) => {
@@ -95,7 +95,7 @@ export function DynamicRgbTab({driver, signal}: Props) {
     send: (patch) => driver.rgb.setIndicator(patch),
     merge: (pending, next) => ({...(pending ?? {}), ...next}),
     isEmpty: (patch) => Object.keys(patch).length === 0,
-    isActive: () => alive.current && !signal.aborted,
+    signal,
     onQueue: (patch) =>
       setIndicator((previous) => ({...previous, ...patch})),
     onSuccess: (updated) => setIndicator(updated),
@@ -374,7 +374,10 @@ export function DynamicRgbTab({driver, signal}: Props) {
               <AccentRange
                 min={RGB_INDICATOR_LIMITS.brightness.min}
                 max={RGB_INDICATOR_LIMITS.brightness.max}
-                value={indicator?.brightness ?? 0}
+                value={
+                  indicator?.brightness ??
+                  RGB_INDICATOR_LIMITS.brightness.default
+                }
                 disabled={!indicatorOn}
                 onChange={(brightness) => {
                   if (indicatorOn) indicatorWrites.queue({brightness});
@@ -393,9 +396,9 @@ export function DynamicRgbTab({driver, signal}: Props) {
               >
                 <ColorPicker
                   color={toPickerColor(
-                    indicator?.hue ?? 120,
+                    indicator?.hue ?? RGB_INDICATOR_LIMITS.hue.default,
                     indicator?.saturation ??
-                      RGB_INDICATOR_LIMITS.saturation.max,
+                      RGB_INDICATOR_LIMITS.saturation.default,
                   )}
                   setColor={(hue, sat) => {
                     if (!indicatorOn) return;

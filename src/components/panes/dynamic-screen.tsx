@@ -136,7 +136,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
     send: (update) => driver.screen.setConfig(update),
     merge: (pending, next) => ({...(pending ?? {}), ...next}),
     isEmpty: (update) => Object.keys(update).length === 0,
-    isActive: () => alive.current && !signal.aborted,
+    signal,
     onQueue: (update) => {
       setConfig((previous) => (previous ? {...previous, ...update} : previous));
       setError('');
@@ -207,21 +207,17 @@ export function DynamicScreenTab({driver, signal}: Props) {
     nextDisabled: ScreenPage[],
   ) {
     if (!hasPages || !config || layoutBusyRef.current || signal.aborted) return;
-    updates.flush();
-    const version = updates.invalidate();
     layoutBusyRef.current = true;
     setLayoutBusy(true);
     setError('');
     try {
-      const updated = await driver.screen.setConfig({
-        pageOrder: [...nextEnabled, ...nextDisabled],
-        pageDisabled: [...nextDisabled],
-      });
-      if (
-        alive.current &&
-        !signal.aborted &&
-        updates.isCurrent(version)
-      ) {
+      const updated = await updates.runExclusive(() =>
+        driver.screen.setConfig({
+          pageOrder: [...nextEnabled, ...nextDisabled],
+          pageDisabled: [...nextDisabled],
+        }),
+      );
+      if (alive.current && !signal.aborted && updated !== undefined) {
         setConfig(updated);
         setError('');
       }

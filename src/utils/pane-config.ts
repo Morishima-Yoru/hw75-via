@@ -68,7 +68,6 @@ const PANES: PaneConfig[] = [
     icon: faTerminal,
     path: '/console',
     title: 'HID Console',
-    hideCanvas: true,
   },
   {
     key: 'firmware',
@@ -76,7 +75,6 @@ const PANES: PaneConfig[] = [
     icon: firmwareUpdateIcon,
     path: '/firmware',
     title: 'Firmware Update',
-    hideCanvas: true,
   },
   {
     key: 'settings',
@@ -84,7 +82,6 @@ const PANES: PaneConfig[] = [
     icon: faGear,
     path: '/settings',
     title: 'Settings',
-    hideCanvas: true,
   },
   {
     key: 'debug',
@@ -102,5 +99,4 @@ export const paneAllowsWithoutHID = (path: string) =>
   PANES.some((pane) => pane.path === path && pane.allowWithoutHID);
 
 export const paneHidesCanvas = (path: string) =>
-  path === ErrorsPaneConfig.path ||
   PANES.some((pane) => pane.path === path && pane.hideCanvas);

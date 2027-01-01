@@ -1,3 +1,4 @@
+import {featureLabel} from './zmkx-features';
 import {zmkxCodec} from './zmkx-protocol';
 import type {
   DynamicFeature,
@@ -84,9 +85,11 @@ export async function createDynamicDriver({
   const features = new Set(info.features);
   const rawFeatures = new Set(info.rawFeatures);
 
-  function requireFeature(feature: DynamicFeature, label: string) {
+  function requireFeature(feature: DynamicFeature) {
     if (!features.has(feature)) {
-      throw new Error(`HW-75 Dynamic does not support ${label}.`);
+      throw new Error(
+        `HW-75 Dynamic does not support ${featureLabel(feature)}.`,
+      );
     }
   }
 
@@ -97,7 +100,7 @@ export async function createDynamicDriver({
     rawFeatures,
     supports: (feature) => features.has(feature),
     async upload(bits, progress) {
-      requireFeature('eink', 'E-Ink upload');
+      requireFeature('eink');
       const id = crypto.getRandomValues(new Uint32Array(1))[0];
       return exchange(
         zmkxCodec.image.request(id, bits),
@@ -108,7 +111,7 @@ export async function createDynamicDriver({
     },
     motor: {
       async getState() {
-        requireFeature('knob', 'knob motor telemetry');
+        requireFeature('knob');
         return exchange(
           zmkxCodec.motor.getStateRequest(),
           zmkxCodec.motor.readStateReply,
@@ -118,7 +121,7 @@ export async function createDynamicDriver({
     },
     knob: {
       async getConfig() {
-        requireFeature('knob', 'knob configuration');
+        requireFeature('knob');
         return exchange(
           zmkxCodec.knob.getConfigRequest(),
           zmkxCodec.knob.readConfigReply,
@@ -126,7 +129,7 @@ export async function createDynamicDriver({
         );
       },
       async setDemoConfig(config) {
-        requireFeature('knob', 'knob configuration');
+        requireFeature('knob');
         return exchange(
           zmkxCodec.knob.setDemoConfigRequest(config),
           zmkxCodec.knob.readSetConfigReply,
@@ -134,7 +137,7 @@ export async function createDynamicDriver({
         );
       },
       async setLayout(layout) {
-        requireFeature('knobLayout', 'knob layout');
+        requireFeature('knobLayout');
         return exchange(
           zmkxCodec.knob.setLayoutRequest(layout),
           zmkxCodec.knob.readLayoutReply,
@@ -142,7 +145,7 @@ export async function createDynamicDriver({
         );
       },
       async updatePref(pref) {
-        requireFeature('knobPrefs', 'knob preferences');
+        requireFeature('knobPrefs');
         return exchange(
           zmkxCodec.knob.updatePrefRequest(pref),
           zmkxCodec.knob.readPrefReply,
@@ -152,7 +155,7 @@ export async function createDynamicDriver({
     },
     rgb: {
       async getState() {
-        requireFeature('rgb', 'RGB state');
+        requireFeature('rgb');
         return exchange(
           zmkxCodec.rgb.getStateRequest(),
           zmkxCodec.rgb.readStateReply,
@@ -160,7 +163,7 @@ export async function createDynamicDriver({
         );
       },
       async setState(state) {
-        requireFeature('rgb', 'RGB state');
+        requireFeature('rgb');
         return exchange(
           zmkxCodec.rgb.setStateRequest(state),
           zmkxCodec.rgb.readSetStateReply,
@@ -168,7 +171,7 @@ export async function createDynamicDriver({
         );
       },
       async control(command) {
-        requireFeature('rgb', 'RGB control');
+        requireFeature('rgb');
         return exchange(
           zmkxCodec.rgb.controlRequest(command),
           zmkxCodec.rgb.readControlReply,
@@ -176,7 +179,7 @@ export async function createDynamicDriver({
         );
       },
       async getIndicator() {
-        requireFeature('rgbIndicator', 'RGB indicator');
+        requireFeature('rgbIndicator');
         return exchange(
           zmkxCodec.rgb.getIndicatorRequest(),
           zmkxCodec.rgb.readIndicatorReply,
@@ -184,7 +187,7 @@ export async function createDynamicDriver({
         );
       },
       async setIndicator(indicator) {
-        requireFeature('rgbIndicator', 'RGB indicator');
+        requireFeature('rgbIndicator');
         return exchange(
           zmkxCodec.rgb.setIndicatorRequest(indicator),
           zmkxCodec.rgb.readSetIndicatorReply,
@@ -194,7 +197,7 @@ export async function createDynamicDriver({
     },
     screen: {
       async getConfig() {
-        requireFeature('screen', 'screen settings');
+        requireFeature('screen');
         return exchange(
           zmkxCodec.screen.getConfigRequest(),
           zmkxCodec.screen.readConfigReply,
@@ -202,7 +205,7 @@ export async function createDynamicDriver({
         );
       },
       async setConfig(update) {
-        requireFeature('screen', 'screen settings');
+        requireFeature('screen');
         return exchange(
           zmkxCodec.screen.setConfigRequest(update),
           zmkxCodec.screen.readSetConfigReply,
@@ -210,7 +213,7 @@ export async function createDynamicDriver({
         );
       },
       async setVuStyle(id, program) {
-        requireFeature('screenVuStyle', 'VU styles');
+        requireFeature('screenVuStyle');
         return exchange(
           zmkxCodec.screen.setVuStyleRequest(id, program),
           (body) => zmkxCodec.screen.readVuStyleReply(body, id),

@@ -3,14 +3,14 @@ import {SCREEN_PAGES, type ScreenPage} from './zmkx-types';
 export const KNOB_LIMITS = {
   layerNameMaxBytes: 31,
   icon: {min: 0xf101, max: 0xf1b4},
-  ppr: {min: 8, max: 96},
-  torqueLimit: {min: 0, max: 3},
+  ppr: {min: 8, max: 96, default: 24},
+  torqueLimit: {min: 0, max: 3, step: 0.1, default: 0},
 } as const;
 
 export const RGB_INDICATOR_LIMITS = {
-  brightness: {min: 0, max: 255},
-  hue: {min: 0, max: 359},
-  saturation: {min: 0, max: 100},
+  brightness: {min: 0, max: 255, default: 0},
+  hue: {min: 0, max: 359, default: 120},
+  saturation: {min: 0, max: 100, default: 100},
 } as const;
 
 export const SCREEN_LIMITS = {
@@ -25,6 +25,19 @@ type IntRange = {
   readonly min: number;
   readonly max: number;
 };
+
+const textEncoder = new TextEncoder();
+
+export type KnobLayerNameError = 'empty' | 'too-long';
+
+export function knobLayerNameError(
+  value: string,
+  bytes: number,
+): KnobLayerNameError | null {
+  if (!value.trim()) return 'empty';
+  if (bytes > KNOB_LIMITS.layerNameMaxBytes) return 'too-long';
+  return null;
+}
 
 export function isIntegerInRange(
   value: unknown,

@@ -21,6 +21,5 @@ export type {
   ScreenPage,
 } from './zmkx-types';
 export {KNOB_FUNCTION_KINDS} from './zmkx-types';
-export {createDynamicDriver} from './zmkx-driver';
-export type {DynamicDriver, DynamicLink, Exchange} from './zmkx-driver';
+export type {DynamicDriver} from './zmkx-driver';
 export {connectDynamic, connectGrantedDynamic} from './zmkx-webhid';

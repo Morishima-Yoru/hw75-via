@@ -115,6 +115,7 @@ export const NonSuspenseCanvasRouter = () => {
   const showAuthorizeButton = 'hid' in navigator || OVERRIDE_HID_CHECK;
   const hideCanvasScene =
     !showAuthorizeButton ||
+    ['/settings', '/errors', '/console', '/firmware'].includes(path) ||
     paneHidesCanvas(path) ||
     hideDesignScene ||
     hideConfigureScene;

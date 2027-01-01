@@ -96,9 +96,6 @@ type SplitListProps<T> = {
   onCommit: (enabled: T[], disabled: T[]) => void;
 };
 
-type DropTarget =
-  {list: 'enabled'; key?: SplitListKey; after?: boolean} | {list: 'disabled'};
-
 export function SplitList<T>({
   enabled,
   disabled,
@@ -112,7 +109,9 @@ export function SplitList<T>({
   onCommit,
 }: SplitListProps<T>) {
   const [draggingKey, setDraggingKey] = useState<SplitListKey | null>(null);
-  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [dropTarget, setDropTarget] = useState<SplitListDestination | null>(
+    null,
+  );
 
   function resetDrag() {
     setDraggingKey(null);
@@ -159,7 +158,7 @@ export function SplitList<T>({
     event.stopPropagation();
     const rect = event.currentTarget.getBoundingClientRect();
     const after = event.clientY > rect.top + rect.height / 2;
-    setDropTarget({list: 'enabled', key, after});
+    setDropTarget({list: 'enabled', targetKey: key, after});
   }
 
   function dropEnabled(event: DragEvent<HTMLDivElement>, key: SplitListKey) {
@@ -195,7 +194,7 @@ export function SplitList<T>({
     const dropEdge =
       list === 'enabled' &&
       dropTarget?.list === 'enabled' &&
-      dropTarget.key === key
+      dropTarget.targetKey === key
         ? dropTarget.after
           ? 'after'
           : 'before'
@@ -212,7 +211,7 @@ export function SplitList<T>({
     <SplitBoard $two={showDisabled}>
       <SplitColumn
         $dropOver={
-          dropTarget?.list === 'enabled' && dropTarget.key === undefined
+          dropTarget?.list === 'enabled' && dropTarget.targetKey == null
         }
         onDragOver={(event) => {
           if (draggingKey === null || !canDrag) return;

@@ -1,48 +1,20 @@
 import {expect, test} from 'bun:test';
 import {createDynamicDriver, type Exchange} from '../src/utils/zmkx-driver';
 import {zmkxCodec} from '../src/utils/zmkx-protocol';
-
-function pbVarint(value: number) {
-  const bytes: number[] = [];
-  while (value >= 128) {
-    bytes.push((value % 128) | 0x80);
-    value = Math.floor(value / 128);
-  }
-  bytes.push(value);
-  return bytes;
-}
-
-function pbUint(field: number, value: number) {
-  return [...pbVarint(field * 8), ...pbVarint(value)];
-}
-
-function pbBool(field: number, value: boolean) {
-  return pbUint(field, value ? 1 : 0);
-}
-
-function pbBytes(field: number, value: Uint8Array) {
-  const bytes = Array.from(value);
-  return [...pbVarint(field * 8 + 2), ...pbVarint(bytes.length), ...bytes];
-}
-
-function pbText(field: number, value: string) {
-  return pbBytes(field, new TextEncoder().encode(value));
-}
-
-function replyMessage(action: number, tag: number, fields: number[]) {
-  return Uint8Array.from([...pbUint(1, action), ...pbBytes(tag, fields)]);
-}
+import {pbBool, pbBytes, pbText, pbUint, replyBody} from './zmkx-test-helpers';
 
 function versionReply(featureIds: number[]) {
-  return replyMessage(1, 3, [
-    ...pbText(1, 'Z'),
-    ...pbText(2, 'M'),
-    ...pbText(3, 'A'),
-    ...pbBytes(
-      4,
-      featureIds.flatMap((id) => pbBool(id, true)),
-    ),
-  ]);
+  return Uint8Array.from(
+    replyBody(1, 3, [
+      ...pbText(1, 'Z'),
+      ...pbText(2, 'M'),
+      ...pbText(3, 'A'),
+      ...pbBytes(
+        4,
+        featureIds.flatMap((id) => pbBool(id, true)),
+      ),
+    ]),
+  );
 }
 
 function scriptedExchange(replies: Uint8Array[]) {
@@ -57,17 +29,21 @@ function scriptedExchange(replies: Uint8Array[]) {
 }
 
 test('driver probes version and dispatches domain methods through exchange', async () => {
-  const rgbState = replyMessage(6, 6, [
-    ...pbBool(1, true),
-    ...pbBytes(2, [...pbUint(1, 123), ...pbUint(2, 45), ...pbUint(3, 67)]),
-    ...pbUint(3, 2),
-  ]);
-  const screenConfig = replyMessage(13, 11, [
-    ...pbUint(1, 500),
-    ...pbUint(2, 400),
-    ...pbUint(3, 5),
-    ...pbUint(4, 1),
-  ]);
+  const rgbState = Uint8Array.from(
+    replyBody(6, 6, [
+      ...pbBool(1, true),
+      ...pbBytes(2, [...pbUint(1, 123), ...pbUint(2, 45), ...pbUint(3, 67)]),
+      ...pbUint(3, 2),
+    ]),
+  );
+  const screenConfig = Uint8Array.from(
+    replyBody(13, 11, [
+      ...pbUint(1, 500),
+      ...pbUint(2, 400),
+      ...pbUint(3, 5),
+      ...pbUint(4, 1),
+    ]),
+  );
   const scripted = scriptedExchange([
     versionReply([1, 10]),
     rgbState,
@@ -121,19 +97,17 @@ test('driver rejects unsupported features before touching exchange', async () =>
 
   expect([...driver.features]).toEqual([]);
   await expect(driver.motor.getState()).rejects.toThrow(
-    'does not support knob motor telemetry',
+    'does not support Knob',
   );
   await expect(
     driver.knob.updatePref({layerId: 0, active: true}),
-  ).rejects.toThrow('does not support knob preferences');
-  await expect(driver.rgb.getState()).rejects.toThrow(
-    'does not support RGB state',
-  );
+  ).rejects.toThrow('does not support Knob preferences');
+  await expect(driver.rgb.getState()).rejects.toThrow('does not support RGB');
   await expect(driver.screen.setConfig({page: 1})).rejects.toThrow(
-    'does not support screen settings',
+    'does not support Screen',
   );
   await expect(driver.upload(new Uint8Array(4736))).rejects.toThrow(
-    'does not support E-Ink upload',
+    'does not support E-Ink',
   );
   expect(scripted.requests).toHaveLength(1);
 });

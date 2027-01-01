@@ -1,10 +1,10 @@
 import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {isKeybindKeycode} from 'src/utils/keybind-keycode';
+import {isKeybindKeycode} from 'src/utils/knob-keycode-format';
 import {KNOB_ICONS} from 'src/utils/knob-icons';
 import {KeycodePane} from './configure-panes/keycode';
-import {SmallButton} from './dynamic-ui';
+import {KnobIconGlyph, SmallButton} from './dynamic-ui';
 
 const PickerOverlay = styled.div`
   position: fixed;
@@ -68,15 +68,6 @@ const IconPickerGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: 8px;
-`;
-
-const PickerIconGlyph = styled.span<{$size?: number}>`
-  display: inline-block;
-  font-family: 'HW75 Icons';
-  font-size: ${({$size}) => $size ?? 18}px;
-  line-height: 1;
-  font-style: normal;
-  font-weight: normal;
 `;
 
 const IconChoice = styled.button<{$active?: boolean}>`
@@ -218,9 +209,9 @@ export function IconPickerModal({
                   .toUpperCase()})`}
                 onClick={() => onSelect(icon.codepoint)}
               >
-                <PickerIconGlyph $size={22} aria-hidden="true">
+                <KnobIconGlyph $size={22} aria-hidden="true">
                   {String.fromCodePoint(icon.codepoint)}
-                </PickerIconGlyph>
+                </KnobIconGlyph>
                 <span>{icon.label}</span>
               </IconChoice>
             ))}

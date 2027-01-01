@@ -15,6 +15,7 @@ import {
   Checkbox,
   Field,
   FieldBody,
+  KnobIconGlyph,
   Range,
   Segmented,
   SmallButton,
@@ -56,15 +57,6 @@ const FunctionButtonContent = styled.span`
   display: inline-flex;
   gap: 6px;
   align-items: center;
-`;
-
-const IconGlyph = styled.span<{$size?: number}>`
-  display: inline-block;
-  font-family: 'HW75 Icons';
-  font-size: ${({$size}) => $size ?? 18}px;
-  line-height: 1;
-  font-style: normal;
-  font-weight: normal;
 `;
 
 const FunctionRow = styled.div<{
@@ -171,7 +163,9 @@ export function KnobFunctionRow({
           onClick={onSelect}
         >
           <FunctionButtonContent>
-            <IconGlyph aria-hidden="true">{knobIconGlyph(pref.icon)}</IconGlyph>
+            <KnobIconGlyph aria-hidden="true">
+              {knobIconGlyph(pref.icon)}
+            </KnobIconGlyph>
             <span>{name}</span>
           </FunctionButtonContent>
         </SmallButton>
@@ -213,32 +207,28 @@ export function KnobPrefsEditor({
     setNameError('');
   }, [pref.layerId, pref.layerName]);
 
+  function nameErrorText(check: ReturnType<typeof checkKnobLayerName>) {
+    if (check.error === 'empty') return t('Name cannot be empty.');
+    if (check.error === 'too-long') {
+      return t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
+        bytes: check.bytes,
+        max: KNOB_LIMITS.layerNameMaxBytes,
+      });
+    }
+    return '';
+  }
+
   function changeName(value: string) {
     setDraftName(value);
     const check = checkKnobLayerName(value);
-    setNameError(
-      check.error === 'too-long'
-        ? t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
-            bytes: check.bytes,
-            max: KNOB_LIMITS.layerNameMaxBytes,
-          })
-        : '',
-    );
+    setNameError(check.error === 'too-long' ? nameErrorText(check) : '');
   }
 
   function commitName() {
     const check = checkKnobLayerName(draftName);
-    if (check.error === 'empty') {
-      setNameError(t('Name cannot be empty.'));
-      return;
-    }
-    if (check.error === 'too-long') {
-      setNameError(
-        t('Name is too long ({{bytes}}/{{max}} UTF-8 bytes).', {
-          bytes: check.bytes,
-          max: KNOB_LIMITS.layerNameMaxBytes,
-        }),
-      );
+    const error = nameErrorText(check);
+    if (error) {
+      setNameError(error);
       return;
     }
     setNameError('');
@@ -256,9 +246,9 @@ export function KnobPrefsEditor({
       <Field>
         <span>{t('Name')}</span>
         <FieldBody>
-          <IconGlyph $size={20} aria-hidden="true">
+          <KnobIconGlyph $size={20} aria-hidden="true">
             {iconGlyph}
-          </IconGlyph>
+          </KnobIconGlyph>
           <NameInput
             type="text"
             value={draftName}
@@ -292,7 +282,7 @@ export function KnobPrefsEditor({
             onClick={() => setIconPickerOpen(true)}
           >
             <FunctionButtonContent>
-              <IconGlyph aria-hidden="true">{iconGlyph}</IconGlyph>
+              <KnobIconGlyph aria-hidden="true">{iconGlyph}</KnobIconGlyph>
               <span>{iconLabel}</span>
             </FunctionButtonContent>
           </SmallButton>
@@ -364,7 +354,7 @@ export function KnobPrefsEditor({
             <Range
               min={KNOB_LIMITS.ppr.min}
               max={KNOB_LIMITS.ppr.max}
-              value={pref.ppr ?? 24}
+              value={pref.ppr ?? KNOB_LIMITS.ppr.default}
               disabled={disabled || !pref.active}
               onChange={(e) =>
                 onQueue({
@@ -374,7 +364,7 @@ export function KnobPrefsEditor({
                 })
               }
             />
-            <output>{pref.ppr ?? 24}</output>
+            <output>{pref.ppr ?? KNOB_LIMITS.ppr.default}</output>
           </FieldBody>
         </Field>
       )}
@@ -385,8 +375,8 @@ export function KnobPrefsEditor({
             <Range
               min={KNOB_LIMITS.torqueLimit.min}
               max={KNOB_LIMITS.torqueLimit.max}
-              step={0.1}
-              value={pref.torqueLimit ?? 0}
+              step={KNOB_LIMITS.torqueLimit.step}
+              value={pref.torqueLimit ?? KNOB_LIMITS.torqueLimit.default}
               disabled={disabled || !pref.active}
               onChange={(e) =>
                 onQueue({
@@ -396,7 +386,9 @@ export function KnobPrefsEditor({
                 })
               }
             />
-            <output>{(pref.torqueLimit ?? 0).toFixed(1)}</output>
+            <output>
+              {(pref.torqueLimit ?? KNOB_LIMITS.torqueLimit.default).toFixed(1)}
+            </output>
           </FieldBody>
         </Field>
       )}

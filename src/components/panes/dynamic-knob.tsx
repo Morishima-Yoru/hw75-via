@@ -2,8 +2,10 @@ import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
-import {formatKnobKeycode} from 'src/utils/knob-keycode-format';
-import {isKeybindKeycode} from 'src/utils/keybind-keycode';
+import {
+  formatKnobKeycode,
+  isKeybindKeycode,
+} from 'src/utils/knob-keycode-format';
 import {useWriteQueue} from 'src/utils/write-queue';
 import {
   type DynamicDriver,
@@ -17,7 +19,7 @@ import {
   knobModeOptions,
 } from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
-import {SplitList} from './dynamic-split-list';
+import {SplitList, type SplitListItemState} from './dynamic-split-list';
 import {
   ErrorMessage,
   Field,
@@ -110,8 +112,8 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   const prefWrites = useWriteQueue<KnobPrefUpdate, KnobPref>({
     send: (patch) => driver.knob.updatePref(patch),
     merge: (pending, next) => (pending ? {...pending, ...next} : next),
-    flushBefore: (pending, next) => pending.layerId !== next.layerId,
-    isActive: () => alive.current && !signal.aborted,
+    shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
+    signal,
     onQueue: (patch) => applyLocalPref(patch),
     onSuccess: (updated) => mergePref(updated),
     onError: (err) => {
@@ -232,6 +234,24 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     prefWrites.flush();
     setSelectedId(pref.layerId);
   };
+  const renderPrefRow = (
+    pref: KnobPref,
+    state: SplitListItemState,
+    disabled = false,
+  ) => (
+    <KnobFunctionRow
+      pref={pref}
+      name={renderFunctionName(pref)}
+      selected={selectedLayer === pref.layerId}
+      draggable={canDrag}
+      disabled={disabled}
+      dragging={state.dragging}
+      dropEdge={state.dropEdge}
+      dragProps={state.dragProps}
+      showDragHandle={hasLayout}
+      onSelect={() => selectPref(pref)}
+    />
+  );
 
   return (
     <div style={{display: 'grid', gap: '16px'}}>
@@ -262,32 +282,10 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
                     onCommit={(nextEnabled, nextDisabled) => {
                       void applyLayout(nextEnabled, nextDisabled);
                     }}
-                    renderEnabled={(pref, state) => (
-                      <KnobFunctionRow
-                        pref={pref}
-                        name={renderFunctionName(pref)}
-                        selected={selectedLayer === pref.layerId}
-                        draggable={canDrag}
-                        dragging={state.dragging}
-                        dropEdge={state.dropEdge}
-                        dragProps={state.dragProps}
-                        showDragHandle={hasLayout}
-                        onSelect={() => selectPref(pref)}
-                      />
-                    )}
-                    renderDisabled={(pref, state) => (
-                      <KnobFunctionRow
-                        pref={pref}
-                        name={renderFunctionName(pref)}
-                        selected={selectedLayer === pref.layerId}
-                        draggable={canDrag}
-                        disabled
-                        dragging={state.dragging}
-                        dragProps={state.dragProps}
-                        showDragHandle={hasLayout}
-                        onSelect={() => selectPref(pref)}
-                      />
-                    )}
+                    renderEnabled={(pref, state) => renderPrefRow(pref, state)}
+                    renderDisabled={(pref, state) =>
+                      renderPrefRow(pref, state, true)
+                    }
                   />
                   <Hint>
                     {t(

@@ -46,7 +46,7 @@ export function DynamicSettingsTab({driver, signal}: Props) {
     send: (update) => driver.screen.setConfig(update),
     merge: (pending, next) => ({...(pending ?? {}), ...next}),
     isEmpty: (update) => Object.keys(update).length === 0,
-    isActive: () => alive.current && !signal.aborted,
+    signal,
     onQueue: (update) => {
       setConfig((previous) => (previous ? {...previous, ...update} : previous));
       setError('');

@@ -44,13 +44,24 @@ const {
   },
 } = zmkxCodec;
 import {VU_STYLES} from './vu-styles';
-import {isKeybindKeycode} from './keybind-keycode';
+import {isKnobIcon} from './zmkx-schema';
 import {
   DEFAULT_KNOB_ICON,
   KNOB_ICONS,
-  isKnobIcon,
   knobIconLabel,
 } from './knob-icons';
+import {isKeybindKeycode} from './knob-keycode-format';
+import {
+  pbBool,
+  pbBytes,
+  pbDelimited,
+  pbFloat,
+  pbText,
+  pbUint,
+  pbVarint,
+  replyBody,
+  replyMessage,
+} from '../../tests/zmkx-test-helpers';
 
 const frame = new Uint8Array(4736);
 const version = [
@@ -62,51 +73,6 @@ function packet(payload) {
   bytes[1] = payload.length;
   bytes.set(payload, 2);
   return new DataView(bytes.buffer, 1, 63);
-}
-
-function pbVarint(value) {
-  const bytes = [];
-  while (value >= 128) {
-    bytes.push((value % 128) | 0x80);
-    value = Math.floor(value / 128);
-  }
-  bytes.push(value);
-  return bytes;
-}
-
-function pbUint(field, value) {
-  return [...pbVarint(field * 8), ...pbVarint(value)];
-}
-
-function pbBool(field, value) {
-  return pbUint(field, value ? 1 : 0);
-}
-
-function pbBytes(field, value) {
-  const bytes = Array.from(value);
-  return [...pbVarint(field * 8 + 2), ...pbVarint(bytes.length), ...bytes];
-}
-
-function pbText(field, value) {
-  return pbBytes(field, new TextEncoder().encode(value));
-}
-
-function pbFloat(field, value) {
-  const bytes = new Uint8Array(4);
-  new DataView(bytes.buffer).setFloat32(0, value, true);
-  return [...pbVarint(field * 8 + 5), ...bytes];
-}
-
-function pbDelimited(fields) {
-  return [...pbVarint(fields.length), ...fields];
-}
-
-function replyBody(action, tag, fields) {
-  return [...pbUint(1, action), ...pbBytes(tag, fields)];
-}
-
-function replyMessage(action, tag, fields) {
-  return pbDelimited(replyBody(action, tag, fields));
 }
 
 const fullVersion = replyMessage(1, 3, [

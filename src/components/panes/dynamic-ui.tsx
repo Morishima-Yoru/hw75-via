@@ -142,6 +142,15 @@ export const Segmented = styled.div`
   flex-wrap: wrap;
 `;
 
+export const KnobIconGlyph = styled.span<{$size?: number}>`
+  display: inline-block;
+  font-family: 'HW75 Icons';
+  font-size: ${({$size}) => $size ?? 18}px;
+  line-height: 1;
+  font-style: normal;
+  font-weight: normal;
+`;
+
 export const SmallButton = styled.button<{$active?: boolean}>`
   min-width: 34px;
   height: 32px;

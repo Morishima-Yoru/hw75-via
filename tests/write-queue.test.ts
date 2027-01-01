@@ -1,5 +1,8 @@
 import {expect, test} from 'bun:test';
-import {createWriteQueue} from '../src/utils/write-queue';
+import {
+  createWriteQueue,
+  type WriteQueueOptions,
+} from '../src/utils/write-queue';
 
 type Patch = {a?: number; b?: number; layerId?: number};
 
@@ -24,7 +27,6 @@ test('coalesces queued patches and sends them after the delay', async () => {
       return {...pending, applied: 1} as Patch;
     },
     merge: (pending, next) => ({...(pending ?? {}), ...next}),
-    isActive: () => true,
     onSuccess: (result) => results.push(result),
     onError: () => {
       throw new Error('unexpected write error');
@@ -50,7 +52,6 @@ test('flushes immediately and skips empty patches', () => {
     },
     merge: (pending, next) => ({...(pending ?? {}), ...next}),
     isEmpty: (pending) => Object.keys(pending).length === 0,
-    isActive: () => true,
     onSuccess: () => {},
     onError: () => {},
     delayMs: 50,
@@ -72,7 +73,6 @@ test('ignores a stale response after a newer write is queued', async () => {
   const queue = createWriteQueue<Patch, Patch>({
     send: () => (call++ === 0 ? first.promise : second.promise),
     merge: (_pending, next) => next,
-    isActive: () => true,
     onSuccess: (result) => successes.push(result),
     onError: () => {},
   });
@@ -97,8 +97,7 @@ test('flushes the pending patch before switching knob layer', () => {
       return pending;
     },
     merge: (pending, next) => (pending ? {...pending, ...next} : next),
-    flushBefore: (pending, next) => pending.layerId !== next.layerId,
-    isActive: () => true,
+    shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
     onSuccess: () => {},
     onError: () => {},
     delayMs: 50,
@@ -113,7 +112,7 @@ test('flushes the pending patch before switching knob layer', () => {
   ]);
 });
 
-test('invalidate drops pending and in-flight writes and tracks the version', async () => {
+test('invalidate drops pending and in-flight writes', async () => {
   const request = deferred<Patch>();
   const sent: Patch[] = [];
   const successes: Patch[] = [];
@@ -123,7 +122,6 @@ test('invalidate drops pending and in-flight writes and tracks the version', asy
       return request.promise;
     },
     merge: (_pending, next) => next,
-    isActive: () => true,
     onSuccess: (result) => successes.push(result),
     onError: () => {},
     delayMs: 5,
@@ -135,14 +133,106 @@ test('invalidate drops pending and in-flight writes and tracks the version', asy
   expect(sent).toEqual([]);
 
   queue.queue({a: 2}, true);
-  const version = queue.invalidate();
-  expect(queue.isCurrent(version)).toBe(true);
+  queue.invalidate();
 
   request.resolve({a: 2});
   await sleep(0);
   expect(successes).toEqual([]);
+});
 
-  queue.queue({a: 3});
-  expect(queue.isCurrent(version)).toBe(false);
-  queue.invalidate();
+test('aborted signal suppresses sends and callbacks', async () => {
+  const controller = new AbortController();
+  const sent: Patch[] = [];
+  const successes: Patch[] = [];
+  const errors: unknown[] = [];
+  const request = deferred<Patch>();
+  const queue = createWriteQueue<Patch, Patch>({
+    send: (pending) => {
+      sent.push(pending);
+      return pending.a === 1
+        ? request.promise
+        : Promise.reject(new Error('unexpected write'));
+    },
+    merge: (_pending, next) => next,
+    signal: controller.signal,
+    onSuccess: (result) => successes.push(result),
+    onError: (error) => errors.push(error),
+  });
+
+  queue.queue({a: 1}, true);
+  controller.abort();
+  request.resolve({a: 1});
+  await sleep(0);
+  queue.queue({a: 2}, true);
+  await sleep(0);
+
+  expect(sent).toEqual([{a: 1}]);
+  expect(successes).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('reads delayMs when scheduling each timer', async () => {
+  const sent: Patch[] = [];
+  const options: WriteQueueOptions<Patch, Patch> = {
+    send: async (pending) => {
+      sent.push(pending);
+      return pending;
+    },
+    merge: (_pending, next) => next,
+    onSuccess: () => {},
+    onError: () => {},
+    delayMs: 1000,
+  };
+  const queue = createWriteQueue(options);
+  options.delayMs = 5;
+
+  queue.queue({a: 1});
+  await sleep(20);
+  expect(sent).toEqual([{a: 1}]);
+});
+
+test('runExclusive flushes pending, returns current results, and drops stale or aborted ones', async () => {
+  const sent: Patch[] = [];
+  const queue = createWriteQueue<Patch, Patch>({
+    send: async (pending) => {
+      sent.push(pending);
+      return pending;
+    },
+    merge: (pending, next) => ({...(pending ?? {}), ...next}),
+    onSuccess: () => {},
+    onError: () => {},
+    delayMs: 50,
+  });
+
+  queue.queue({a: 1});
+  const result = await queue.runExclusive(async () => {
+    expect(sent).toEqual([{a: 1}]);
+    return {b: 2};
+  });
+  expect(result).toEqual({b: 2});
+
+  const pending = deferred<Patch>();
+  const exclusive = queue.runExclusive(() => pending.promise);
+  queue.queue({a: 3}, true);
+  pending.resolve({a: 99});
+  expect(await exclusive).toBeUndefined();
+  expect(sent).toEqual([{a: 1}, {a: 3}]);
+
+  await expect(
+    queue.runExclusive(() => Promise.reject(new Error('boom'))),
+  ).rejects.toThrow('boom');
+
+  const controller = new AbortController();
+  const aborted = createWriteQueue<Patch, Patch>({
+    send: async (pending) => pending,
+    merge: (_pending, next) => next,
+    signal: controller.signal,
+    onSuccess: () => {},
+    onError: () => {},
+  });
+  const never = deferred<Patch>();
+  const waiting = aborted.runExclusive(() => never.promise);
+  controller.abort();
+  never.reject(new Error('aborted'));
+  expect(await waiting).toBeUndefined();
 });

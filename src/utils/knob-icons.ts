@@ -63,8 +63,6 @@ export const KNOB_ICONS: readonly KnobIcon[] = ICON_LABELS.map(
   }),
 );
 
-export {isKnobIcon};
-
 export function knobIconLabel(codepoint: number) {
   return isKnobIcon(codepoint)
     ? KNOB_ICONS[codepoint - KNOB_LIMITS.icon.min].label
