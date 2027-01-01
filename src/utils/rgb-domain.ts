@@ -225,6 +225,42 @@ export function applyRgbIndicatorPatch(
   return {...previous, ...patch};
 }
 
+export type RgbData = {
+  state?: RgbState;
+  indicator?: RgbIndicator;
+};
+
+export function withRgbState(
+  data: RgbData | undefined,
+  state: RgbState,
+): RgbData {
+  return {...(data ?? {}), state};
+}
+
+export function applyRgbStateToData(
+  data: RgbData | undefined,
+  patch: RgbStatePatch,
+): RgbData {
+  return withRgbState(data, applyRgbStatePatch(data?.state, patch));
+}
+
+export function withRgbIndicator(
+  data: RgbData | undefined,
+  indicator: RgbIndicator,
+): RgbData {
+  return {...(data ?? {}), indicator};
+}
+
+export function applyRgbIndicatorToData(
+  data: RgbData | undefined,
+  patch: RgbIndicator,
+): RgbData {
+  return {
+    ...(data ?? {}),
+    indicator: applyRgbIndicatorPatch(data?.indicator, patch),
+  };
+}
+
 export type RgbIndicatorView = {
   readonly on: boolean;
   readonly brightness: number;

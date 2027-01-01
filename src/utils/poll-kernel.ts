@@ -1,4 +1,5 @@
 export type PollKernelScheduler = {
+  // interval mode expects a repeating timer; successor mode expects a one-shot timer.
   set(callback: () => void, delayMs: number): unknown;
   clear(handle: unknown): void;
 };

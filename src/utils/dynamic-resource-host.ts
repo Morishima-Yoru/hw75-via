@@ -4,11 +4,15 @@ import {
   type DynamicResource,
   type ResourceLoader,
 } from './dynamic-resource';
-import {applyKnobPrefPatch, mergeKnobPref, updateKnobPref} from './knob-domain';
+import {applyKnobPrefUpdate, mergeKnobPrefUpdate} from './knob-domain';
 import {
-  applyRgbIndicatorPatch,
+  applyRgbIndicatorToData,
   applyRgbStatePatch,
+  applyRgbStateToData,
   mergeRgbStatePatches,
+  withRgbIndicator,
+  withRgbState,
+  type RgbData,
   type RgbStatePatch,
 } from './rgb-domain';
 import {createScreenSync, type ScreenSyncOptions} from './screen-sync';
@@ -25,10 +29,7 @@ import type {
 } from './zmkx';
 import type {WriteQueue} from './write-queue';
 
-export type RgbData = {
-  state?: RgbState;
-  indicator?: RgbIndicator;
-};
+export type {RgbData} from './rgb-domain';
 
 export type HostResource<T> = {
   readonly resource: DynamicResource<T>;
@@ -159,14 +160,8 @@ export function createDynamicResourceHost({
     send: (patch) => driver.knob.updatePref(patch),
     key: (patch) => patch.layerId,
     shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
-    optimistic: (config, patch) =>
-      updateKnobPref(config, patch.layerId, (pref) =>
-        applyKnobPrefPatch(pref, patch),
-      ),
-    confirmed: (config, updated) =>
-      updateKnobPref(config, updated.layerId, (pref) =>
-        mergeKnobPref(pref, updated),
-      ),
+    optimistic: (config, patch) => applyKnobPrefUpdate(config, patch),
+    confirmed: (config, updated) => mergeKnobPrefUpdate(config, updated),
     errorMessage: 'Cannot update knob preferences.',
   });
 
@@ -175,13 +170,12 @@ export function createDynamicResourceHost({
     loader: hasRgb
       ? async (context) => {
           const nextState = await driver.rgb.getState();
-          context.setValue((value) => ({...(value ?? {}), state: nextState}));
+          context.setValue((value) => withRgbState(value, nextState));
           if (hasRgbIndicator) {
             const nextIndicator = await driver.rgb.getIndicator();
-            context.setValue((value) => ({
-              ...(value ?? {}),
-              indicator: nextIndicator,
-            }));
+            context.setValue((value) =>
+              withRgbIndicator(value, nextIndicator),
+            );
           }
         }
       : undefined,
@@ -193,24 +187,15 @@ export function createDynamicResourceHost({
         applyRgbStatePatch(rgbBase.resource.value?.state, patch),
       ),
     merge: mergeRgbStatePatches,
-    optimistic: (value, patch) => ({
-      ...(value ?? {}),
-      state: applyRgbStatePatch(value?.state, patch),
-    }),
-    confirmed: (value, updated) => ({...(value ?? {}), state: updated}),
+    optimistic: (value, patch) => applyRgbStateToData(value, patch),
+    confirmed: (value, updated) => withRgbState(value, updated),
     errorMessage: 'Cannot update RGB lighting.',
   });
   const rgbIndicatorWrites = rgbBase.resource.write<RgbIndicator, RgbIndicator>(
     {
       send: (patch) => driver.rgb.setIndicator(patch),
-      optimistic: (value, patch) => ({
-        ...(value ?? {}),
-        indicator: applyRgbIndicatorPatch(value?.indicator, patch),
-      }),
-      confirmed: (value, updated) => ({
-        ...(value ?? {}),
-        indicator: applyRgbIndicatorPatch(value?.indicator, updated),
-      }),
+      optimistic: (value, patch) => applyRgbIndicatorToData(value, patch),
+      confirmed: (value, updated) => applyRgbIndicatorToData(value, updated),
       errorMessage: 'Cannot update RGB indicator.',
     },
   );
@@ -228,7 +213,7 @@ export function createDynamicResourceHost({
     return rgbControlOperation.run(() => driver.rgb.control(command), {
       apply: (value, updated) => {
         rgbStateWrites.invalidate();
-        return {...(value ?? {}), state: updated};
+        return withRgbState(value, updated);
       },
     });
   }

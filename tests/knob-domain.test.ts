@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test';
 import {
   applyKnobPrefPatch,
+  applyKnobPrefUpdate,
   KNOB_MODE_IDS,
   KNOB_PREF_FIELD_IDS,
   KNOB_PREF_PATCH_FIELDS,
@@ -10,6 +11,7 @@ import {
   knobPrefActivePatch,
   knobPrefEditPatch,
   mergeKnobPref,
+  mergeKnobPrefUpdate,
   type KnobPrefEdit,
   packKnobLayout,
   splitKnobPrefs,
@@ -133,6 +135,56 @@ test('updates only the matching knob prefs layer and preserves order', () => {
   expect(unchanged?.prefs[2]).toBe(config.prefs[2]);
 
   expect(updateKnobPref(undefined, 1, (pref) => pref)).toBeUndefined();
+});
+
+test('applies knob patch and confirmed reply through domain container helpers', () => {
+  const config: KnobConfig = {
+    demo: false,
+    mode: 2,
+    prefs: [
+      {layerId: 3, active: true, ppr: 24},
+      {layerId: 1, active: false, ppr: 12, layerName: 'Media', icon: 0xf1ae},
+    ],
+  };
+
+  const patched = applyKnobPrefUpdate(config, {
+    layerId: 1,
+    active: true,
+    layerName: '',
+  });
+  expect(patched).toEqual({
+    ...config,
+    prefs: [
+      config.prefs[0],
+      {
+        layerId: 1,
+        active: true,
+        ppr: 12,
+        layerName: '',
+        icon: 0xf1ae,
+      },
+    ],
+  });
+
+  const confirmed = mergeKnobPrefUpdate(patched, {
+    layerId: 1,
+    active: true,
+    layerName: 'Renamed',
+  });
+  expect(confirmed).toEqual({
+    ...config,
+    prefs: [
+      config.prefs[0],
+      {
+        layerId: 1,
+        active: true,
+        ppr: 12,
+        layerName: 'Renamed',
+        icon: 0xf1ae,
+      },
+    ],
+  });
+  expect(mergeKnobPrefUpdate(undefined, {layerId: 1, active: true})).toBeUndefined();
 });
 
 test('splits knob prefs by disabled and packs layout order', () => {

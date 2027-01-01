@@ -2,7 +2,9 @@ import {expect, test} from 'bun:test';
 import {
   applyRgbColorPatch,
   applyRgbIndicatorPatch,
+  applyRgbIndicatorToData,
   applyRgbStatePatch,
+  applyRgbStateToData,
   fromPickerColor,
   isValidRgbColor,
   mergeRgbStatePatches,
@@ -13,6 +15,9 @@ import {
   rgbEffectOptions,
   rgbIndicatorView,
   toPickerColor,
+  withRgbIndicator,
+  withRgbState,
+  type RgbData,
   type RgbStatePatch,
 } from '../src/utils/rgb-domain';
 import type {RgbEffect, RgbState} from '../src/utils/zmkx';
@@ -192,6 +197,39 @@ test('merges RGB state patches keeping pending values as the base', () => {
 
   const withoutColor = mergeRgbStatePatches({on: true}, {effect: 2});
   expect('color' in withoutColor).toBe(false);
+});
+
+test('composes RGB data containers through domain helpers', () => {
+  const state: RgbState = {on: true, color: {h: 10, s: 20, b: 30}, effect: 1};
+  const indicator = {
+    enable: true,
+    brightness: 60,
+    hue: 120,
+    saturation: 100,
+    effect: 1 as const,
+  };
+
+  const loadedState = withRgbState(undefined, state);
+  expect(loadedState).toEqual({state});
+
+  const patchedState: RgbData = applyRgbStateToData(loadedState, {
+    color: {h: 200},
+  });
+  expect(patchedState).toEqual({
+    state: {on: true, color: {h: 200, s: 20, b: 30}, effect: 1},
+  });
+
+  const loadedIndicator = withRgbIndicator(patchedState, indicator);
+  expect(loadedIndicator).toEqual({...patchedState, indicator});
+
+  const patchedIndicator = applyRgbIndicatorToData(loadedIndicator, {
+    enable: false,
+    brightness: 20,
+  });
+  expect(patchedIndicator).toEqual({
+    state: patchedState.state,
+    indicator: {...indicator, enable: false, brightness: 20},
+  });
 });
 
 test('merged RGB state patches compose like sequential apply calls', () => {

@@ -168,6 +168,24 @@ export function updateKnobPref(
   };
 }
 
+export function applyKnobPrefUpdate(
+  config: KnobConfig | undefined,
+  patch: KnobPrefUpdate,
+): KnobConfig | undefined {
+  return updateKnobPref(config, patch.layerId, (pref) =>
+    applyKnobPrefPatch(pref, patch),
+  );
+}
+
+export function mergeKnobPrefUpdate(
+  config: KnobConfig | undefined,
+  updated: KnobPref,
+): KnobConfig | undefined {
+  return updateKnobPref(config, updated.layerId, (pref) =>
+    mergeKnobPref(pref, updated),
+  );
+}
+
 export function splitKnobPrefs(prefs: readonly KnobPref[]): {
   enabled: KnobPref[];
   disabled: KnobPref[];

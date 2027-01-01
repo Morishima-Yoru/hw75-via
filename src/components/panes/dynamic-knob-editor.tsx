@@ -212,7 +212,7 @@ export function KnobPrefsEditor({
   function commitName() {
     const result = commitKnobLayerName(nameState, pref);
     setNameState(result.state);
-    if (result.patch) onQueue(result.patch, result.immediate);
+    if (result.status === 'saved') onQueue(result.patch, result.immediate);
   }
 
   return (
