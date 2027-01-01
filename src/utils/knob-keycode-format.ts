@@ -1,5 +1,7 @@
 import {anyKeycodeToString} from './advanced-keys';
+import {knobPrefEditPatch} from './knob-domain';
 import {knobLayerNameError} from './zmkx-schema';
+import type {KnobPref, KnobPrefUpdate} from './zmkx-types';
 
 const textEncoder = new TextEncoder();
 
@@ -56,6 +58,32 @@ export function isKeybindKeycode(code: number) {
     return true;
   }
   return SUPPORTED_CONSUMER_CODES.has(base);
+}
+
+export type KnobKeybindField = 'keyUp' | 'keyDown';
+
+export type KnobKeybindPatchResult =
+  | {ok: true; patch: KnobPrefUpdate; immediate: true}
+  | {ok: false; reason: 'unsupportedKeycode'};
+
+export function knobKeybindPatch(
+  target: KnobPref | number,
+  field: KnobKeybindField,
+  code: number,
+): KnobKeybindPatchResult {
+  if (!isKeybindKeycode(code)) {
+    return {ok: false, reason: 'unsupportedKeycode'};
+  }
+  const pref =
+    typeof target === 'number' ? {layerId: target, active: true} : target;
+  return {
+    ok: true,
+    patch: knobPrefEditPatch(
+      pref,
+      field === 'keyUp' ? {keyUp: code} : {keyDown: code},
+    ),
+    immediate: true,
+  };
 }
 
 export function formatKnobKeycode(

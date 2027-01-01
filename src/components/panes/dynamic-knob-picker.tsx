@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {useAppDispatch} from 'src/store/hooks';
@@ -50,12 +50,6 @@ const PickerBody = styled.div`
   grid-template-columns: min-content minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
-`;
-
-const PickerNotice = styled.div`
-  padding: 10px 16px;
-  color: var(--color_error, #d15e5e);
-  font-size: 14px;
 `;
 
 const IconPickerDialog = styled(PickerDialog)`
@@ -119,10 +113,50 @@ function useEscapeToClose(onClose: () => void) {
   }, [onClose]);
 }
 
+type PickerModalProps = {
+  ariaLabel: string;
+  heading: ReactNode;
+  variant?: 'keycode' | 'icon';
+  onClose: () => void;
+  children: ReactNode;
+};
+
+function PickerModal({
+  ariaLabel,
+  heading,
+  variant = 'keycode',
+  onClose,
+  children,
+}: PickerModalProps) {
+  const {t} = useTranslation();
+  useEscapeToClose(onClose);
+  const Dialog = variant === 'icon' ? IconPickerDialog : PickerDialog;
+
+  return (
+    <PickerOverlay
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <Dialog>
+        <PickerHeader>
+          <strong>{heading}</strong>
+          <SmallButton type="button" onClick={onClose}>
+            {t('Close')}
+          </SmallButton>
+        </PickerHeader>
+        {children}
+      </Dialog>
+    </PickerOverlay>
+  );
+}
+
 type KeycodePickerModalProps = {
   target: PickerTarget;
   selectedKeycode?: number;
-  error: string;
   onSelect: (code: number) => void;
   onClose: () => void;
 };
@@ -130,7 +164,6 @@ type KeycodePickerModalProps = {
 export function KeycodePickerModal({
   target,
   selectedKeycode,
-  error,
   onSelect,
   onClose,
 }: KeycodePickerModalProps) {
@@ -138,45 +171,34 @@ export function KeycodePickerModal({
   const dispatch = useAppDispatch();
   const {catalog, basicKeyToByte, macrosSupported, keycodeLUT} =
     useKeycodeChooserData();
-  useEscapeToClose(onClose);
 
   return (
-    <PickerOverlay
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('Choose keycode')}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <PickerModal
+      ariaLabel={t('Choose keycode')}
+      heading={
+        <>
+          {t('Choose keycode')} —{' '}
+          {t(target.field === 'keyUp' ? 'Up key' : 'Down key')}
+        </>
+      }
+      onClose={onClose}
     >
-      <PickerDialog>
-        <PickerHeader>
-          <strong>
-            {t('Choose keycode')} —{' '}
-            {t(target.field === 'keyUp' ? 'Up key' : 'Down key')}
-          </strong>
-          <SmallButton type="button" onClick={onClose}>
-            {t('Close')}
-          </SmallButton>
-        </PickerHeader>
-        {error && <PickerNotice role="alert">{t(error)}</PickerNotice>}
-        <PickerBody>
-          <KeycodeChooser
-            key={`${target.layerId}-${target.field}`}
-            catalog={catalog}
-            basicKeyToByte={basicKeyToByte}
-            selectedKeycode={selectedKeycode}
-            isKeycodeEnabled={isKeybindKeycode}
-            onSelect={onSelect}
-            macrosSupported={macrosSupported}
-            keycodeLUT={keycodeLUT}
-            canEnterCustomKeycode
-            onCustomKeycodeModalOpen={() => dispatch(disableGlobalHotKeys())}
-            onCustomKeycodeModalClose={() => dispatch(enableGlobalHotKeys())}
-          />
-        </PickerBody>
-      </PickerDialog>
-    </PickerOverlay>
+      <PickerBody>
+        <KeycodeChooser
+          key={`${target.layerId}-${target.field}`}
+          catalog={catalog}
+          basicKeyToByte={basicKeyToByte}
+          selectedKeycode={selectedKeycode}
+          isKeycodeEnabled={isKeybindKeycode}
+          onSelect={onSelect}
+          macrosSupported={macrosSupported}
+          keycodeLUT={keycodeLUT}
+          canEnterCustomKeycode
+          onCustomKeycodeModalOpen={() => dispatch(disableGlobalHotKeys())}
+          onCustomKeycodeModalClose={() => dispatch(enableGlobalHotKeys())}
+        />
+      </PickerBody>
+    </PickerModal>
   );
 }
 
@@ -192,46 +214,35 @@ export function IconPickerModal({
   onClose,
 }: IconPickerModalProps) {
   const {t} = useTranslation();
-  useEscapeToClose(onClose);
 
   return (
-    <PickerOverlay
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('Choose icon')}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <PickerModal
+      ariaLabel={t('Choose icon')}
+      heading={t('Choose icon')}
+      variant="icon"
+      onClose={onClose}
     >
-      <IconPickerDialog>
-        <PickerHeader>
-          <strong>{t('Choose icon')}</strong>
-          <SmallButton type="button" onClick={onClose}>
-            {t('Close')}
-          </SmallButton>
-        </PickerHeader>
-        <IconPickerBody>
-          <IconPickerGrid>
-            {KNOB_ICONS.map((icon) => (
-              <IconChoice
-                key={icon.codepoint}
-                type="button"
-                $active={selectedIcon === icon.codepoint}
-                aria-pressed={selectedIcon === icon.codepoint}
-                title={`${icon.label} (U+${icon.codepoint
-                  .toString(16)
-                  .toUpperCase()})`}
-                onClick={() => onSelect(icon.codepoint)}
-              >
-                <KnobIconGlyph $size={22} aria-hidden="true">
-                  {String.fromCodePoint(icon.codepoint)}
-                </KnobIconGlyph>
-                <span>{icon.label}</span>
-              </IconChoice>
-            ))}
-          </IconPickerGrid>
-        </IconPickerBody>
-      </IconPickerDialog>
-    </PickerOverlay>
+      <IconPickerBody>
+        <IconPickerGrid>
+          {KNOB_ICONS.map((icon) => (
+            <IconChoice
+              key={icon.codepoint}
+              type="button"
+              $active={selectedIcon === icon.codepoint}
+              aria-pressed={selectedIcon === icon.codepoint}
+              title={`${icon.label} (U+${icon.codepoint
+                .toString(16)
+                .toUpperCase()})`}
+              onClick={() => onSelect(icon.codepoint)}
+            >
+              <KnobIconGlyph $size={22} aria-hidden="true">
+                {String.fromCodePoint(icon.codepoint)}
+              </KnobIconGlyph>
+              <span>{icon.label}</span>
+            </IconChoice>
+          ))}
+        </IconPickerGrid>
+      </IconPickerBody>
+    </PickerModal>
   );
 }

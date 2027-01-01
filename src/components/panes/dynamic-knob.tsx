@@ -9,13 +9,12 @@ import {
 } from 'src/utils/dynamic-resource-host';
 import {
   knobModeOptions,
-  knobPrefEditPatch,
   packKnobLayout,
   splitKnobPrefs,
 } from 'src/utils/knob-domain';
 import {
   formatKnobKeycode,
-  isKeybindKeycode,
+  knobKeybindPatch,
 } from 'src/utils/knob-keycode-format';
 import type {DynamicDriver, KnobPref} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
@@ -51,7 +50,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     layerId: number;
     field: 'keyUp' | 'keyDown';
   } | null>(null);
-  const [keyPickerError, setKeyPickerError] = useState('');
   const {value: config, loading, error} = resource;
 
   async function applyLayout(
@@ -70,26 +68,17 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
 
   function closeKeyPicker() {
     setKeyPicker(null);
-    setKeyPickerError('');
   }
 
   function selectKeycode(code: number) {
     if (!keyPicker) return;
-    if (!isKeybindKeycode(code)) {
-      setKeyPickerError('Unsupported keycode for knob keybind.');
-      return;
-    }
-    const pref = keyPickerPref ?? {
-      layerId: keyPicker.layerId,
-      active: true,
-    };
-    prefWrites.queue(
-      knobPrefEditPatch(
-        pref,
-        keyPicker.field === 'keyUp' ? {keyUp: code} : {keyDown: code},
-      ),
-      true,
+    const result = knobKeybindPatch(
+      keyPickerPref ?? keyPicker.layerId,
+      keyPicker.field,
+      code,
     );
+    if (!result.ok) return;
+    prefWrites.queue(result.patch, result.immediate);
     closeKeyPicker();
   }
 
@@ -199,10 +188,9 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
                   modes={prefModes}
                   disabled={Boolean(selectedPref.disabled)}
                   formatKeycode={formatKeycode}
-                  onPickKey={(field) => {
-                    setKeyPickerError('');
-                    setKeyPicker({layerId: selectedPref.layerId, field});
-                  }}
+                  onPickKey={(field) =>
+                    setKeyPicker({layerId: selectedPref.layerId, field})
+                  }
                   onQueue={prefWrites.queue}
                 />
               ) : (
@@ -222,7 +210,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
         <KeycodePickerModal
           target={keyPicker}
           selectedKeycode={keyPickerPref?.[keyPicker.field]}
-          error={keyPickerError}
           onSelect={selectKeycode}
           onClose={closeKeyPicker}
         />
