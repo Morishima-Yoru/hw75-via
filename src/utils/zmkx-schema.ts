@@ -1,4 +1,8 @@
-import {SCREEN_PAGES, type ScreenPage} from './zmkx-types';
+export {
+  isScreenPage,
+  isScreenPageOrder,
+  parseScreenPages,
+} from './screen-pages';
 
 export const KNOB_LIMITS = {
   layerNameMaxBytes: 31,
@@ -82,25 +86,4 @@ export function isValidIndicatorHue(value: unknown): value is number {
 
 export function isValidIndicatorSaturation(value: unknown): value is number {
   return isIntegerInRange(value, RGB_INDICATOR_LIMITS.saturation);
-}
-
-function isScreenPage(value: unknown): value is ScreenPage {
-  return (SCREEN_PAGES as readonly unknown[]).includes(value);
-}
-
-export function parseScreenPages(value: unknown): ScreenPage[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const pages: ScreenPage[] = [];
-  const seen = new Set<number>();
-  for (const page of value) {
-    if (!isScreenPage(page) || seen.has(page)) return undefined;
-    seen.add(page);
-    pages.push(page);
-  }
-  return pages;
-}
-
-export function isScreenPageOrder(value: unknown): value is ScreenPage[] {
-  const pages = parseScreenPages(value);
-  return pages !== undefined && pages.length === SCREEN_PAGES.length;
 }

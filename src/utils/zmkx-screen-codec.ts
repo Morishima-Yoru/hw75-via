@@ -1,10 +1,12 @@
 import {DynamicFailure} from './dynamic-failure';
 import {
+  type ScreenPageLayoutUpdate,
+  validateScreenPageLayout,
+} from './screen-pages';
+import {
   SCREEN_LIMITS,
   VU_STYLE_MAX_BYTES,
   isIntegerInRange,
-  isScreenPageOrder,
-  parseScreenPages,
 } from './zmkx-schema';
 import {
   SCREEN_LANGUAGES,
@@ -33,26 +35,12 @@ function getScreenConfigRequest() {
 function decodeScreenPages(
   order: number[] | undefined,
   disabled: number[] | undefined,
-): {pageOrder: ScreenPage[]; pageDisabled: ScreenPage[]} {
-  let pageOrder: ScreenPage[];
-  if (order === undefined) {
-    pageOrder = [...SCREEN_PAGES];
-  } else if (isScreenPageOrder(order)) {
-    pageOrder = order;
-  } else {
+): ScreenPageLayoutUpdate {
+  const result = validateScreenPageLayout(order, disabled);
+  if (!result.ok) {
     throw new DynamicFailure('invalidReply');
   }
-
-  let pageDisabled: ScreenPage[] = [];
-  if (disabled !== undefined) {
-    const parsed = parseScreenPages(disabled);
-    if (!parsed || parsed.length >= SCREEN_PAGES.length) {
-      throw new DynamicFailure('invalidReply');
-    }
-    pageDisabled = parsed;
-  }
-
-  return {pageOrder, pageDisabled};
+  return result.layout;
 }
 
 function readScreenConfig(fields: WireField[]): ScreenConfig {
@@ -124,25 +112,27 @@ function readVuStyleReply(body: Uint8Array, id: number) {
 }
 
 function encodeScreenPages(update: ScreenConfigUpdate) {
-  let pageOrder: ScreenPage[] | undefined;
-  let pageDisabled: ScreenPage[] | undefined;
-  if (update.pageOrder !== undefined) {
-    if (!isScreenPageOrder(update.pageOrder)) {
+  const result = validateScreenPageLayout(
+    update.pageOrder,
+    update.pageDisabled,
+  );
+  if (!result.ok) {
+    if (result.error === 'order') {
       throw new Error('Invalid screen page order.');
     }
-    pageOrder = update.pageOrder;
-  }
-  if (update.pageDisabled !== undefined) {
-    const parsed = parseScreenPages(update.pageDisabled);
-    if (!parsed) {
-      throw new Error('Invalid screen page disabled list.');
-    }
-    if (parsed.length >= SCREEN_PAGES.length) {
+    if (result.error === 'empty') {
       throw new Error('At least one screen page must be enabled.');
     }
-    pageDisabled = parsed;
+    throw new Error('Invalid screen page disabled list.');
   }
-  return {pageOrder, pageDisabled};
+  return {
+    pageOrder:
+      update.pageOrder === undefined ? undefined : result.layout.pageOrder,
+    pageDisabled:
+      update.pageDisabled === undefined
+        ? undefined
+        : result.layout.pageDisabled,
+  };
 }
 
 function setScreenConfigRequest(update: ScreenConfigUpdate) {
