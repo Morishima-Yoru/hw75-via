@@ -1,3 +1,4 @@
+import {DynamicFailure} from './dynamic-failure';
 import {
   SCREEN_LIMITS,
   VU_STYLE_MAX_BYTES,
@@ -13,7 +14,6 @@ import {
   type ScreenPage,
 } from './zmkx-types';
 import {
-  INVALID_REPLY,
   appendBytesField,
   appendUintField,
   assertEnum,
@@ -40,14 +40,14 @@ function decodeScreenPages(
   } else if (isScreenPageOrder(order)) {
     pageOrder = order;
   } else {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
 
   let pageDisabled: ScreenPage[] = [];
   if (disabled !== undefined) {
     const parsed = parseScreenPages(disabled);
     if (!parsed || parsed.length >= SCREEN_PAGES.length) {
-      throw new Error(INVALID_REPLY);
+      throw new DynamicFailure('invalidReply');
     }
     pageDisabled = parsed;
   }
@@ -61,13 +61,13 @@ function readScreenConfig(fields: WireField[]): ScreenConfig {
   const wpmWindowS = uintField(fields, 3, true)!;
   const page = enumField(fields, 4, SCREEN_PAGES, true)!;
   if (!isIntegerInRange(longPressMs, SCREEN_LIMITS.longPressMs)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   if (!isIntegerInRange(heatHalfLifeMs, SCREEN_LIMITS.heatHalfLifeMs)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   if (!isIntegerInRange(wpmWindowS, SCREEN_LIMITS.wpmWindowS)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   const vuStyleId = uintField(fields, 5, false);
   const language = enumField(fields, 6, SCREEN_LANGUAGES, false);
@@ -76,7 +76,7 @@ function readScreenConfig(fields: WireField[]): ScreenConfig {
     uintListField(fields, 8),
   );
   if (pageDisabled.includes(page)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   return {
     longPressMs,

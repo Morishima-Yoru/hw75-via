@@ -1,3 +1,4 @@
+import {DynamicFailure} from './dynamic-failure';
 import {
   KNOB_PREF_FIELD_IDS,
   KNOB_PREF_PATCH_FIELDS,
@@ -19,7 +20,6 @@ import {
   type KnobPrefUpdate,
 } from './zmkx-types';
 import {
-  INVALID_REPLY,
   appendBoolField,
   appendBytesField,
   appendFloatField,
@@ -179,7 +179,7 @@ function readKnobPref(fields: WireField[]): KnobPref {
   );
   const icon = uintField(fields, KNOB_PREF_FIELD_IDS.icon, false);
   if (icon !== undefined && !isKnobIcon(icon)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   return {
     layerId: uintField(fields, KNOB_PREF_FIELD_IDS.layerId, true)!,
@@ -201,7 +201,7 @@ function readKnobConfig(fields: WireField[]): KnobConfig {
     .filter((field) => field.id === 5)
     .map((field) => {
       if (field.wire !== 2 || !(field.value instanceof Uint8Array)) {
-        throw new Error(INVALID_REPLY);
+        throw new DynamicFailure('invalidReply');
       }
       return readKnobPref(parseFields(field.value));
     });

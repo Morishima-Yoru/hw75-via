@@ -1,4 +1,5 @@
 import {useEffect, useRef, useSyncExternalStore} from 'react';
+import {isDynamicFailure} from './dynamic-failure';
 import {
   createWriteQueue,
   useWriteQueue,
@@ -87,7 +88,8 @@ export type UseDynamicResourceOptions<T> = {
 };
 
 export function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.name === 'Error'
+  return error instanceof Error &&
+    (error.name === 'Error' || isDynamicFailure(error))
     ? error.message
     : fallback;
 }

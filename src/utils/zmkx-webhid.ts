@@ -1,3 +1,4 @@
+import {DynamicFailure} from './dynamic-failure';
 import {createExchangeChannel, type ExchangePort} from './zmkx-channel';
 import {createDynamicDriver, type DynamicDriver} from './zmkx-driver';
 import {REPORT_BYTES, REPORT_ID} from './zmkx-wire';
@@ -40,11 +41,11 @@ export async function connectDynamic(
   signal.throwIfAborted();
   const devices = await hid.requestDevice({filters: [filter]});
   signal.throwIfAborted();
-  if (!devices.length) throw new Error('No device selected.');
+  if (!devices.length) throw new DynamicFailure('noDeviceSelected');
   const matches = devices.filter(isDynamic);
   const [device] = matches;
   if (matches.length !== 1 || device.opened) {
-    throw new Error('Select one available HW-75 Dynamic in normal mode.');
+    throw new DynamicFailure('selectDevice');
   }
   return openDynamic(hid, device, session);
 }
@@ -81,7 +82,7 @@ async function openDynamic(
   };
   const disconnect = (event: HIDConnectionEvent) => {
     if (event.device === device)
-      session.abort(new Error('HW-75 Dynamic disconnected.'));
+      session.abort(new DynamicFailure('disconnected'));
   };
   hid.addEventListener('disconnect', disconnect);
   signal.addEventListener(
@@ -106,11 +107,10 @@ async function openDynamic(
 
   const port: ExchangePort = {
     check() {
-      if (!isDynamic(device))
-        throw new Error('Invalid HW-75 Dynamic interface.');
+      if (!isDynamic(device)) throw new DynamicFailure('invalidInterface');
     },
     async write(chunk) {
-      if (!device.opened) throw new Error('HW-75 Dynamic disconnected.');
+      if (!device.opened) throw new DynamicFailure('disconnected');
       await device.sendReport(REPORT_ID, chunk);
     },
     subscribe(onReport) {

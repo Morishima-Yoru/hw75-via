@@ -1,17 +1,20 @@
+import {
+  DYNAMIC_FAILURE_MESSAGES,
+  DynamicFailure as DynamicFailureError,
+  isDynamicFailure,
+} from './dynamic-failure';
 import type {DynamicDriver} from './zmkx-driver';
 import {connectDynamic, connectGrantedDynamic} from './zmkx-webhid';
-import {INVALID_REPLY} from './zmkx-wire';
 
 export const DYNAMIC_ERROR_MESSAGES = {
-  noDeviceSelected: 'No device selected.',
-  selectDevice: 'Select one available HW-75 Dynamic in normal mode.',
-  disconnected: 'HW-75 Dynamic disconnected.',
-  timedOut: 'HW-75 Dynamic timed out.',
-  invalidInterface: 'Invalid HW-75 Dynamic interface.',
-  invalidReply: INVALID_REPLY,
-  transferStopped:
-    'Transfer stopped. Unplug and reconnect the module before retrying.',
-  webHidFailed: 'WebHID failed. Check permission and reconnect the module.',
+  noDeviceSelected: DYNAMIC_FAILURE_MESSAGES.noDeviceSelected,
+  selectDevice: DYNAMIC_FAILURE_MESSAGES.selectDevice,
+  disconnected: DYNAMIC_FAILURE_MESSAGES.disconnected,
+  timedOut: DYNAMIC_FAILURE_MESSAGES.timedOut,
+  invalidInterface: DYNAMIC_FAILURE_MESSAGES.invalidInterface,
+  invalidReply: DYNAMIC_FAILURE_MESSAGES.invalidReply,
+  transferStopped: DYNAMIC_FAILURE_MESSAGES.transferStopped,
+  webHidFailed: DYNAMIC_FAILURE_MESSAGES.webHidFailed,
 } as const;
 
 export type DynamicErrorCode = keyof typeof DYNAMIC_ERROR_MESSAGES;
@@ -19,23 +22,24 @@ export type DynamicErrorCode = keyof typeof DYNAMIC_ERROR_MESSAGES;
 export type DynamicFailure =
   {readonly code: DynamicErrorCode} | {readonly message: string};
 
-const CODES_BY_MESSAGE: ReadonlyMap<string, DynamicErrorCode> = new Map(
-  Object.entries(DYNAMIC_ERROR_MESSAGES).map(([code, message]) => [
-    message,
-    code as DynamicErrorCode,
-  ]),
-);
+function isDynamicErrorCode(code: string): code is DynamicErrorCode {
+  return Object.prototype.hasOwnProperty.call(DYNAMIC_ERROR_MESSAGES, code);
+}
 
 export function classifyDynamicFailure(
   reason: unknown,
 ): DynamicFailure | undefined {
+  if (isDynamicFailure(reason)) {
+    return isDynamicErrorCode(reason.code)
+      ? {code: reason.code}
+      : {message: reason.message};
+  }
   const failure = reason as
     {name?: unknown; message?: unknown} | null | undefined;
   if (failure?.name === 'AbortError') return undefined;
   if (failure?.name === 'NotFoundError') return {code: 'noDeviceSelected'};
   if (failure?.name === 'Error' && typeof failure.message === 'string') {
-    const code = CODES_BY_MESSAGE.get(failure.message);
-    return code ? {code} : {message: failure.message};
+    return {message: failure.message};
   }
   return {code: 'webHidFailed'};
 }
@@ -83,11 +87,11 @@ export function createWebHidPort(hid: HID | undefined): DynamicConnectPort {
     connect: (session) =>
       hid
         ? connectDynamic(hid, session)
-        : Promise.reject(new Error(DYNAMIC_ERROR_MESSAGES.webHidFailed)),
+        : Promise.reject(new DynamicFailureError('webHidFailed')),
     connectGranted: (session) =>
       hid
         ? connectGrantedDynamic(hid, session)
-        : Promise.reject(new Error(DYNAMIC_ERROR_MESSAGES.webHidFailed)),
+        : Promise.reject(new DynamicFailureError('webHidFailed')),
   };
 }
 
@@ -181,9 +185,7 @@ export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
 
   function disconnect() {
     active?.abort(
-      state.uploading
-        ? new Error(DYNAMIC_ERROR_MESSAGES.transferStopped)
-        : undefined,
+      state.uploading ? new DynamicFailureError('transferStopped') : undefined,
     );
   }
 

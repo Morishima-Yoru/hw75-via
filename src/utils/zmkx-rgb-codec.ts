@@ -1,3 +1,4 @@
+import {DynamicFailure} from './dynamic-failure';
 import {
   isValidIndicatorBrightness,
   isValidIndicatorHue,
@@ -12,7 +13,6 @@ import {
   type RgbState,
 } from './zmkx-types';
 import {
-  INVALID_REPLY,
   appendBoolField,
   appendBytesField,
   appendUintField,
@@ -138,13 +138,13 @@ function readRgbIndicator(fields: WireField[]): RgbIndicator {
   const saturation = uintField(fields, 5, false);
   const effect = enumField(fields, 6, RGB_EFFECTS, false);
   if (brightness !== undefined && !isValidIndicatorBrightness(brightness)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   if (hue !== undefined && !isValidIndicatorHue(hue)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   if (saturation !== undefined && !isValidIndicatorSaturation(saturation)) {
-    throw new Error(INVALID_REPLY);
+    throw new DynamicFailure('invalidReply');
   }
   return {
     ...(enable !== undefined ? {enable} : {}),

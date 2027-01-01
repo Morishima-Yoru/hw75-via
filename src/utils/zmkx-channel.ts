@@ -1,5 +1,6 @@
+import {DynamicFailure} from './dynamic-failure';
 import type {Exchange} from './zmkx-driver';
-import {INVALID_REPLY, reports, replyBuffer} from './zmkx-wire';
+import {reports, replyBuffer} from './zmkx-wire';
 
 /**
  * Narrow transport port for the dynamic exchange channel.
@@ -34,7 +35,7 @@ export function createExchangeChannel(
     const listeners = new AbortController();
     const options = {signal: listeners.signal};
     const timer = setTimeout(
-      () => session.abort(new Error('HW-75 Dynamic timed out.')),
+      () => session.abort(new DynamicFailure('timedOut')),
       timeoutMs,
     );
     const cancelled = new Promise<never>((_, reject) => {
@@ -45,7 +46,8 @@ export function createExchangeChannel(
     const reply = new Promise<Uint8Array>((resolve, reject) => {
       const unsubscribe = port.subscribe((report) => {
         try {
-          if (!awaitingReply || !report) throw new Error(INVALID_REPLY);
+          if (!awaitingReply || !report)
+            throw new DynamicFailure('invalidReply');
           const body = append(report);
           if (body) resolve(body);
         } catch (error) {

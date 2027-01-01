@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test';
+import {DynamicFailure} from '../src/utils/dynamic-failure';
 import {
   createExchangeChannel,
   type ExchangePort,
@@ -113,10 +114,13 @@ test('timeout aborts the session and rejects queued exchanges', async () => {
   ]);
 
   for (const error of errors) {
-    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(DynamicFailure);
+    expect((error as DynamicFailure).code).toBe('timedOut');
     expect(error.message).toBe('HW-75 Dynamic timed out.');
   }
   expect(session.signal.aborted).toBe(true);
+  expect(session.signal.reason).toBeInstanceOf(DynamicFailure);
+  expect((session.signal.reason as DynamicFailure).code).toBe('timedOut');
   expect(session.signal.reason.message).toBe('HW-75 Dynamic timed out.');
   expect(mock.writes).toHaveLength(1);
   expect(mock.checks()).toBe(1);
@@ -135,7 +139,8 @@ test('abort rejects the active exchange and tears down its listener', async () =
   );
   expect(mock.listeners()).toBe(1);
 
-  session.abort(new Error('HW-75 Dynamic disconnected.'));
+  const disconnected = new DynamicFailure('disconnected');
+  session.abort(disconnected);
   await expect(active).rejects.toThrow('HW-75 Dynamic disconnected.');
   expect(mock.listeners()).toBe(0);
   expect(mock.teardowns()).toBe(1);
@@ -144,18 +149,28 @@ test('abort rejects the active exchange and tears down its listener', async () =
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(mock.writes).toHaveLength(1);
   expect(progress).toEqual([]);
+  expect(session.signal.reason).toBe(disconnected);
+  expect((session.signal.reason as DynamicFailure).code).toBe('disconnected');
   expect(session.signal.reason.message).toBe('HW-75 Dynamic disconnected.');
 });
 
 test('already-aborted sessions reject without touching the port', () => {
   const mock = memoryPort();
   const session = new AbortController();
-  session.abort(new Error('HW-75 Dynamic disconnected.'));
+  const reason = new DynamicFailure('disconnected');
+  session.abort(reason);
   const exchange = createExchangeChannel(mock.port, session);
 
-  expect(() => exchange(Uint8Array.of(1), decode, 1000)).toThrow(
-    'HW-75 Dynamic disconnected.',
-  );
+  let error: unknown;
+  try {
+    exchange(Uint8Array.of(1), decode, 1000);
+  } catch (caught) {
+    error = caught;
+  }
+  expect(error).toBe(reason);
+  expect(error).toBeInstanceOf(DynamicFailure);
+  expect((error as DynamicFailure).code).toBe('disconnected');
+  expect((error as DynamicFailure).message).toBe('HW-75 Dynamic disconnected.');
   expect(mock.checks()).toBe(0);
   expect(mock.writes).toHaveLength(0);
   expect(mock.listeners()).toBe(0);
@@ -189,7 +204,7 @@ test('writes framed chunks with progress and assembles fragmented replies', asyn
   session.abort();
 });
 
-test('rejects filtered reports as invalid replies', async () => {
+test('rejects filtered reports as typed invalid replies', async () => {
   const pending = Promise.withResolvers<void>();
   const mock = memoryPort({write: () => pending.promise});
   const session = new AbortController();
@@ -198,7 +213,13 @@ test('rejects filtered reports as invalid replies', async () => {
 
   mock.emit(null);
   await expect(active).rejects.toThrow(INVALID_REPLY);
+  const error = await active.catch((caught) => caught);
+  expect(error).toBeInstanceOf(DynamicFailure);
+  expect((error as DynamicFailure).code).toBe('invalidReply');
+  expect((error as DynamicFailure).message).toBe(INVALID_REPLY);
   expect(session.signal.aborted).toBe(true);
+  expect(session.signal.reason).toBeInstanceOf(DynamicFailure);
+  expect((session.signal.reason as DynamicFailure).code).toBe('invalidReply');
   expect(session.signal.reason.message).toBe(INVALID_REPLY);
   expect(mock.listeners()).toBe(0);
   expect(mock.teardowns()).toBe(1);
@@ -218,6 +239,14 @@ test('rejects early reports and malformed frames as invalid replies', async () =
 
   early.emit(frames(delimited([1, 2]))[0]);
   await expect(premature).rejects.toThrow(INVALID_REPLY);
+  const earlyError = await premature.catch((caught) => caught);
+  expect(earlyError).toBeInstanceOf(DynamicFailure);
+  expect((earlyError as DynamicFailure).code).toBe('invalidReply');
+  expect((earlyError as DynamicFailure).message).toBe(INVALID_REPLY);
+  expect(earlySession.signal.reason).toBeInstanceOf(DynamicFailure);
+  expect((earlySession.signal.reason as DynamicFailure).code).toBe(
+    'invalidReply',
+  );
   expect(earlySession.signal.reason.message).toBe(INVALID_REPLY);
   expect(early.listeners()).toBe(0);
   stalled.resolve();
@@ -231,6 +260,14 @@ test('rejects early reports and malformed frames as invalid replies', async () =
   const active = malformedExchange(Uint8Array.of(1), decode, 1000);
   malformed.emit(new DataView(new ArrayBuffer(4)));
   await expect(active).rejects.toThrow(INVALID_REPLY);
+  const malformedError = await active.catch((caught) => caught);
+  expect(malformedError).toBeInstanceOf(DynamicFailure);
+  expect((malformedError as DynamicFailure).code).toBe('invalidReply');
+  expect((malformedError as DynamicFailure).message).toBe(INVALID_REPLY);
+  expect(malformedSession.signal.reason).toBeInstanceOf(DynamicFailure);
+  expect((malformedSession.signal.reason as DynamicFailure).code).toBe(
+    'invalidReply',
+  );
   expect(malformedSession.signal.reason.message).toBe(INVALID_REPLY);
   expect(malformed.listeners()).toBe(0);
   expect(malformed.teardowns()).toBe(1);
@@ -239,7 +276,7 @@ test('rejects early reports and malformed frames as invalid replies', async () =
 test('checks the port once per exchange and aborts on interface failure', async () => {
   const mock = memoryPort({
     check() {
-      throw new Error('Invalid HW-75 Dynamic interface.');
+      throw new DynamicFailure('invalidInterface');
     },
   });
   const session = new AbortController();
@@ -252,12 +289,17 @@ test('checks the port once per exchange and aborts on interface failure', async 
   ]);
 
   for (const error of errors) {
-    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(DynamicFailure);
+    expect((error as DynamicFailure).code).toBe('invalidInterface');
     expect(error.message).toBe('Invalid HW-75 Dynamic interface.');
   }
   expect(mock.checks()).toBe(1);
   expect(mock.writes).toHaveLength(0);
   expect(mock.listeners()).toBe(0);
+  expect(session.signal.reason).toBeInstanceOf(DynamicFailure);
+  expect((session.signal.reason as DynamicFailure).code).toBe(
+    'invalidInterface',
+  );
   expect(session.signal.reason.message).toBe(
     'Invalid HW-75 Dynamic interface.',
   );
@@ -325,16 +367,21 @@ test('decode failures abort the session and clean up', async () => {
 test('write failures abort the session and clean up the listener', async () => {
   const mock = memoryPort({
     write() {
-      throw new Error('HW-75 Dynamic disconnected.');
+      throw new DynamicFailure('disconnected');
     },
   });
   const session = new AbortController();
   const exchange = createExchangeChannel(mock.port, session);
 
-  await expect(exchange(Uint8Array.of(1), decode, 1000)).rejects.toThrow(
-    'HW-75 Dynamic disconnected.',
-  );
+  const active = exchange(Uint8Array.of(1), decode, 1000);
+  await expect(active).rejects.toThrow('HW-75 Dynamic disconnected.');
+  const error = await active.catch((caught) => caught);
+  expect(error).toBeInstanceOf(DynamicFailure);
+  expect((error as DynamicFailure).code).toBe('disconnected');
+  expect((error as DynamicFailure).message).toBe('HW-75 Dynamic disconnected.');
   expect(session.signal.aborted).toBe(true);
+  expect(session.signal.reason).toBeInstanceOf(DynamicFailure);
+  expect((session.signal.reason as DynamicFailure).code).toBe('disconnected');
   expect(session.signal.reason.message).toBe('HW-75 Dynamic disconnected.');
   expect(mock.writes).toHaveLength(1);
   expect(mock.listeners()).toBe(0);
