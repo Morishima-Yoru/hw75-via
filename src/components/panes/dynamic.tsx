@@ -1,10 +1,12 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState, useSyncExternalStore} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
-  connectDynamic,
-  connectGrantedDynamic,
-  DynamicDriver,
-} from 'src/utils/zmkx';
+  createDynamicSession,
+  createWebHidPort,
+  dynamicTabs,
+  resolveDynamicTab,
+  type DynamicTab,
+} from 'src/utils/dynamic-session';
 import {AccentButton} from '../inputs/accent-button';
 import {CenterPane} from './pane';
 import {DynamicDemoTab} from './dynamic-demo';
@@ -26,88 +28,30 @@ import {
   Tabs,
 } from './dynamic-ui';
 
-type Connection = {
-  session: AbortController;
-  dynamic?: DynamicDriver;
-};
-
 export function DynamicPane() {
   const {t} = useTranslation();
-  const [connection, setConnection] = useState<Connection>();
-  const [tab, setTab] = useState('eink');
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
-  const {session, dynamic} = connection ?? {};
-  const autoConnectStarted = useRef(false);
-
-  useEffect(() => () => session?.abort(), [session]);
-
-  const available: string[] = [];
-  if (dynamic) {
-    if (dynamic.supports('eink')) available.push('eink');
-    if (dynamic.supports('rgb')) available.push('rgb');
-    if (dynamic.supports('knob')) available.push('knob', 'demo');
-    if (dynamic.supports('screen')) available.push('screen', 'settings');
-    available.push('device');
-  }
-  const activeTab = available.includes(tab) ? tab : (available[0] ?? 'device');
-
-  async function connect(granted = false) {
-    const controller = new AbortController();
-    setError('');
-    setUploading(false);
-    setConnection({session: controller});
-    controller.signal.addEventListener(
-      'abort',
-      () => {
-        setConnection(undefined);
-        setUploading(false);
-        const reason = controller.signal.reason;
-        if (reason?.name !== 'AbortError') {
-          setError(
-            reason?.name === 'Error'
-              ? reason.message
-              : reason?.name === 'NotFoundError'
-                ? 'No device selected.'
-                : 'WebHID failed. Check permission and reconnect the module.',
-          );
-        }
-      },
-      {once: true},
-    );
-    try {
-      const device = granted
-        ? await connectGrantedDynamic(navigator.hid, controller)
-        : await connectDynamic(navigator.hid, controller);
-      if (!controller.signal.aborted) {
-        if (device) {
-          setConnection({session: controller, dynamic: device});
-        } else {
-          controller.abort();
-        }
-      }
-    } catch (error) {
-      controller.abort(error);
-    }
-  }
+  const [session] = useState(() =>
+    createDynamicSession(createWebHidPort(navigator.hid)),
+  );
+  const state = useSyncExternalStore(session.subscribe, session.getState);
+  const [tab, setTab] = useState<DynamicTab>('eink');
+  const {status, available, uploading} = state;
+  const dynamic = status === 'connected' ? state.driver : undefined;
+  const signal =
+    status === 'connecting' || status === 'connected'
+      ? state.signal
+      : undefined;
+  const active = signal !== undefined;
+  const error = status === 'error' ? state.error : undefined;
+  const tabs = dynamic ? dynamicTabs(dynamic) : [];
+  const activeTab = resolveDynamicTab(tabs, tab);
 
   useEffect(() => {
-    if (!navigator.hid || autoConnectStarted.current) return;
-    autoConnectStarted.current = true;
-    void connect(true);
-  }, []);
+    void session.autoConnect();
+    return session.dispose;
+  }, [session]);
 
-  function disconnect() {
-    session?.abort(
-      uploading
-        ? new Error(
-            'Transfer stopped. Unplug and reconnect the module before retrying.',
-          )
-        : undefined,
-    );
-  }
-
-  const tabLabels: Record<string, string> = {
+  const tabLabels: Record<DynamicTab, string> = {
     eink: t('E-Ink'),
     rgb: t('RGB'),
     knob: t('Knob'),
@@ -124,14 +68,14 @@ export function DynamicPane() {
           <HeaderText>
             <h1>HW-75 Dynamic</h1>
             <Status role="status">
-              {!navigator.hid ? (
+              {!available ? (
                 t('WebHID requires Chrome or Edge on localhost or HTTPS.')
               ) : dynamic ? (
                 <>
                   App {dynamic.version.app} · ZMK {dynamic.version.zmk} · Zephyr{' '}
                   {dynamic.version.zephyr}
                 </>
-              ) : session ? (
+              ) : active ? (
                 t('Checking Dynamic module…')
               ) : (
                 t(
@@ -141,8 +85,8 @@ export function DynamicPane() {
             </Status>
           </HeaderText>
           <Actions>
-            {session ? (
-              <AccentButton onClick={disconnect}>
+            {active ? (
+              <AccentButton onClick={() => session.disconnect()}>
                 {uploading
                   ? t('Stop and disconnect')
                   : dynamic
@@ -150,7 +94,10 @@ export function DynamicPane() {
                     : t('Cancel')}
               </AccentButton>
             ) : (
-              <AccentButton disabled={!navigator.hid} onClick={() => connect()}>
+              <AccentButton
+                disabled={!available}
+                onClick={() => void session.connect()}
+              >
                 {t('Connect Dynamic')}
               </AccentButton>
             )}
@@ -159,7 +106,7 @@ export function DynamicPane() {
         {dynamic && (
           <>
             <Tabs role="tablist">
-              {available.map((key) => (
+              {tabs.map((key) => (
                 <TabButton
                   key={key}
                   type="button"
@@ -176,24 +123,24 @@ export function DynamicPane() {
             {activeTab === 'eink' && (
               <DynamicEinkTab
                 driver={dynamic}
-                signal={session!.signal}
-                onUploadingChange={setUploading}
+                signal={signal!}
+                onUploadingChange={session.setUploading}
               />
             )}
             {activeTab === 'rgb' && (
-              <DynamicRgbTab driver={dynamic} signal={session!.signal} />
+              <DynamicRgbTab driver={dynamic} signal={signal!} />
             )}
             {activeTab === 'knob' && (
-              <DynamicKnobTab driver={dynamic} signal={session!.signal} />
+              <DynamicKnobTab driver={dynamic} signal={signal!} />
             )}
             {activeTab === 'demo' && (
-              <DynamicDemoTab driver={dynamic} signal={session!.signal} />
+              <DynamicDemoTab driver={dynamic} signal={signal!} />
             )}
             {activeTab === 'screen' && (
-              <DynamicScreenTab driver={dynamic} signal={session!.signal} />
+              <DynamicScreenTab driver={dynamic} signal={signal!} />
             )}
             {activeTab === 'settings' && (
-              <DynamicSettingsTab driver={dynamic} signal={session!.signal} />
+              <DynamicSettingsTab driver={dynamic} signal={signal!} />
             )}
             {activeTab === 'device' && <DynamicDeviceTab driver={dynamic} />}
           </>
