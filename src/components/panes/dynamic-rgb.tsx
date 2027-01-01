@@ -1,5 +1,5 @@
-import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
 import type {
   DynamicDriver,
   RgbCommand,
@@ -8,7 +8,6 @@ import type {
   RgbState,
 } from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
-import {useWriteQueue} from 'src/utils/write-queue';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSelect} from '../inputs/accent-select';
 import {AccentSlider} from '../inputs/accent-slider';
@@ -41,11 +40,10 @@ type Props = {
   signal: AbortSignal;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.name === 'Error'
-    ? error.message
-    : fallback;
-}
+type RgbData = {
+  state?: RgbState;
+  indicator?: RgbIndicator;
+};
 
 // ColorPicker uses VIA's 0..255 hue/saturation scale while the Dynamic
 // indicator protocol uses hue 0..359 and saturation 0..100.
@@ -71,81 +69,59 @@ function fromPickerColor(hue255: number, sat255: number) {
 
 export function DynamicRgbTab({driver, signal}: Props) {
   const {t} = useTranslation();
-  const [state, setState] = useState<RgbState>();
-  const [indicator, setIndicator] = useState<RgbIndicator>();
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const alive = useRef(true);
-
   const fullControl = driver.supports('rgbFullControl');
   const hasIndicator = driver.supports('rgbIndicator');
-
-  const stateWrites = useWriteQueue<RgbState, RgbState>({
+  const resource = useDynamicResource<RgbData>({
+    signal,
+    deps: [driver, hasIndicator, signal],
+    load: async (context) => {
+      const nextState = await driver.rgb.getState();
+      context.setValue((value) => ({...(value ?? {}), state: nextState}));
+      if (hasIndicator) {
+        const nextIndicator = await driver.rgb.getIndicator();
+        context.setValue((value) => ({
+          ...(value ?? {}),
+          indicator: nextIndicator,
+        }));
+      }
+    },
+    loadError: 'Cannot read RGB lighting.',
+  });
+  const stateWrites = useResourceWrite<RgbData, RgbState, RgbState>(resource, {
     send: (next) => driver.rgb.setState(next),
     merge: (_pending, next) => next,
-    signal,
-    onQueue: (next) => setState(next),
-    onSuccess: (updated) => setState(updated),
-    onError: (err) => {
-      setError(errorMessage(err, 'Cannot update RGB lighting.'));
-    },
+    optimistic: (value, next) => ({...(value ?? {}), state: next}),
+    confirmed: (value, updated) => ({...(value ?? {}), state: updated}),
+    errorMessage: 'Cannot update RGB lighting.',
   });
-
-  const indicatorWrites = useWriteQueue<RgbIndicator, RgbIndicator>({
-    send: (patch) => driver.rgb.setIndicator(patch),
-    merge: (pending, next) => ({...(pending ?? {}), ...next}),
-    isEmpty: (patch) => Object.keys(patch).length === 0,
-    signal,
-    onQueue: (patch) =>
-      setIndicator((previous) => ({...previous, ...patch})),
-    onSuccess: (updated) => setIndicator(updated),
-    onError: (err) => {
-      setError(errorMessage(err, 'Cannot update RGB indicator.'));
+  const indicatorWrites = useResourceWrite<RgbData, RgbIndicator, RgbIndicator>(
+    resource,
+    {
+      send: (patch) => driver.rgb.setIndicator(patch),
+      optimistic: (value, patch) => ({
+        ...(value ?? {}),
+        indicator: {...value?.indicator, ...patch},
+      }),
+      confirmed: (value, updated) => ({
+        ...(value ?? {}),
+        indicator: updated,
+      }),
+      errorMessage: 'Cannot update RGB indicator.',
     },
-  });
-
-  useEffect(() => {
-    alive.current = true;
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    (async () => {
-      try {
-        const next = await driver.rgb.getState();
-        if (!cancelled) setState(next);
-        if (hasIndicator) {
-          const nextIndicator = await driver.rgb.getIndicator();
-          if (!cancelled) setIndicator(nextIndicator);
-        }
-      } catch (err) {
-        if (!cancelled && !signal.aborted) {
-          setError(errorMessage(err, 'Cannot read RGB lighting.'));
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      alive.current = false;
-      stateWrites.invalidate();
-      indicatorWrites.invalidate();
-    };
-  }, [driver, hasIndicator, signal]);
+  );
+  const {value, loading, error} = resource;
+  const state = value?.state;
+  const indicator = value?.indicator;
 
   async function control(command: RgbCommand) {
-    setError('');
-    try {
-      const updated = await driver.rgb.control(command);
-      if (alive.current && !signal.aborted) {
+    resource.clearError();
+    await resource.run(() => driver.rgb.control(command), {
+      errorMessage: 'Cannot control RGB lighting.',
+      apply: (current, updated) => {
         stateWrites.invalidate();
-        setState(updated);
-      }
-    } catch (err) {
-      if (alive.current && !signal.aborted) {
-        setError(errorMessage(err, 'Cannot control RGB lighting.'));
-      }
-    }
+        return {...(current ?? {}), state: updated};
+      },
+    });
   }
 
   if (loading && !state) {

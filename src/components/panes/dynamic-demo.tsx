@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {errorMessage, useDynamicResource} from 'src/utils/dynamic-resource';
 import type {
   DynamicDriver,
   KnobConfig,
@@ -68,12 +69,6 @@ type Props = {
   signal: AbortSignal;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.name === 'Error'
-    ? error.message
-    : fallback;
-}
-
 function radNorm(rad: number) {
   const full = Math.PI * 2;
   const normalized = rad % full;
@@ -86,66 +81,33 @@ function radToDeg(rad: number) {
 
 export function DynamicDemoTab({driver, signal}: Props) {
   const {t} = useTranslation();
-  const [config, setConfig] = useState<KnobConfig>();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const alive = useRef(true);
+  const resource = useDynamicResource<KnobConfig>({
+    signal,
+    deps: [driver, signal],
+    load: () => driver.knob.getConfig(),
+    loadError: 'Cannot read knob configuration.',
+  });
+  const {value: config, loading, error} = resource;
   const reportError = useCallback(
     (message: string) => {
-      if (alive.current && !signal.aborted) setError(message);
+      if (resource.isActive()) resource.setError(message);
     },
-    [signal],
+    [resource],
   );
 
-  useEffect(() => {
-    alive.current = true;
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    driver.knob
-      .getConfig()
-      .then(
-        (next) => {
-          if (!cancelled) setConfig(next);
-        },
-        (err) => {
-          if (!cancelled && !signal.aborted) {
-            setError(errorMessage(err, 'Cannot read knob configuration.'));
-          }
-        },
-      )
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      alive.current = false;
-    };
-  }, [driver, signal]);
-
   async function setDemo(demo: boolean) {
-    setError('');
     const mode = demo ? MODE_INERTIA : MODE_ENCODER;
-    try {
-      const updated = await driver.knob.setDemoConfig({demo, mode});
-      if (alive.current && !signal.aborted) setConfig(updated);
-    } catch (err) {
-      if (alive.current && !signal.aborted) {
-        setError(errorMessage(err, 'Cannot change knob test mode.'));
-      }
-    }
+    resource.clearError();
+    await resource.run(() => driver.knob.setDemoConfig({demo, mode}), {
+      errorMessage: 'Cannot change knob test mode.',
+    });
   }
 
   async function changeDemoMode(mode: KnobMode) {
-    setError('');
-    try {
-      const updated = await driver.knob.setDemoConfig({demo: true, mode});
-      if (alive.current && !signal.aborted) setConfig(updated);
-    } catch (err) {
-      if (alive.current && !signal.aborted) {
-        setError(errorMessage(err, 'Cannot change knob test mode.'));
-      }
-    }
+    resource.clearError();
+    await resource.run(() => driver.knob.setDemoConfig({demo: true, mode}), {
+      errorMessage: 'Cannot change knob test mode.',
+    });
   }
 
   if (!config) {
