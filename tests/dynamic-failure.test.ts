@@ -145,6 +145,16 @@ test('session failure vocabulary excludes the feature failure code', () => {
   const sessionCodes = Object.keys(DYNAMIC_FAILURE_MESSAGES).filter(
     (code) => code !== 'unsupportedFeature',
   );
+  expect([...SESSION_ERROR_CODES]).toEqual([
+    'noDeviceSelected',
+    'selectDevice',
+    'disconnected',
+    'timedOut',
+    'invalidInterface',
+    'invalidReply',
+    'transferStopped',
+    'webHidFailed',
+  ]);
   expect([...SESSION_ERROR_CODES]).toEqual(sessionCodes);
   expect(Object.keys(DYNAMIC_ERROR_MESSAGES)).toEqual(sessionCodes);
   for (const code of sessionCodes) {

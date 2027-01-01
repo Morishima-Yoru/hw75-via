@@ -25,6 +25,7 @@ import {resourceView} from 'src/utils/resource-view';
 import type {DynamicDriver, KnobPref} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
+import {ResourcePhasePanel} from './dynamic-resource-panel';
 import {SplitList, type SplitListItemState} from './dynamic-split-list';
 import {
   ErrorMessage,
@@ -33,7 +34,6 @@ import {
   Hint,
   Notice,
   Panel,
-  StatusMessage,
 } from './dynamic-ui';
 
 type ParentProps = {
@@ -76,20 +76,14 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
 
   if (view.phase !== 'ready') {
     return (
-      <Panel>
-        <h2>{t('Knob')}</h2>
-        {view.phase === 'loading' && (
-          <StatusMessage role="status">
-            {t('Loading knob settings…')}
-          </StatusMessage>
-        )}
-        {view.phase === 'failed' && (
-          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
-        )}
-        {view.phase === 'unavailable' && (
+      <ResourcePhasePanel
+        title="Knob"
+        loadingLabel="Loading knob settings…"
+        view={view}
+        unavailable={
           <Notice>{t('No knob layer preferences available.')}</Notice>
-        )}
-      </Panel>
+        }
+      />
     );
   }
 

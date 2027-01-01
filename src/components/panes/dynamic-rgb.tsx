@@ -21,7 +21,8 @@ import {AccentSelect} from '../inputs/accent-select';
 import {AccentSlider} from '../inputs/accent-slider';
 import {ColorPicker} from '../inputs/color-picker';
 import {ControlRow, Detail, Label} from './grid';
-import {ErrorMessage, Panel, SmallButton, StatusMessage} from './dynamic-ui';
+import {ResourcePhasePanel} from './dynamic-resource-panel';
+import {ErrorMessage, Panel, SmallButton} from './dynamic-ui';
 
 type Props = {
   driver: DynamicDriver;
@@ -38,17 +39,11 @@ export function DynamicRgbTab({driver, host}: Props) {
 
   if (view.phase !== 'ready') {
     return (
-      <Panel>
-        <h2>{t('Underglow')}</h2>
-        {view.phase === 'loading' && (
-          <StatusMessage role="status">
-            {t('Loading RGB settings…')}
-          </StatusMessage>
-        )}
-        {view.phase === 'failed' && (
-          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
-        )}
-      </Panel>
+      <ResourcePhasePanel
+        title="Underglow"
+        loadingLabel="Loading RGB settings…"
+        view={view}
+      />
     );
   }
 

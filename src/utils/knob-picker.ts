@@ -1,5 +1,9 @@
-import {knobKeybindPatch, type KnobKeybindField} from './knob-keycode-format';
-import type {KnobPref, KnobPrefUpdate} from './zmkx-types';
+import {
+  knobKeybindPatch,
+  type KnobKeybindField,
+  type KnobKeybindPatchResult,
+} from './knob-keycode-format';
+import type {KnobPref} from './zmkx-types';
 
 export type KnobPickerTarget = {
   readonly layerId: number;
@@ -7,21 +11,28 @@ export type KnobPickerTarget = {
 };
 
 export type KnobPickerCommit =
-  | {ok: true; patch: KnobPrefUpdate; immediate: true}
-  | {ok: false; reason: 'missingLayer' | 'unsupportedKeycode'};
+  | KnobKeybindPatchResult
+  | {ok: false; reason: 'missingLayer'};
+
+function findPref(
+  prefs: readonly KnobPref[],
+  layerId: number,
+): KnobPref | undefined {
+  return prefs.find((pref) => pref.layerId === layerId);
+}
 
 export function resolveKnobSelection(
   prefs: readonly KnobPref[],
   selectedLayerId: number,
 ): KnobPref | undefined {
-  return prefs.find((pref) => pref.layerId === selectedLayerId) ?? prefs[0];
+  return findPref(prefs, selectedLayerId) ?? prefs[0];
 }
 
 export function resolveKnobPickerPref(
   prefs: readonly KnobPref[],
   target: KnobPickerTarget,
 ): KnobPref | undefined {
-  return prefs.find((pref) => pref.layerId === target.layerId);
+  return findPref(prefs, target.layerId);
 }
 
 export function knobPickerKeycode(

@@ -1,8 +1,7 @@
 import {expect, test} from 'bun:test';
 import {dynamicCapabilities} from '../src/utils/dynamic-capabilities';
 import {dynamicTabs} from '../src/utils/dynamic-session';
-import {FEATURES} from '../src/utils/zmkx-features';
-import type {DynamicFeature} from '../src/utils/zmkx';
+import {FEATURES, type DynamicFeature} from '../src/utils/zmkx-features';
 
 function driverWith(...supported: DynamicFeature[]) {
   return {

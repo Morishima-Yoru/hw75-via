@@ -8,6 +8,7 @@ import {resourceView} from 'src/utils/resource-view';
 import {SCREEN_LANGUAGE_METADATA, screenView} from 'src/utils/screen-view';
 import type {DynamicDriver, ScreenLanguage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
+import {ResourcePhasePanel} from './dynamic-resource-panel';
 import {
   ErrorMessage,
   Field,
@@ -16,7 +17,6 @@ import {
   Panel,
   Range,
   Select,
-  StatusMessage,
 } from './dynamic-ui';
 
 type Props = {
@@ -32,17 +32,11 @@ export function DynamicSettingsTab({driver, host}: Props) {
 
   if (view.phase !== 'ready') {
     return (
-      <Panel>
-        <h2>{t('Settings')}</h2>
-        {view.phase === 'loading' && (
-          <StatusMessage role="status">
-            {t('Loading screen settings…')}
-          </StatusMessage>
-        )}
-        {view.phase === 'failed' && (
-          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
-        )}
-      </Panel>
+      <ResourcePhasePanel
+        title="Settings"
+        loadingLabel="Loading screen settings…"
+        view={view}
+      />
     );
   }
 

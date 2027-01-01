@@ -19,6 +19,7 @@ import {
 import {screenView} from 'src/utils/screen-view';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
+import {ResourcePhasePanel} from './dynamic-resource-panel';
 import {SplitDragHandle, SplitList} from './dynamic-split-list';
 import {
   ErrorMessage,
@@ -116,17 +117,11 @@ export function DynamicScreenTab({driver, host}: Props) {
 
   if (view.phase !== 'ready') {
     return (
-      <Panel>
-        <h2>{t('Screen')}</h2>
-        {view.phase === 'loading' && (
-          <StatusMessage role="status">
-            {t('Loading screen settings…')}
-          </StatusMessage>
-        )}
-        {view.phase === 'failed' && (
-          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
-        )}
-      </Panel>
+      <ResourcePhasePanel
+        title="Screen"
+        loadingLabel="Loading screen settings…"
+        view={view}
+      />
     );
   }
 

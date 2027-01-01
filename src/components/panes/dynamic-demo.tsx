@@ -32,6 +32,7 @@ import type {
   KnobMode,
   MotorState,
 } from 'src/utils/zmkx';
+import {ResourcePhasePanel} from './dynamic-resource-panel';
 import {
   Chart,
   Checkbox,
@@ -47,7 +48,6 @@ import {
   Panel,
   Segmented,
   SmallButton,
-  StatusMessage,
 } from './dynamic-ui';
 
 const ChartLegend = styled.div`
@@ -118,17 +118,11 @@ export function DynamicDemoTab({driver, host}: Props) {
 
   if (view.phase !== 'ready') {
     return (
-      <Panel>
-        <h2>{t('Demo')}</h2>
-        {view.phase === 'loading' && (
-          <StatusMessage role="status">
-            {t('Loading knob settings…')}
-          </StatusMessage>
-        )}
-        {view.phase === 'failed' && (
-          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
-        )}
-      </Panel>
+      <ResourcePhasePanel
+        title="Demo"
+        loadingLabel="Loading knob settings…"
+        view={view}
+      />
     );
   }
 

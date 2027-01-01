@@ -11,6 +11,11 @@ import {
 } from './motor-telemetry';
 import type {MotorState} from './zmkx';
 
+const CURRENT_ANGLE_LABEL = 'Current angle';
+const TARGET_ANGLE_LABEL = 'Target angle';
+const CURRENT_VELOCITY_LABEL = 'Current velocity';
+const TARGET_VELOCITY_LABEL = 'Target velocity';
+
 export type TelemetryMetricId =
   | 'controlMode'
   | 'currentAngle'
@@ -38,18 +43,20 @@ function controlModeValue(motor: MotorState | undefined): TelemetryMetricValue {
   return {kind: 'text', text: '---'};
 }
 
-function degreesValue(degrees: number | undefined): TelemetryMetricValue {
+function fixedValue(
+  value: number | undefined,
+  digits: number,
+  unit: string,
+): TelemetryMetricValue {
   return {
     kind: 'text',
-    text: degrees === undefined ? '---' : `${degrees.toFixed(1)}°`,
+    text: value === undefined ? '---' : `${value.toFixed(digits)}${unit}`,
   };
 }
 
 export function telemetryMetrics(
   motor: MotorState | undefined,
 ): readonly TelemetryMetric[] {
-  const currentAngle = currentAngleDegrees(motor);
-  const targetAngle = targetAngleDegrees(motor);
   return [
     {
       id: 'controlMode',
@@ -58,37 +65,28 @@ export function telemetryMetrics(
     },
     {
       id: 'currentAngle',
-      label: 'Current angle',
-      value: degreesValue(currentAngle),
+      label: CURRENT_ANGLE_LABEL,
+      value: fixedValue(currentAngleDegrees(motor), 1, '°'),
     },
     {
       id: 'currentVelocity',
-      label: 'Current velocity',
-      value: {
-        kind: 'text',
-        text: motor ? `${motor.currentVelocity.toFixed(2)} rad/s` : '---',
-      },
+      label: CURRENT_VELOCITY_LABEL,
+      value: fixedValue(motor?.currentVelocity, 2, ' rad/s'),
     },
     {
       id: 'targetAngle',
-      label: 'Target angle',
-      value: degreesValue(targetAngle),
+      label: TARGET_ANGLE_LABEL,
+      value: fixedValue(targetAngleDegrees(motor), 1, '°'),
     },
     {
       id: 'targetVelocity',
-      label: 'Target velocity',
-      value: {
-        kind: 'text',
-        text: motor ? `${motor.targetVelocity.toFixed(2)} rad/s` : '---',
-      },
+      label: TARGET_VELOCITY_LABEL,
+      value: fixedValue(motor?.targetVelocity, 2, ' rad/s'),
     },
     {
       id: 'targetVoltage',
       label: 'Target voltage',
-      value: {
-        kind: 'text',
-        text: motor ? `${motor.targetVoltage.toFixed(3)} V` : '---',
-      },
+      value: fixedValue(motor?.targetVoltage, 3, ' V'),
     },
   ];
 }
@@ -106,13 +104,13 @@ export type TelemetrySeries = {
 export const ANGLE_CHART_SERIES: readonly TelemetrySeries[] = [
   {
     key: 'currentAngle',
-    label: 'Current angle',
+    label: CURRENT_ANGLE_LABEL,
     color: '#69b1ff',
     sample: currentAngleSample,
   },
   {
     key: 'targetAngle',
-    label: 'Target angle',
+    label: TARGET_ANGLE_LABEL,
     color: '#95de64',
     sample: targetAngleSample,
   },
@@ -121,13 +119,13 @@ export const ANGLE_CHART_SERIES: readonly TelemetrySeries[] = [
 export const VELOCITY_CHART_SERIES: readonly TelemetrySeries[] = [
   {
     key: 'currentVelocity',
-    label: 'Current velocity',
+    label: CURRENT_VELOCITY_LABEL,
     color: '#ffd666',
     sample: currentVelocitySample,
   },
   {
     key: 'targetVelocity',
-    label: 'Target velocity',
+    label: TARGET_VELOCITY_LABEL,
     color: '#ff7875',
     sample: targetVelocitySample,
   },
