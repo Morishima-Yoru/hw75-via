@@ -9,6 +9,7 @@ import type {
   KnobConfig,
   KnobPref,
   KnobPrefUpdate,
+  RgbCommand,
   RgbIndicator,
   RgbState,
   ScreenConfig,
@@ -63,6 +64,7 @@ type FakeOptions = {
   knobUpdatePref?: (pref: KnobPrefUpdate) => Promise<KnobPref>;
   rgbGetState?: () => Promise<RgbState>;
   rgbSetState?: (state: RgbState) => Promise<RgbState>;
+  rgbControl?: (command: RgbCommand) => Promise<RgbState>;
   rgbGetIndicator?: () => Promise<RgbIndicator>;
   rgbSetIndicator?: (indicator: RgbIndicator) => Promise<RgbIndicator>;
 };
@@ -75,6 +77,7 @@ function createFakeDriver({
   knobUpdatePref,
   rgbGetState,
   rgbSetState,
+  rgbControl,
   rgbGetIndicator,
   rgbSetIndicator,
 }: FakeOptions = {}) {
@@ -86,6 +89,8 @@ function createFakeDriver({
     knobUpdate: [] as KnobPrefUpdate[],
     rgbGetState: 0,
     rgbSetState: [] as RgbState[],
+    rgbControl: [] as RgbCommand[],
+    rgbOrder: [] as Array<'setState' | 'control'>,
     rgbGetIndicator: 0,
     rgbSetIndicator: [] as RgbIndicator[],
   };
@@ -128,7 +133,13 @@ function createFakeDriver({
       },
       setState: (state: RgbState) => {
         calls.rgbSetState.push(state);
+        calls.rgbOrder.push('setState');
         return rgbSetState ? rgbSetState(state) : Promise.resolve(state);
+      },
+      control: (command: RgbCommand) => {
+        calls.rgbControl.push(command);
+        calls.rgbOrder.push('control');
+        return rgbControl ? rgbControl(command) : Promise.resolve(rgbState());
       },
       getIndicator: async () => {
         calls.rgbGetIndicator++;
@@ -582,6 +593,170 @@ test('applies indicator writes optimistically and confirms results', async () =>
   expect(host.rgb.resource.value?.indicator).toEqual({
     ...indicator,
     brightness: 90,
+    enable: false,
+  });
+  host.dispose();
+});
+
+test('control flushes pending state edits and keeps the command reply authoritative', async () => {
+  const edit = deferred<RgbState>();
+  const command = deferred<RgbState>();
+  const {driver, calls} = createFakeDriver({
+    rgbSetState: () => edit.promise,
+    rgbControl: () => command.promise,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  host.rgb.applyState({color: {b: 80}});
+  expect(calls.rgbSetState).toEqual([]);
+
+  const running = host.rgb.control(7);
+  expect(calls.rgbOrder).toEqual(['setState', 'control']);
+  expect(calls.rgbControl).toEqual([7]);
+  expect(calls.rgbSetState).toEqual([
+    {...rgbState(), color: {h: 10, s: 20, b: 80}},
+  ]);
+
+  const reply = {...rgbState(), color: {h: 10, s: 20, b: 90}};
+  command.resolve(reply);
+  expect(await running).toEqual(reply);
+  expect(host.rgb.resource.value?.state).toEqual(reply);
+
+  edit.resolve({...rgbState(), color: {h: 10, s: 20, b: 80}});
+  await sleep(150);
+  expect(host.rgb.resource.value?.state).toEqual(reply);
+  expect(calls.rgbSetState).toHaveLength(1);
+  expect(calls.rgbControl).toEqual([7]);
+  host.dispose();
+});
+
+test('control flushes a queued effect edit before the command', async () => {
+  const reply = {...rgbState(), effect: 3};
+  const {driver, calls} = createFakeDriver({
+    rgbControl: async () => reply,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  host.rgb.applyState({effect: 2});
+  const result = await host.rgb.control(11);
+
+  expect(result).toEqual(reply);
+  expect(calls.rgbOrder).toEqual(['setState', 'control']);
+  expect(calls.rgbSetState).toEqual([{...rgbState(), effect: 2}]);
+  expect(calls.rgbControl).toEqual([11]);
+  expect(host.rgb.resource.value?.state).toEqual(reply);
+  host.dispose();
+});
+
+test('action controls apply the command reply without pending edits', async () => {
+  const reply = {...rgbState(), on: false};
+  const {driver, calls} = createFakeDriver({
+    rgbControl: async () => reply,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  expect(await host.rgb.control(2)).toEqual(reply);
+  expect(calls.rgbControl).toEqual([2]);
+  expect(host.rgb.resource.value?.state).toEqual(reply);
+  expect(host.rgb.resource.error).toBe('');
+  host.dispose();
+});
+
+test('applyState patches the latest optimistic state and confirms the queued state', async () => {
+  const request = deferred<RgbState>();
+  const {driver, calls} = createFakeDriver({
+    rgbSetState: () => request.promise,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  host.rgb.applyState({color: {b: 80}});
+  expect(host.rgb.resource.value?.state).toEqual({
+    ...rgbState(),
+    color: {h: 10, s: 20, b: 80},
+  });
+  host.rgb.applyState({effect: 1});
+  expect(host.rgb.resource.value?.state).toEqual({
+    ...rgbState(),
+    color: {h: 10, s: 20, b: 80},
+    effect: 1,
+  });
+  expect(calls.rgbSetState).toEqual([]);
+
+  await sleep(150);
+  expect(calls.rgbSetState).toEqual([
+    {...rgbState(), color: {h: 10, s: 20, b: 80}, effect: 1},
+  ]);
+
+  const confirmed: RgbState = {on: true, color: {h: 1, s: 2, b: 3}, effect: 2};
+  request.resolve(confirmed);
+  await sleep(0);
+  expect(host.rgb.resource.value?.state).toEqual(confirmed);
+  host.dispose();
+});
+
+test('control failures surface through the resource error sink', async () => {
+  const {driver, calls} = createFakeDriver({
+    rgbControl: async () => {
+      throw new Error('control failed');
+    },
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  expect(await host.rgb.control(7)).toBeUndefined();
+  expect(calls.rgbControl).toEqual([7]);
+  expect(host.rgb.resource.error).toBe('control failed');
+  expect(host.rgb.resource.value?.state).toEqual(rgbState());
+  host.dispose();
+});
+
+test('applyIndicator queues optimistic patches through the indicator writes', async () => {
+  const request = deferred<RgbIndicator>();
+  const {driver, calls} = createFakeDriver({
+    rgbSetIndicator: () => request.promise,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  host.rgb.applyIndicator({brightness: 75});
+  expect(calls.rgbSetIndicator).toEqual([]);
+  expect(host.rgb.resource.value?.indicator).toEqual({
+    ...indicator,
+    brightness: 75,
+  });
+
+  await sleep(150);
+  expect(calls.rgbSetIndicator).toEqual([{brightness: 75}]);
+  request.resolve({...indicator, brightness: 75});
+  await sleep(0);
+  expect(host.rgb.resource.value?.indicator).toEqual({
+    ...indicator,
+    brightness: 75,
+  });
+  host.dispose();
+});
+
+test('applyIndicator sends immediate patches right away', async () => {
+  const {driver, calls} = createFakeDriver();
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  host.rgb.applyIndicator({enable: false}, true);
+  expect(calls.rgbSetIndicator).toEqual([{enable: false}]);
+  await sleep(0);
+  expect(host.rgb.resource.value?.indicator).toEqual({
+    ...indicator,
     enable: false,
   });
   host.dispose();
