@@ -26,6 +26,7 @@ import {
   targetAngleSample,
   targetVelocitySample,
 } from 'src/utils/motor-telemetry';
+import {resourceView} from 'src/utils/resource-view';
 import type {
   DynamicDriver,
   KnobConfig,
@@ -101,7 +102,7 @@ export function DynamicDemoTab({driver, host}: Props) {
     },
     [resource],
   );
-  const {value: config, loading, error} = resource;
+  const view = resourceView(resource);
 
   async function setDemo(demo: boolean) {
     const mode = demo ? KNOB_MODE_IDS.inertia : KNOB_MODE_IDS.encoder;
@@ -116,23 +117,25 @@ export function DynamicDemoTab({driver, host}: Props) {
     );
   }
 
-  if (!config) {
+  if (view.phase !== 'ready') {
     return (
       <Panel>
         <h2>{t('Demo')}</h2>
-        {loading ? (
+        {view.phase === 'loading' && (
           <StatusMessage role="status">
             {t('Loading knob settings…')}
           </StatusMessage>
-        ) : (
-          <ErrorMessage role="alert">{t(error)}</ErrorMessage>
+        )}
+        {view.phase === 'failed' && (
+          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
         )}
       </Panel>
     );
   }
 
+  const config = view.value;
   const demoModes = knobDemoModeOptions((feature) => caps[feature]);
-  const displayError = error || motorError;
+  const displayError = view.error || motorError;
 
   return (
     <div style={{display: 'grid', gap: '16px'}}>

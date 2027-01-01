@@ -21,6 +21,7 @@ import {
   type KnobPickerTarget,
 } from 'src/utils/knob-picker';
 import {knobLayerDisplayName} from 'src/utils/knob-naming';
+import {resourceView} from 'src/utils/resource-view';
 import type {DynamicDriver, KnobPref} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
@@ -53,7 +54,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   });
   const [selectedId, setSelectedId] = useState(0);
   const [keyPicker, setKeyPicker] = useState<KnobPickerTarget | null>(null);
-  const {value: config, loading, error} = resource;
+  const view = resourceView(resource);
 
   async function applyLayout(
     nextEnabled: KnobPref[],
@@ -73,21 +74,26 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     setKeyPicker(null);
   }
 
-  if (!config) {
+  if (view.phase !== 'ready') {
     return (
       <Panel>
         <h2>{t('Knob')}</h2>
-        {loading ? (
+        {view.phase === 'loading' && (
           <StatusMessage role="status">
             {t('Loading knob settings…')}
           </StatusMessage>
-        ) : (
-          <ErrorMessage role="alert">{t(error)}</ErrorMessage>
+        )}
+        {view.phase === 'failed' && (
+          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+        )}
+        {view.phase === 'unavailable' && (
+          <Notice>{t('No knob layer preferences available.')}</Notice>
         )}
       </Panel>
     );
   }
 
+  const config = view.value;
   const selectedPref = resolveKnobSelection(config.prefs, selectedId);
   const selectedLayer = selectedPref?.layerId ?? 0;
   const prefModes = knobModeOptions((feature) => caps[feature]);
@@ -196,7 +202,9 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
           <Notice>{t('No knob layer preferences available.')}</Notice>
         </Panel>
       )}
-      {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
+      {view.error && (
+        <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+      )}
       {keyPicker && (
         <KeycodePickerModal
           target={keyPicker}

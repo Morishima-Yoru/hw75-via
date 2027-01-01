@@ -4,6 +4,7 @@ import {
   useScreenConfig,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
+import {resourceView} from 'src/utils/resource-view';
 import {SCREEN_LANGUAGE_METADATA, screenView} from 'src/utils/screen-view';
 import type {DynamicDriver, ScreenLanguage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
@@ -27,19 +28,25 @@ export function DynamicSettingsTab({driver, host}: Props) {
   const {t} = useTranslation();
   const caps = dynamicCapabilities(driver);
   const {resource, updates} = useScreenConfig(host);
-  const {value: config, loading, error} = resource;
+  const view = resourceView(resource);
 
-  if (loading && !config) {
+  if (view.phase !== 'ready') {
     return (
       <Panel>
         <h2>{t('Settings')}</h2>
-        <StatusMessage role="status">
-          {t('Loading screen settings…')}
-        </StatusMessage>
+        {view.phase === 'loading' && (
+          <StatusMessage role="status">
+            {t('Loading screen settings…')}
+          </StatusMessage>
+        )}
+        {view.phase === 'failed' && (
+          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+        )}
       </Panel>
     );
   }
 
+  const config = view.value;
   const supportsLanguage = caps.screenLanguage;
   const {language, longPressMs} = screenView(config);
 
@@ -93,7 +100,9 @@ export function DynamicSettingsTab({driver, host}: Props) {
         </FieldBody>
       </Field>
       <Hint>{t('Changes are saved to the keyboard.')}</Hint>
-      {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
+      {view.error && (
+        <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+      )}
     </Panel>
   );
 }

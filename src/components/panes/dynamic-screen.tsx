@@ -6,6 +6,7 @@ import {
   useScreenConfig,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
+import {resourceView} from 'src/utils/resource-view';
 import type {DynamicDriver, ScreenPage} from 'src/utils/zmkx';
 import {
   MIN_ENABLED_SCREEN_PAGES,
@@ -111,7 +112,27 @@ export function DynamicScreenTab({driver, host}: Props) {
     errorMessage: 'Cannot update screen pages.',
     clearError: true,
   });
-  const {value: config, loading, error} = resource;
+  const view = resourceView(resource);
+
+  if (view.phase !== 'ready') {
+    return (
+      <Panel>
+        <h2>{t('Screen')}</h2>
+        {view.phase === 'loading' && (
+          <StatusMessage role="status">
+            {t('Loading screen settings…')}
+          </StatusMessage>
+        )}
+        {view.phase === 'failed' && (
+          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+        )}
+      </Panel>
+    );
+  }
+
+  const config = view.value;
+  const hasPages = caps.screenPages;
+  const canManage = hasPages && !layoutOperation.busy;
 
   async function applyVuStyle(id: number) {
     const next = findVuStyle(id);
@@ -124,27 +145,14 @@ export function DynamicScreenTab({driver, host}: Props) {
     );
   }
 
-  const hasPages = caps.screenPages;
-  const canManage = hasPages && Boolean(config) && !layoutOperation.busy;
-
   async function applyLayout(
     nextEnabled: ScreenPage[],
     nextDisabled: ScreenPage[],
   ) {
-    if (!hasPages || !config) return;
+    if (!hasPages) return;
     if (!isScreenPageLayoutValid(nextEnabled)) return;
     await layoutOperation.run(() =>
       driver.screen.setConfig(packScreenPages(nextEnabled, nextDisabled)),
-    );
-  }
-
-  if (loading && !config) {
-    return (
-      <Panel>
-        <StatusMessage role="status">
-          {t('Loading screen settings…')}
-        </StatusMessage>
-      </Panel>
     );
   }
 
@@ -312,7 +320,9 @@ export function DynamicScreenTab({driver, host}: Props) {
           </Hint>
         </FieldBody>
       </Field>
-      {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
+      {view.error && (
+        <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+      )}
     </Panel>
   );
 }

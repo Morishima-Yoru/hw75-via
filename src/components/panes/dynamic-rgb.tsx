@@ -4,6 +4,7 @@ import {
   useRgbData,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
+import {resourceView} from 'src/utils/resource-view';
 import {
   DEFAULT_RGB_COLOR,
   fromPickerColor,
@@ -33,20 +34,25 @@ export function DynamicRgbTab({driver, host}: Props) {
   const fullControl = caps.rgbFullControl;
   const hasIndicator = caps.rgbIndicator;
   const {resource, applyState, applyIndicator, control} = useRgbData(host);
-  const {value, loading, error} = resource;
-  const state = value?.state;
-  const indicator = value?.indicator;
+  const view = resourceView(resource);
 
-  if (loading && !state) {
+  if (view.phase !== 'ready') {
     return (
       <Panel>
-        <StatusMessage role="status">
-          {t('Loading RGB settings…')}
-        </StatusMessage>
+        <h2>{t('Underglow')}</h2>
+        {view.phase === 'loading' && (
+          <StatusMessage role="status">
+            {t('Loading RGB settings…')}
+          </StatusMessage>
+        )}
+        {view.phase === 'failed' && (
+          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+        )}
       </Panel>
     );
   }
 
+  const {state, indicator} = view.value;
   const rgbOn = !!state?.on;
   const color = state?.color ?? DEFAULT_RGB_COLOR;
   const effect = state?.effect;
@@ -241,7 +247,9 @@ export function DynamicRgbTab({driver, host}: Props) {
             </SmallButton>
           </Detail>
         </ControlRow>
-        {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
+        {view.error && (
+          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+        )}
       </Panel>
       {hasIndicator && (
         <Panel>
