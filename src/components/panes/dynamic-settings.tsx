@@ -3,6 +3,10 @@ import {
   useScreenConfig,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
+import {
+  SCREEN_LANGUAGE_METADATA,
+  screenView,
+} from 'src/utils/screen-view';
 import type {DynamicDriver, ScreenLanguage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {
@@ -15,12 +19,6 @@ import {
   Select,
   StatusMessage,
 } from './dynamic-ui';
-
-const LANGUAGES: ReadonlyArray<{value: ScreenLanguage; label: string}> = [
-  {value: 0, label: 'English'},
-  {value: 1, label: '繁體中文'},
-  {value: 2, label: '简体中文'},
-];
 
 type Props = {
   driver: DynamicDriver;
@@ -53,6 +51,7 @@ export function DynamicSettingsTab({driver, host}: Props) {
   }
 
   const supportsLanguage = driver.supports('screenLanguage');
+  const {language, longPressMs} = screenView(config);
 
   return (
     <Panel>
@@ -63,7 +62,7 @@ export function DynamicSettingsTab({driver, host}: Props) {
             <span>{t('OLED language')}</span>
             <FieldBody>
               <Select
-                value={config?.language ?? LANGUAGES[0].value}
+                value={language}
                 disabled={!config}
                 onChange={(e) =>
                   updates.queue(
@@ -74,9 +73,9 @@ export function DynamicSettingsTab({driver, host}: Props) {
                   )
                 }
               >
-                {LANGUAGES.map((language) => (
-                  <option key={language.value} value={language.value}>
-                    {language.label}
+                {SCREEN_LANGUAGE_METADATA.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
                   </option>
                 ))}
               </Select>
@@ -94,15 +93,13 @@ export function DynamicSettingsTab({driver, host}: Props) {
             min={SCREEN_LIMITS.longPressMs.min}
             max={SCREEN_LIMITS.longPressMs.max}
             step={SCREEN_LIMITS.longPressMs.step}
-            value={config?.longPressMs ?? SCREEN_LIMITS.longPressMs.default}
+            value={longPressMs}
             disabled={!config}
             onChange={(e) =>
               updates.queue({longPressMs: e.currentTarget.valueAsNumber})
             }
           />
-          <output>
-            {config?.longPressMs ?? SCREEN_LIMITS.longPressMs.default} ms
-          </output>
+          <output>{longPressMs} ms</output>
         </FieldBody>
       </Field>
       <Hint>{t('Changes are saved to the keyboard.')}</Hint>
