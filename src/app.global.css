@@ -4,6 +4,7 @@ See https://stackoverflow.com/questions/40822458/styled-unicode-arrows-not-showi
  */
 @import url('https://fonts.googleapis.com/css?family=Fira+Sans');
 @import url('https://fonts.googleapis.com/css?family=Fira+Sans&text=%E2%86%90|%E2%86%92');
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
 
 html,
 body {

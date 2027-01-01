@@ -1,3 +1,4 @@
+import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {useEffect, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
@@ -8,10 +9,11 @@ import {
 } from 'src/store/settingsSlice';
 import {isKeybindKeycode} from 'src/utils/knob-keycode-format';
 import {KNOB_ICONS} from 'src/utils/knob-icons';
+import {knobIconFa} from 'src/utils/knob-icon-fa';
 import type {KnobPickerTarget} from 'src/utils/knob-picker';
 import {KeycodeChooser} from './configure-panes/keycode-chooser';
 import {useKeycodeChooserData} from './configure-panes/keycode-chooser-data';
-import {KnobIconGlyph, SmallButton} from './dynamic-ui';
+import {SmallButton} from './dynamic-ui';
 
 const PickerOverlay = styled.div`
   position: fixed;
@@ -69,6 +71,19 @@ const IconPickerGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: 8px;
+`;
+
+const IconGlyph = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
 `;
 
 const IconChoice = styled.button<{$active?: boolean}>`
@@ -231,9 +246,9 @@ export function IconPickerModal({
                 .toUpperCase()})`}
               onClick={() => onSelect(icon.codepoint)}
             >
-              <KnobIconGlyph $size={22} aria-hidden="true">
-                {String.fromCodePoint(icon.codepoint)}
-              </KnobIconGlyph>
+              <IconGlyph aria-hidden="true">
+                <FontAwesomeIcon icon={knobIconFa(icon.codepoint)} />
+              </IconGlyph>
               <span>{icon.label}</span>
             </IconChoice>
           ))}

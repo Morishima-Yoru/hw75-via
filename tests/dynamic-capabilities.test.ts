@@ -43,7 +43,6 @@ test('keeps tab availability and order for full and partial capabilities', () =>
     'eink',
     'rgb',
     'knob',
-    'demo',
     'screen',
     'settings',
     'device',
@@ -54,7 +53,7 @@ test('keeps tab availability and order for full and partial capabilities', () =>
     'settings',
     'device',
   ]);
-  expect(dynamicTabs(driverWith('knob'))).toEqual(['knob', 'demo', 'device']);
+  expect(dynamicTabs(driverWith('knob'))).toEqual(['knob', 'device']);
   expect(dynamicTabs(driverWith('screen'))).toEqual([
     'screen',
     'settings',

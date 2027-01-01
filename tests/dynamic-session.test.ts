@@ -422,17 +422,16 @@ test('dispose aborts the active session and clears activity quietly', async () =
   expect(session.getState()).toMatchObject({status: 'idle', busy: false});
 });
 
-test('projects driver capabilities to available tabs', () => {
+test('projects driver capabilities to available tabs without demo', () => {
   expect(dynamicTabs(driverWith('eink', 'rgb', 'knob', 'screen'))).toEqual([
     'eink',
     'rgb',
     'knob',
-    'demo',
     'screen',
     'settings',
     'device',
   ]);
-  expect(dynamicTabs(driverWith('knob'))).toEqual(['knob', 'demo', 'device']);
+  expect(dynamicTabs(driverWith('knob'))).toEqual(['knob', 'device']);
   expect(dynamicTabs(driverWith('screen'))).toEqual([
     'screen',
     'settings',

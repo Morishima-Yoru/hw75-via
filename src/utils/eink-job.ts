@@ -4,7 +4,7 @@ import {EINK_DECODE_ERROR, monochrome} from './eink-image';
 export {EINK_DECODE_ERROR};
 export const EINK_UPLOAD_ERROR = 'Cannot upload image.';
 
-const DEFAULT_OPTIONS: EinkOptions = {
+export const EINK_DEFAULT_OPTIONS: EinkOptions = {
   threshold: 128,
   invert: false,
   dither: false,
@@ -38,6 +38,12 @@ export type EinkJobSnapshot = {
   readonly error: string;
 };
 
+export type EinkRestore = {
+  readonly source?: EinkSource;
+  readonly options?: Partial<EinkOptions>;
+  readonly ack?: number;
+};
+
 export type EinkJobOptions = {
   read: (file: File) => Promise<Uint8ClampedArray>;
   upload: (
@@ -47,6 +53,7 @@ export type EinkJobOptions = {
   beginActivity: () => () => void;
   isActive: () => boolean;
   initialOptions?: Partial<EinkOptions>;
+  restore?: EinkRestore;
 };
 
 export type EinkJob = {
@@ -64,13 +71,34 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
   let readToken = 0;
   let uploadToken = 0;
   let releaseLease: (() => void) | undefined;
+  const restoredOptions: EinkOptions = {
+    ...EINK_DEFAULT_OPTIONS,
+    ...options.initialOptions,
+    ...options.restore?.options,
+  };
+  let restoredSource: EinkSource | undefined;
+  let restoredFrame: EinkFrame | undefined;
+  if (options.restore?.source) {
+    try {
+      restoredFrame = monochrome(
+        options.restore.source.pixels,
+        restoredOptions.threshold,
+        restoredOptions.invert,
+        restoredOptions.dither,
+      );
+      restoredSource = options.restore.source;
+    } catch {
+      restoredSource = undefined;
+      restoredFrame = undefined;
+    }
+  }
   let snapshot: EinkJobSnapshot = {
-    phase: 'idle',
-    source: undefined,
-    options: {...DEFAULT_OPTIONS, ...options.initialOptions},
-    frame: undefined,
+    phase: restoredSource ? 'ready' : 'idle',
+    source: restoredSource,
+    options: restoredOptions,
+    frame: restoredFrame,
     progress: undefined,
-    ack: undefined,
+    ack: restoredSource ? options.restore?.ack : undefined,
     error: '',
   };
 

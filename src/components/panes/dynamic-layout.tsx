@@ -1,0 +1,608 @@
+import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
+import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
+import {
+  faChevronLeft,
+  faChevronRight,
+  faGear,
+  faImage,
+  faLightbulb,
+  faMicrochip,
+  faSliders,
+  faTv,
+} from '@fortawesome/free-solid-svg-icons';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import {useTranslation} from 'react-i18next';
+import styled, {css} from 'styled-components';
+import type {DynamicTab} from 'src/utils/dynamic-session';
+import {AccentButton, PrimaryAccentButton} from '../inputs/accent-button';
+import {MenuCell} from './grid';
+
+const DEFAULT_RATIO = 0.52;
+const MIN_RATIO = 0.25;
+const MAX_RATIO = 0.8;
+const MIN_CONTROLS_PX = 340;
+const MIN_STAGE_PX = 340;
+const COMPACT_MENU_QUERY = '(max-width: 980px)';
+
+type SectionMeta = {
+  key: DynamicTab;
+  label: string;
+  blurb: string;
+  icon: IconDefinition;
+};
+
+const SECTIONS: readonly SectionMeta[] = [
+  {
+    key: 'eink',
+    label: 'E-Ink',
+    blurb: 'Preview and upload a monochrome image to the panel.',
+    icon: faImage,
+  },
+  {
+    key: 'rgb',
+    label: 'RGB',
+    blurb: 'Underglow and status indicator lighting.',
+    icon: faLightbulb,
+  },
+  {
+    key: 'knob',
+    label: 'Knob',
+    blurb: 'FOC knob functions, modes and keybinds.',
+    icon: faSliders,
+  },
+  {
+    key: 'screen',
+    label: 'Screen',
+    blurb: 'OLED pages, VU meter and page order.',
+    icon: faTv,
+  },
+  {
+    key: 'settings',
+    label: 'Settings',
+    blurb: 'OLED language and gesture timing.',
+    icon: faGear,
+  },
+  {
+    key: 'device',
+    label: 'Device',
+    blurb: 'Firmware versions and identifiers.',
+    icon: faMicrochip,
+  },
+];
+
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() =>
+    typeof window === 'undefined' ? false : window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
+function clampRatio(value: number, width: number) {
+  if (width <= 0) return Math.min(MAX_RATIO, Math.max(MIN_RATIO, value));
+  const min = Math.max(MIN_RATIO, Math.min(MAX_RATIO, MIN_CONTROLS_PX / width));
+  const max = Math.min(
+    MAX_RATIO,
+    Math.max(MIN_RATIO, 1 - MIN_STAGE_PX / width),
+  );
+  if (min > max) return (min + max) / 2;
+  return Math.min(max, Math.max(min, value));
+}
+
+const Layout = styled.div`
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+`;
+
+const SideMenu = styled(MenuCell)`
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-right: 0;
+`;
+
+const MenuList = styled.nav<{$collapsed: boolean}>`
+  flex: none;
+  width: ${({$collapsed}) => ($collapsed ? '50px' : '156px')};
+  padding: ${({$collapsed}) =>
+    $collapsed ? '14px 10px 24px' : '14px 8px 24px 10px'};
+  box-sizing: border-box;
+  transition: width 160ms ease;
+`;
+
+const MenuItem = styled.button<{$selected: boolean; $collapsed: boolean}>`
+  display: flex;
+  align-items: center;
+  justify-content: ${({$collapsed}) =>
+    $collapsed ? 'center' : 'flex-start'};
+  gap: ${({$collapsed}) => ($collapsed ? '0' : '10px')};
+  width: 100%;
+  padding: ${({$collapsed}) => ($collapsed ? '9px 0' : '9px 10px')};
+  margin-bottom: 6px;
+  border: none;
+  border-radius: 10px;
+  background: ${({$selected}) =>
+    $selected ? 'var(--color_accent)' : 'transparent'};
+  color: ${({$selected}) =>
+    $selected ? 'var(--color_inside-accent)' : 'var(--color_label)'};
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+
+  &:hover {
+    color: ${({$selected}) =>
+      $selected
+        ? 'var(--color_inside-accent)'
+        : 'var(--color_label-highlighted)'};
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  &:disabled:hover {
+    color: ${({$selected}) =>
+      $selected ? 'var(--color_inside-accent)' : 'var(--color_label)'};
+  }
+`;
+
+const CollapseButton = styled.button`
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  margin-top: auto;
+  margin-bottom: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color_label);
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color_label-highlighted);
+  }
+`;
+
+const MenuIcon = styled.span`
+  display: inline-flex;
+  width: 20px;
+  justify-content: center;
+  font-size: 14px;
+`;
+
+const SplitArea = styled.div`
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+
+  @media (max-width: 720px) {
+    flex-direction: column;
+  }
+`;
+
+const ControlsPane = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  border-top: 1px solid var(--border_color_cell);
+  background: var(--bg_control);
+
+  @media (max-width: 720px) {
+    width: 100% !important;
+    flex: 1 1 auto;
+    border-bottom: 1px solid var(--border_color_cell);
+    order: 2;
+  }
+`;
+
+const Divider = styled.div<{$dragging: boolean}>`
+  position: relative;
+  flex: none;
+  width: 7px;
+  border-top: 1px solid var(--border_color_cell);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    width: 1px;
+    background: ${({$dragging}) =>
+      $dragging ? 'var(--color_accent)' : 'var(--border_color_cell)'};
+    transition:
+      background 120ms ease,
+      width 120ms ease,
+      left 120ms ease;
+  }
+
+  &:hover::before,
+  &:focus-visible::before {
+    left: 2px;
+    width: 3px;
+    background: var(--color_accent);
+  }
+
+  @media (max-width: 720px) {
+    display: none;
+  }
+`;
+
+const StagePane = styled.div`
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--border_color_cell);
+  background: var(--bg_menu);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border_color_cell) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border_color_cell) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-position: center;
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
+  @media (max-width: 720px) {
+    flex: none;
+    width: 100%;
+    height: clamp(240px, 44vh, 420px);
+    border-bottom: 1px solid var(--border_color_cell);
+    order: 1;
+  }
+`;
+
+const Head = styled.div`
+  flex: none;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border_color_cell);
+`;
+
+const TitleRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+`;
+
+const Title = styled.h2`
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color_label-highlighted);
+`;
+
+const compactButton = css`
+  height: 32px;
+  min-width: 0;
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 32px;
+`;
+
+const HeadButton = styled(AccentButton)`
+  ${compactButton}
+`;
+
+const HeadPrimaryButton = styled(PrimaryAccentButton)`
+  ${compactButton}
+`;
+
+const StatusRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--color_label);
+  opacity: 0.85;
+`;
+
+const StatusDot = styled.span<{$on: boolean}>`
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: ${({$on}) =>
+    $on ? 'var(--color_accent)' : 'var(--border_color_icon)'};
+`;
+
+const StatusError = styled.p`
+  margin: 6px 0 0;
+  color: var(--color_error, #d15e5e);
+  font-size: 13px;
+  line-height: 1.4;
+`;
+
+const ContentScroll = styled.div`
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 16px 16px;
+`;
+
+const Blurb = styled.p`
+  margin: 12px 4px 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  opacity: 0.75;
+`;
+
+const EmptyState = styled.div`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 24px;
+  text-align: center;
+`;
+
+const EmptyTitle = styled.div`
+  font-size: 18px;
+  font-weight: 600;
+`;
+
+const EmptyText = styled.p`
+  margin: 0;
+  max-width: 280px;
+  font-size: 14px;
+  line-height: 1.5;
+  opacity: 0.7;
+`;
+
+type Props = {
+  sections: readonly DynamicTab[];
+  activeSection: DynamicTab;
+  connected: boolean;
+  activeSession: boolean;
+  statusText: string;
+  busy: boolean;
+  available: boolean;
+  error?: string;
+  onSelectSection: (section: DynamicTab) => void;
+  onConnect: () => void;
+  onDisconnect: () => void;
+  controls: ReactNode;
+  diagram: ReactNode;
+};
+
+export function DynamicLayout({
+  sections,
+  activeSection,
+  connected,
+  activeSession,
+  statusText,
+  busy,
+  available,
+  error,
+  onSelectSection,
+  onConnect,
+  onDisconnect,
+  controls,
+  diagram,
+}: Props) {
+  const {t} = useTranslation();
+  const [ratio, setRatio] = useState(DEFAULT_RATIO);
+  const [dragging, setDragging] = useState(false);
+  const compactViewport = useMediaQuery(COMPACT_MENU_QUERY);
+  const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
+  const collapsed = userCollapsed ?? compactViewport;
+  const splitRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{rect: DOMRect} | null>(null);
+
+  const visibleSections = SECTIONS.filter((item) =>
+    sections.includes(item.key),
+  );
+  const active =
+    visibleSections.find((item) => item.key === activeSection) ??
+    visibleSections[0] ??
+    SECTIONS[SECTIONS.length - 1];
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    const area = splitRef.current;
+    if (!area) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {rect: area.getBoundingClientRect()};
+    setDragging(true);
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const next = (event.clientX - drag.rect.left) / drag.rect.width;
+    setRatio(clampRatio(next, drag.rect.width));
+  }
+
+  function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function handleDividerKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Home') {
+      event.preventDefault();
+      setRatio(DEFAULT_RATIO);
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const step = event.shiftKey ? 0.08 : 0.02;
+    const width = splitRef.current?.getBoundingClientRect().width ?? 0;
+    setRatio((current) =>
+      clampRatio(current + (event.key === 'ArrowLeft' ? -step : step), width),
+    );
+  }
+
+  return (
+    <Layout>
+      <SideMenu>
+        <MenuList
+          role="tablist"
+          aria-label={t('Dynamic sections')}
+          $collapsed={collapsed}
+        >
+          {visibleSections.map((item) => (
+            <MenuItem
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-label={t(item.label)}
+              aria-selected={item.key === active.key}
+              title={collapsed ? t(item.label) : undefined}
+              $selected={item.key === active.key}
+              $collapsed={collapsed}
+              disabled={!connected}
+              onClick={() => onSelectSection(item.key)}
+            >
+              <MenuIcon aria-hidden="true">
+                <FontAwesomeIcon icon={item.icon} />
+              </MenuIcon>
+              {!collapsed && <span>{t(item.label)}</span>}
+            </MenuItem>
+          ))}
+        </MenuList>
+        <CollapseButton
+          type="button"
+          aria-label={collapsed ? t('Expand tabs') : t('Collapse tabs')}
+          aria-expanded={!collapsed}
+          title={collapsed ? t('Expand tabs') : t('Collapse tabs')}
+          onClick={() => setUserCollapsed(!collapsed)}
+        >
+          <FontAwesomeIcon
+            icon={collapsed ? faChevronRight : faChevronLeft}
+          />
+        </CollapseButton>
+      </SideMenu>
+      <SplitArea ref={splitRef}>
+        <ControlsPane style={{width: `${ratio * 100}%`}}>
+          <Head>
+            <TitleRow>
+              <Title>{t(active.label)}</Title>
+              {activeSession ? (
+                <HeadButton type="button" onClick={onDisconnect}>
+                  {busy
+                    ? t('Stop and disconnect')
+                    : connected
+                      ? t('Disconnect')
+                      : t('Cancel')}
+                </HeadButton>
+              ) : (
+                <HeadPrimaryButton
+                  type="button"
+                  disabled={!available}
+                  onClick={onConnect}
+                >
+                  {t('Connect')}
+                </HeadPrimaryButton>
+              )}
+            </TitleRow>
+            <StatusRow>
+              <StatusDot $on={connected} />
+              {statusText}
+            </StatusRow>
+            {error && <StatusError role="alert">{t(error)}</StatusError>}
+          </Head>
+          {connected ? (
+            <ContentScroll>
+              <Blurb>{t(active.blurb)}</Blurb>
+              {controls}
+            </ContentScroll>
+          ) : (
+            <EmptyState>
+              <EmptyTitle>
+                {activeSession ? t('Checking Dynamic module…') : t('No device connected')}
+              </EmptyTitle>
+              <EmptyText>
+                {activeSession
+                  ? t('Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.')
+                  : t(
+                      'Connect the HW-75 Dynamic to edit its E-Ink, RGB, knob and screen settings.',
+                    )}
+              </EmptyText>
+              {!activeSession && available && (
+                <HeadPrimaryButton type="button" onClick={onConnect}>
+                  {t('Connect')}
+                </HeadPrimaryButton>
+              )}
+            </EmptyState>
+          )}
+        </ControlsPane>
+        <Divider
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('Resize settings panel')}
+          aria-valuemin={Math.round(MIN_RATIO * 100)}
+          aria-valuemax={Math.round(MAX_RATIO * 100)}
+          aria-valuenow={Math.round(ratio * 100)}
+          title={t('Drag to resize · double-click to reset')}
+          tabIndex={0}
+          $dragging={dragging}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onDoubleClick={() => setRatio(DEFAULT_RATIO)}
+          onKeyDown={handleDividerKeyDown}
+        />
+        <StagePane>{diagram}</StagePane>
+      </SplitArea>
+    </Layout>
+  );
+}

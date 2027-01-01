@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
+import {useAppSelector} from 'src/store/hooks';
 import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
@@ -14,34 +14,38 @@ import {
   splitKnobPrefs,
 } from 'src/utils/knob-domain';
 import {formatKnobKeycode} from 'src/utils/knob-keycode-format';
+import {knobLayerDisplayName} from 'src/utils/knob-naming';
 import {
   commitKnobPicker,
   knobPickerKeycode,
   resolveKnobSelection,
   type KnobPickerTarget,
 } from 'src/utils/knob-picker';
-import {knobLayerDisplayName} from 'src/utils/knob-naming';
 import {resourceView} from 'src/utils/resource-view';
 import type {DynamicDriver, KnobPref} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
-import {ResourcePhasePanel} from './dynamic-resource-panel';
-import {SplitList, type SplitListItemState} from './dynamic-split-list';
 import {
-  ErrorMessage,
-  Field,
-  FieldBody,
-  Hint,
-  Notice,
-  Panel,
-} from './dynamic-ui';
+  DynamicResourcePhase,
+  GroupHeading,
+  HintText,
+} from './dynamic-fields-ui';
+import {SplitList, type SplitListItemState} from './dynamic-split-list';
+import {ErrorMessage, Notice} from './dynamic-ui';
 
-type ParentProps = {
+type Props = {
   driver: DynamicDriver;
   host: DynamicResourceHost;
+  selectedLayerId: number;
+  onSelectLayer: (layerId: number) => void;
 };
 
-export function DynamicKnobTab({driver, host}: ParentProps) {
+export function DynamicKnobFields({
+  driver,
+  host,
+  selectedLayerId,
+  onSelectLayer,
+}: Props) {
   const {t} = useTranslation();
   const {basicKeyToByte, byteToKey} = useAppSelector(getBasicKeyToByte);
   const caps = dynamicCapabilities(driver);
@@ -52,7 +56,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     queue: prefWrites,
     errorMessage: 'Cannot update knob layout.',
   });
-  const [selectedId, setSelectedId] = useState(0);
   const [keyPicker, setKeyPicker] = useState<KnobPickerTarget | null>(null);
   const view = resourceView(resource);
 
@@ -76,19 +79,19 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
 
   if (view.phase !== 'ready') {
     return (
-      <ResourcePhasePanel
-        title="Knob"
+      <DynamicResourcePhase
+        heading="Functions"
         loadingLabel="Loading knob settings…"
         view={view}
         unavailable={
-          <Notice>{t('No knob layer preferences available.')}</Notice>
+          <HintText>{t('No knob layer preferences available.')}</HintText>
         }
       />
     );
   }
 
   const config = view.value;
-  const selectedPref = resolveKnobSelection(config.prefs, selectedId);
+  const selectedPref = resolveKnobSelection(config.prefs, selectedLayerId);
   const selectedLayer = selectedPref?.layerId ?? 0;
   const prefModes = knobModeOptions((feature) => caps[feature]);
   const {enabled: enabledPrefs, disabled: disabledPrefs} = splitKnobPrefs(
@@ -99,7 +102,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     if (!keyPicker) return;
     const result = commitKnobPicker(config.prefs, keyPicker, code);
     if (!result.ok) {
-      // KeycodeChooser filters with isKeybindKeycode; rejection is defensive.
       if (result.reason === 'missingLayer') closeKeyPicker();
       return;
     }
@@ -108,7 +110,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   };
   const selectPref = (pref: KnobPref) => {
     prefWrites.flush();
-    setSelectedId(pref.layerId);
+    onSelectLayer(pref.layerId);
   };
   const renderPrefRow = (
     pref: KnobPref,
@@ -119,8 +121,8 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
       pref={pref}
       name={knobLayerDisplayName(pref, {keybind: t('Keybind')})}
       selected={selectedLayer === pref.layerId}
-      draggable={canDrag}
       disabled={disabled}
+      draggable={canDrag}
       dragging={state.dragging}
       dropEdge={state.dropEdge}
       dragProps={state.dragProps}
@@ -130,54 +132,47 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   );
 
   return (
-    <div style={{display: 'grid', gap: '16px'}}>
+    <>
       {hasPrefs ? (
-        <Panel>
-          <h2>{t('Preferences')}</h2>
-          {config.demo && (
+        <>
+          <GroupHeading>{t('Functions')}</GroupHeading>
+          {config.demo ? (
             <Notice>
               {t('Please disable test mode before making settings.')}
             </Notice>
-          )}
-          {!config.demo && (
+          ) : (
             <>
-              <Field as="div">
-                <span>{t('Knob functions')}</span>
-                <FieldBody>
-                  <SplitList
-                    enabled={enabledPrefs}
-                    disabled={disabledPrefs}
-                    getId={(pref) => pref.layerId}
-                    canDrag={canDrag}
-                    labels={{
-                      enabled: t('Enabled functions'),
-                      disabled: t('Available functions'),
-                      emptyEnabled: t('Drag a function here to enable it.'),
-                      emptyDisabled: t('Drag a function here to disable it.'),
-                    }}
-                    onCommit={(nextEnabled, nextDisabled) => {
-                      void applyLayout(nextEnabled, nextDisabled);
-                    }}
-                    renderEnabled={(pref, state) => renderPrefRow(pref, state)}
-                    renderDisabled={(pref, state) =>
-                      renderPrefRow(pref, state, true)
-                    }
-                  />
-                  <Hint>
-                    {t(
-                      'Drag functions between the lists to enable or disable them. Drag within Enabled functions to change their order.',
-                    )}
-                  </Hint>
-                </FieldBody>
-              </Field>
-              {selectedPref?.disabled && (
-                <Notice>{t('This knob function is disabled.')}</Notice>
-              )}
+              <SplitList
+                enabled={enabledPrefs}
+                disabled={disabledPrefs}
+                getId={(pref) => pref.layerId}
+                canDrag={canDrag}
+                labels={{
+                  enabled: t('Active'),
+                  disabled: t('Available'),
+                  emptyEnabled: t('Drag a function here'),
+                  emptyDisabled: t('All functions active'),
+                }}
+                onCommit={(nextEnabled, nextDisabled) => {
+                  void applyLayout(nextEnabled, nextDisabled);
+                }}
+                renderEnabled={(pref, state) => renderPrefRow(pref, state)}
+                renderDisabled={(pref, state) =>
+                  renderPrefRow(pref, state, true)
+                }
+              />
+              <HintText>{t('Drag to move · click to select.')}</HintText>
+              <GroupHeading>
+                {selectedPref
+                  ? `${t('Selected')} · ${knobLayerDisplayName(selectedPref, {
+                      keybind: t('Keybind'),
+                    })}`
+                  : t('Selected')}
+              </GroupHeading>
               {selectedPref ? (
                 <KnobPrefsEditor
                   pref={selectedPref}
                   modes={prefModes}
-                  disabled={Boolean(selectedPref.disabled)}
                   formatKeycode={formatKeycode}
                   onPickKey={(field) =>
                     setKeyPicker({layerId: selectedPref.layerId, field})
@@ -185,20 +180,20 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
                   onQueue={prefWrites.queue}
                 />
               ) : (
-                <Notice>{t('No knob layer preferences available.')}</Notice>
+                <HintText>
+                  {t('Select a function above to edit it.')}
+                </HintText>
               )}
             </>
           )}
-        </Panel>
+        </>
       ) : (
-        <Panel>
-          <h2>{t('Preferences')}</h2>
-          <Notice>{t('No knob layer preferences available.')}</Notice>
-        </Panel>
+        <>
+          <GroupHeading>{t('Functions')}</GroupHeading>
+          <HintText>{t('No knob layer preferences available.')}</HintText>
+        </>
       )}
-      {view.error && (
-        <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
-      )}
+      {view.error && <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>}
       {keyPicker && (
         <KeycodePickerModal
           target={keyPicker}
@@ -207,6 +202,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
           onClose={closeKeyPicker}
         />
       )}
-    </div>
+    </>
   );
 }

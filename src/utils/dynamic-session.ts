@@ -8,7 +8,7 @@ import type {DynamicDriver} from './zmkx-driver';
 import {connectDynamic, connectGrantedDynamic} from './zmkx-webhid';
 
 export type DynamicTab =
-  'eink' | 'rgb' | 'knob' | 'demo' | 'screen' | 'settings' | 'device';
+  'eink' | 'rgb' | 'knob' | 'screen' | 'settings' | 'device';
 
 export function dynamicTabs(
   driver: Pick<DynamicDriver, 'supports'>,
@@ -17,7 +17,7 @@ export function dynamicTabs(
   const tabs: DynamicTab[] = [];
   if (caps.eink) tabs.push('eink');
   if (caps.rgb) tabs.push('rgb');
-  if (caps.knob) tabs.push('knob', 'demo');
+  if (caps.knob) tabs.push('knob');
   if (caps.screen) tabs.push('screen', 'settings');
   tabs.push('device');
   return tabs;

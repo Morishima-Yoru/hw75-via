@@ -8,23 +8,21 @@ import {resourceView} from 'src/utils/resource-view';
 import {SCREEN_LANGUAGE_METADATA, screenView} from 'src/utils/screen-view';
 import type {DynamicDriver, ScreenLanguage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
-import {ResourcePhasePanel} from './dynamic-resource-panel';
+import {AccentRange} from '../inputs/accent-range';
+import {AccentSelect} from '../inputs/accent-select';
 import {
-  ErrorMessage,
+  DynamicResourcePhase,
   Field,
-  FieldBody,
-  Hint,
-  Panel,
-  Range,
-  Select,
-} from './dynamic-ui';
+  GroupHeading,
+} from './dynamic-fields-ui';
+import {ErrorMessage} from './dynamic-ui';
 
 type Props = {
   driver: DynamicDriver;
   host: DynamicResourceHost;
 };
 
-export function DynamicSettingsTab({driver, host}: Props) {
+export function DynamicSettingsFields({driver, host}: Props) {
   const {t} = useTranslation();
   const caps = dynamicCapabilities(driver);
   const {resource, updates} = useScreenConfig(host);
@@ -32,8 +30,8 @@ export function DynamicSettingsTab({driver, host}: Props) {
 
   if (view.phase !== 'ready') {
     return (
-      <ResourcePhasePanel
-        title="Settings"
+      <DynamicResourcePhase
+        heading="OLED"
         loadingLabel="Loading screen settings…"
         view={view}
       />
@@ -43,60 +41,45 @@ export function DynamicSettingsTab({driver, host}: Props) {
   const config = view.value;
   const supportsLanguage = caps.screenLanguage;
   const {language, longPressMs} = screenView(config);
+  const languageOptions = SCREEN_LANGUAGE_METADATA.map((option) => ({
+    value: option.value,
+    label: option.label,
+  }));
 
   return (
-    <Panel>
-      <h2>{t('Settings')}</h2>
+    <>
+      <GroupHeading>{t('OLED')}</GroupHeading>
       {supportsLanguage && (
-        <>
-          <Field>
-            <span>{t('OLED language')}</span>
-            <FieldBody>
-              <Select
-                value={language}
-                disabled={!config}
-                onChange={(e) =>
-                  updates.queue(
-                    {
-                      language: Number(e.currentTarget.value) as ScreenLanguage,
-                    },
-                    true,
-                  )
-                }
-              >
-                {SCREEN_LANGUAGE_METADATA.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </FieldBody>
-          </Field>
-          <Hint>
-            {t('Sets the language for all OLED pages and status messages.')}
-          </Hint>
-        </>
-      )}
-      <Field>
-        <span>{t('Long press duration')}</span>
-        <FieldBody>
-          <Range
-            min={SCREEN_LIMITS.longPressMs.min}
-            max={SCREEN_LIMITS.longPressMs.max}
-            step={SCREEN_LIMITS.longPressMs.step}
-            value={longPressMs}
-            disabled={!config}
-            onChange={(e) =>
-              updates.queue({longPressMs: e.currentTarget.valueAsNumber})
+        <Field label={t('Language')}>
+          <AccentSelect
+            options={languageOptions}
+            value={
+              languageOptions.find((option) => option.value === language) ??
+              null
             }
+            onChange={(option: any) => {
+              if (option) {
+                updates.queue(
+                  {
+                    language: Number(option.value) as ScreenLanguage,
+                  },
+                  true,
+                );
+              }
+            }}
           />
-          <output>{longPressMs} ms</output>
-        </FieldBody>
-      </Field>
-      <Hint>{t('Changes are saved to the keyboard.')}</Hint>
-      {view.error && (
-        <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
+        </Field>
       )}
-    </Panel>
+      <Field label={t('Long Press (ms)')}>
+        <AccentRange
+          min={SCREEN_LIMITS.longPressMs.min}
+          max={SCREEN_LIMITS.longPressMs.max}
+          step={SCREEN_LIMITS.longPressMs.step}
+          value={longPressMs}
+          onChange={(longPressMs) => updates.queue({longPressMs})}
+        />
+      </Field>
+      {view.error && <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>}
+    </>
   );
 }

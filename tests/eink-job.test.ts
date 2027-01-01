@@ -27,6 +27,49 @@ function imageFile(name = 'cat.png') {
   return new File([new Uint8Array([1])], name, {type: 'image/png'});
 }
 
+test('restore exposes a ready preview with stored source, options and ack', () => {
+  const pixels = solidPixels(210);
+  const job = createEinkJob({
+    read: async () => {
+      throw new Error('should not read');
+    },
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    restore: {
+      source: {name: 'remembered.png', pixels},
+      options: {threshold: 90, invert: true, dither: true},
+      ack: 9,
+    },
+  });
+  expect(job.getSnapshot()).toEqual({
+    phase: 'ready',
+    source: {name: 'remembered.png', pixels},
+    options: {threshold: 90, invert: true, dither: true},
+    frame: monochrome(pixels, 90, true, true),
+    progress: undefined,
+    ack: 9,
+    error: '',
+  });
+});
+
+test('restore options without a source stay idle', () => {
+  const job = createEinkJob({
+    read: async () => solidPixels(0),
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    restore: {options: {threshold: 44, invert: true}},
+  });
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'idle',
+    source: undefined,
+    frame: undefined,
+    options: {threshold: 44, invert: true, dither: false},
+    ack: undefined,
+  });
+});
+
 test('read success builds the monochrome frame and notifies subscribers', async () => {
   const pixels = solidPixels(200);
   const pending = deferred<Uint8ClampedArray>();

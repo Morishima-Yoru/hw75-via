@@ -1,4 +1,5 @@
 import {useTranslation} from 'react-i18next';
+import styled from 'styled-components';
 import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {
   useRgbData,
@@ -20,16 +21,45 @@ import {AccentRange} from '../inputs/accent-range';
 import {AccentSelect} from '../inputs/accent-select';
 import {AccentSlider} from '../inputs/accent-slider';
 import {ColorPicker} from '../inputs/color-picker';
-import {ControlRow, Detail, Label} from './grid';
-import {ResourcePhasePanel} from './dynamic-resource-panel';
-import {ErrorMessage, Panel, SmallButton} from './dynamic-ui';
+import {DynamicResourcePhase, Field, GroupHeading} from './dynamic-fields-ui';
+import {ErrorMessage, SmallButton} from './dynamic-ui';
 
 type Props = {
   driver: DynamicDriver;
   host: DynamicResourceHost;
 };
 
-export function DynamicRgbTab({driver, host}: Props) {
+const PickerDisabled = styled.div<{$disabled: boolean}>`
+  opacity: ${({$disabled}) => ($disabled ? 0.45 : 1)};
+  pointer-events: ${({$disabled}) => ($disabled ? 'none' : 'auto')};
+`;
+
+type RgbEffectSelectProps = {
+  disabled: boolean;
+  options: readonly {value: RgbEffect; label: string}[];
+  value: RgbEffect | undefined;
+  onChange: (effect: RgbEffect) => void;
+};
+
+function RgbEffectSelect({
+  disabled,
+  options,
+  value,
+  onChange,
+}: RgbEffectSelectProps) {
+  return (
+    <AccentSelect
+      isDisabled={disabled}
+      options={options}
+      value={options.find((item) => item.value === value) ?? null}
+      onChange={(option: any) => {
+        if (option) onChange(Number(option.value) as RgbEffect);
+      }}
+    />
+  );
+}
+
+export function DynamicRgbFields({driver, host}: Props) {
   const {t} = useTranslation();
   const caps = dynamicCapabilities(driver);
   const fullControl = caps.rgbFullControl;
@@ -39,8 +69,8 @@ export function DynamicRgbTab({driver, host}: Props) {
 
   if (view.phase !== 'ready') {
     return (
-      <ResourcePhasePanel
-        title="Underglow"
+      <DynamicResourcePhase
+        heading="Underglow"
         loadingLabel="Loading RGB settings…"
         view={view}
       />
@@ -66,264 +96,197 @@ export function DynamicRgbTab({driver, host}: Props) {
   }
 
   return (
-    <div style={{display: 'grid', gap: '20px'}}>
-      <Panel>
-        <h2>{t('Underglow')}</h2>
-        <ControlRow>
-          <Label>{t('Toggle')}</Label>
-          <Detail>
-            <AccentSlider
-              isChecked={rgbOn}
-              disabled={!state}
-              onChange={(on) =>
-                control(on ? RGB_COMMAND_IDS.on : RGB_COMMAND_IDS.off)
-              }
+    <>
+      <GroupHeading>{t('Underglow')}</GroupHeading>
+      <Field label={t('Enable')}>
+        <AccentSlider
+          isChecked={rgbOn}
+          disabled={!state}
+          onChange={(on) =>
+            void control(on ? RGB_COMMAND_IDS.on : RGB_COMMAND_IDS.off)
+          }
+        />
+      </Field>
+      {fullControl ? (
+        <>
+          <Field label={t('Effect')}>
+            <RgbEffectSelect
+              disabled={!rgbOn}
+              options={effectOptions}
+              value={effect}
+              onChange={(effect) => applyState({effect})}
             />
-          </Detail>
-        </ControlRow>
-        {fullControl ? (
-          <>
-            <ControlRow>
-              <Label>{t('Color')}</Label>
-              <Detail>
-                <div
-                  style={{
-                    opacity: rgbOn && hueAdjustable ? 1 : 0.45,
-                    pointerEvents: rgbOn && hueAdjustable ? 'auto' : 'none',
-                  }}
-                >
-                  <ColorPicker
-                    color={toPickerColor(color.h, color.s)}
-                    setColor={(hue, sat) => {
-                      if (!rgbOn || !hueAdjustable) return;
-                      const next = fromPickerColor(hue, sat);
-                      updateColor({h: next.hue, s: next.saturation});
-                    }}
-                  />
-                </div>
-              </Detail>
-            </ControlRow>
-            <ControlRow>
-              <Label>{t('Brightness')}</Label>
-              <Detail>
-                <AccentRange
-                  min={0}
-                  max={100}
-                  value={color.b}
-                  disabled={!rgbOn || !brightnessAdjustable}
-                  onChange={(b) => updateColor({b})}
-                />
-              </Detail>
-            </ControlRow>
-            <ControlRow>
-              <Label>{t('Effect')}</Label>
-              <Detail>
-                <AccentSelect
-                  isDisabled={!rgbOn}
-                  options={effectOptions}
-                  value={
-                    effectOptions.find((item) => item.value === effect) ?? null
-                  }
-                  onChange={(option: any) => {
-                    if (option && rgbOn) {
-                      applyState({effect: Number(option.value) as RgbEffect});
-                    }
-                  }}
-                />
-              </Detail>
-            </ControlRow>
-          </>
-        ) : (
-          <>
-            <ControlRow>
-              <Label>{t('Hue')}</Label>
-              <Detail>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.hueDecrease)}
-                  aria-label="Decrease hue"
-                >
-                  −
-                </SmallButton>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.hueIncrease)}
-                  aria-label="Increase hue"
-                >
-                  +
-                </SmallButton>
-              </Detail>
-            </ControlRow>
-            <ControlRow>
-              <Label>{t('Saturation')}</Label>
-              <Detail>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.saturationDecrease)}
-                  aria-label="Decrease saturation"
-                >
-                  −
-                </SmallButton>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.saturationIncrease)}
-                  aria-label="Increase saturation"
-                >
-                  +
-                </SmallButton>
-              </Detail>
-            </ControlRow>
-            <ControlRow>
-              <Label>{t('Brightness')}</Label>
-              <Detail>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.brightnessDecrease)}
-                  aria-label="Decrease brightness"
-                >
-                  −
-                </SmallButton>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.brightnessIncrease)}
-                  aria-label="Increase brightness"
-                >
-                  +
-                </SmallButton>
-              </Detail>
-            </ControlRow>
-            <ControlRow>
-              <Label>{t('Effect')}</Label>
-              <Detail>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.effectPrevious)}
-                  aria-label="Previous effect"
-                >
-                  ‹
-                </SmallButton>
-                <SmallButton
-                  type="button"
-                  disabled={!rgbOn}
-                  onClick={() => control(RGB_COMMAND_IDS.effectNext)}
-                  aria-label="Next effect"
-                >
-                  ›
-                </SmallButton>
-              </Detail>
-            </ControlRow>
-          </>
-        )}
-        <ControlRow>
-          <Label>{t('Speed')}</Label>
-          <Detail>
+          </Field>
+          <Field label={t('Color')}>
+            <PickerDisabled $disabled={!rgbOn || !hueAdjustable}>
+              <ColorPicker
+                color={toPickerColor(color.h, color.s)}
+                setColor={(hue, sat) => {
+                  if (!rgbOn || !hueAdjustable) return;
+                  const next = fromPickerColor(hue, sat);
+                  updateColor({h: next.hue, s: next.saturation});
+                }}
+              />
+            </PickerDisabled>
+          </Field>
+          <Field label={t('Brightness')}>
+            <AccentRange
+              min={0}
+              max={100}
+              step={1}
+              value={color.b}
+              disabled={!rgbOn || !brightnessAdjustable}
+              onChange={(b) => updateColor({b})}
+            />
+          </Field>
+        </>
+      ) : (
+        <>
+          <Field label={t('Hue')}>
             <SmallButton
               type="button"
-              disabled={!rgbOn}
-              onClick={() => control(RGB_COMMAND_IDS.speedDecrease)}
-              aria-label="Decrease speed"
+              disabled={!rgbOn || !hueAdjustable}
+              onClick={() => void control(RGB_COMMAND_IDS.hueDecrease)}
+              aria-label={t('Decrease hue')}
             >
               −
             </SmallButton>
             <SmallButton
               type="button"
-              disabled={!rgbOn}
-              onClick={() => control(RGB_COMMAND_IDS.speedIncrease)}
-              aria-label="Increase speed"
+              disabled={!rgbOn || !hueAdjustable}
+              onClick={() => void control(RGB_COMMAND_IDS.hueIncrease)}
+              aria-label={t('Increase hue')}
             >
               +
             </SmallButton>
-          </Detail>
-        </ControlRow>
-        {view.error && (
-          <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>
-        )}
-      </Panel>
-      {hasIndicator && (
-        <Panel>
-          <h2>{t('Indicator')}</h2>
-          <ControlRow>
-            <Label>{t('Enable')}</Label>
-            <Detail>
-              <AccentSlider
-                isChecked={indicatorOn}
-                disabled={!indicator}
-                onChange={(enable) => applyIndicator({enable}, true)}
-              />
-            </Detail>
-          </ControlRow>
-          <ControlRow>
-            <Label>{t('Brightness')}</Label>
-            <Detail>
-              <AccentRange
-                min={RGB_INDICATOR_LIMITS.brightness.min}
-                max={RGB_INDICATOR_LIMITS.brightness.max}
-                value={indicatorView.brightness}
-                disabled={!indicatorOn}
-                onChange={(brightness) => {
-                  if (indicatorOn) applyIndicator({brightness});
-                }}
-              />
-            </Detail>
-          </ControlRow>
-          <ControlRow>
-            <Label>{t('Color')}</Label>
-            <Detail>
-              <div
-                style={{
-                  opacity: indicatorOn ? 1 : 0.45,
-                  pointerEvents: indicatorOn ? 'auto' : 'none',
-                }}
-              >
-                <ColorPicker
-                  color={toPickerColor(
-                    indicatorView.hue,
-                    indicatorView.saturation,
-                  )}
-                  setColor={(hue, sat) => {
-                    if (!indicatorOn) return;
-                    const next = fromPickerColor(hue, sat);
-                    applyIndicator({
-                      hue: next.hue,
-                      saturation: next.saturation,
-                    });
-                  }}
-                />
-              </div>
-            </Detail>
-          </ControlRow>
-          {hasIndicatorEffect && (
-            <ControlRow>
-              <Label>{t('Effect')}</Label>
-              <Detail>
-                <AccentSelect
-                  isDisabled={!indicatorOn}
-                  options={effectOptions}
-                  value={
-                    effectOptions.find(
-                      (item) => item.value === indicatorView.effect,
-                    ) ?? null
-                  }
-                  onChange={(option: any) => {
-                    if (option && indicatorOn) {
-                      applyIndicator({
-                        effect: Number(option.value) as RgbEffect,
-                      });
-                    }
-                  }}
-                />
-              </Detail>
-            </ControlRow>
-          )}
-        </Panel>
+          </Field>
+          <Field label={t('Saturation')}>
+            <SmallButton
+              type="button"
+              disabled={!rgbOn || !hueAdjustable}
+              onClick={() => void control(RGB_COMMAND_IDS.saturationDecrease)}
+              aria-label={t('Decrease saturation')}
+            >
+              −
+            </SmallButton>
+            <SmallButton
+              type="button"
+              disabled={!rgbOn || !hueAdjustable}
+              onClick={() => void control(RGB_COMMAND_IDS.saturationIncrease)}
+              aria-label={t('Increase saturation')}
+            >
+              +
+            </SmallButton>
+          </Field>
+          <Field label={t('Brightness')}>
+            <SmallButton
+              type="button"
+              disabled={!rgbOn || !brightnessAdjustable}
+              onClick={() => void control(RGB_COMMAND_IDS.brightnessDecrease)}
+              aria-label={t('Decrease brightness')}
+            >
+              −
+            </SmallButton>
+            <SmallButton
+              type="button"
+              disabled={!rgbOn || !brightnessAdjustable}
+              onClick={() => void control(RGB_COMMAND_IDS.brightnessIncrease)}
+              aria-label={t('Increase brightness')}
+            >
+              +
+            </SmallButton>
+          </Field>
+          <Field label={t('Effect')}>
+            <SmallButton
+              type="button"
+              disabled={!rgbOn}
+              onClick={() => void control(RGB_COMMAND_IDS.effectPrevious)}
+              aria-label={t('Previous effect')}
+            >
+              ‹
+            </SmallButton>
+            <SmallButton
+              type="button"
+              disabled={!rgbOn}
+              onClick={() => void control(RGB_COMMAND_IDS.effectNext)}
+              aria-label={t('Next effect')}
+            >
+              ›
+            </SmallButton>
+          </Field>
+        </>
       )}
-    </div>
+      <Field label={t('Speed')}>
+        <SmallButton
+          type="button"
+          disabled={!rgbOn}
+          onClick={() => void control(RGB_COMMAND_IDS.speedDecrease)}
+          aria-label={t('Decrease speed')}
+        >
+          −
+        </SmallButton>
+        <SmallButton
+          type="button"
+          disabled={!rgbOn}
+          onClick={() => void control(RGB_COMMAND_IDS.speedIncrease)}
+          aria-label={t('Increase speed')}
+        >
+          +
+        </SmallButton>
+      </Field>
+      {hasIndicator && (
+        <>
+          <GroupHeading>{t('Indicator')}</GroupHeading>
+          <Field label={t('Enable')}>
+            <AccentSlider
+              isChecked={indicatorOn}
+              disabled={!indicator}
+              onChange={(enable) => applyIndicator({enable}, true)}
+            />
+          </Field>
+          {hasIndicatorEffect && (
+            <Field label={t('Effect')}>
+              <RgbEffectSelect
+                disabled={!indicatorOn}
+                options={effectOptions}
+                value={indicatorView.effect}
+                onChange={(effect) => applyIndicator({effect})}
+              />
+            </Field>
+          )}
+          <Field label={t('Color')}>
+            <PickerDisabled $disabled={!indicatorOn}>
+              <ColorPicker
+                color={toPickerColor(
+                  indicatorView.hue,
+                  indicatorView.saturation,
+                )}
+                setColor={(hue, sat) => {
+                  if (!indicatorOn) return;
+                  const next = fromPickerColor(hue, sat);
+                  applyIndicator({
+                    hue: next.hue,
+                    saturation: next.saturation,
+                  });
+                }}
+              />
+            </PickerDisabled>
+          </Field>
+          <Field label={t('Brightness')}>
+            <AccentRange
+              min={RGB_INDICATOR_LIMITS.brightness.min}
+              max={RGB_INDICATOR_LIMITS.brightness.max}
+              step={1}
+              value={indicatorView.brightness}
+              disabled={!indicatorOn}
+              onChange={(brightness) => {
+                if (indicatorOn) applyIndicator({brightness});
+              }}
+            />
+          </Field>
+        </>
+      )}
+      {view.error && <ErrorMessage role="alert">{t(view.error)}</ErrorMessage>}
+    </>
   );
 }
