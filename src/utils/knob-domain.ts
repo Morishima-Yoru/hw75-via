@@ -142,7 +142,8 @@ export function knobPrefEditPatch(
   pref: KnobPref,
   edit: KnobPrefEdit,
 ): KnobPrefUpdate {
-  return {layerId: pref.layerId, active: pref.active, ...edit};
+  // Firmware treats active:false as resetting a pref, so applying edits activates it.
+  return {...edit, layerId: pref.layerId, active: true};
 }
 
 export function knobPrefActivePatch(

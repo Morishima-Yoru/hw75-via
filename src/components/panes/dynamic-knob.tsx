@@ -79,10 +79,13 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
       setKeyPickerError('Unsupported keycode for knob keybind.');
       return;
     }
-    if (!keyPickerPref) return;
+    const pref = keyPickerPref ?? {
+      layerId: keyPicker.layerId,
+      active: true,
+    };
     prefWrites.queue(
       knobPrefEditPatch(
-        keyPickerPref,
+        pref,
         keyPicker.field === 'keyUp' ? {keyUp: code} : {keyDown: code},
       ),
       true,

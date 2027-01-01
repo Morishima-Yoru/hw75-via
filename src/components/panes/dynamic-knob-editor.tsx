@@ -228,7 +228,7 @@ export function KnobPrefsEditor({
           <NameInput
             type="text"
             value={draftName}
-            disabled={disabled}
+            disabled={disabled || !pref.active}
             aria-invalid={Boolean(nameError)}
             onChange={(e) => changeName(e.currentTarget.value)}
             onBlur={commitName}
@@ -254,7 +254,7 @@ export function KnobPrefsEditor({
         <FieldBody>
           <SmallButton
             type="button"
-            disabled={disabled}
+            disabled={disabled || !pref.active}
             onClick={() => setIconPickerOpen(true)}
           >
             <FunctionButtonContent>
@@ -302,14 +302,14 @@ export function KnobPrefsEditor({
         <FieldBody>
           <SmallButton
             type="button"
-            disabled={disabled}
+            disabled={disabled || !pref.active}
             onClick={() => onPickKey('keyUp')}
           >
             {t('Up key')}: {formatKeycode(pref.keyUp)}
           </SmallButton>
           <SmallButton
             type="button"
-            disabled={disabled}
+            disabled={disabled || !pref.active}
             onClick={() => onPickKey('keyDown')}
           >
             {t('Down key')}: {formatKeycode(pref.keyDown)}

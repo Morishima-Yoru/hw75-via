@@ -10,6 +10,7 @@ import {
   knobPrefActivePatch,
   knobPrefEditPatch,
   mergeKnobPref,
+  type KnobPrefEdit,
   packKnobLayout,
   splitKnobPrefs,
 } from '../src/utils/knob-domain';
@@ -172,14 +173,14 @@ const knobEditCases: readonly [
   ['torqueLimit', {torqueLimit: 1.25}, 'torqueLimit'],
 ];
 
-test('knob edit intent patches preserve customize state', () => {
+test('knob edit intent patches activate the pref before applying edits', () => {
   for (const active of [false, true]) {
     const pref: KnobPref = {...existingPref, active};
     for (const [name, edit, field] of knobEditCases) {
       const patch = knobPrefEditPatch(pref, edit);
       expect(patch, `${name} active=${active}`).toEqual({
         layerId: pref.layerId,
-        active,
+        active: true,
         ...edit,
       });
       expect(Object.keys(patch).sort(), `${name} active=${active}`).toEqual(
@@ -201,11 +202,19 @@ test('knob active intent patches set the requested customize state', () => {
   expect(Object.keys(disable).sort()).toEqual(['active', 'layerId']);
 });
 
+test('knob edit intent patches cannot be overridden by active in edit data', () => {
+  const pref: KnobPref = {...existingPref, active: false};
+  expect(knobPrefEditPatch(pref, {active: false} as KnobPrefEdit).active).toBe(
+    true,
+  );
+});
+
 test('knob edit intent patches apply cleanly to the local pref', () => {
   const pref: KnobPref = {...existingPref, active: false};
   const patch = knobPrefEditPatch(pref, {layerName: 'Gaming'});
   expect(applyKnobPrefPatch(pref, patch)).toEqual({
     ...pref,
+    active: true,
     layerName: 'Gaming',
   });
 });
