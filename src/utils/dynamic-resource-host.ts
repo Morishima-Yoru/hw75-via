@@ -5,12 +5,17 @@ import {
   type ResourceLoader,
 } from './dynamic-resource';
 import {applyKnobPrefPatch, mergeKnobPref} from './knob-domain';
-import {applyRgbIndicatorPatch} from './rgb-domain';
+import {
+  applyRgbIndicatorPatch,
+  applyRgbStatePatch,
+  type RgbStatePatch,
+} from './rgb-domain';
 import type {
   DynamicDriver,
   KnobConfig,
   KnobPref,
   KnobPrefUpdate,
+  RgbCommand,
   RgbIndicator,
   RgbState,
   ScreenConfig,
@@ -37,8 +42,11 @@ export type KnobResource = HostResource<KnobConfig> & {
 };
 
 export type RgbResource = HostResource<RgbData> & {
-  readonly stateWrites: WriteQueue<RgbState, RgbState>;
+  readonly stateWrites: WriteQueue<RgbStatePatch, RgbState>;
   readonly indicatorWrites: WriteQueue<RgbIndicator, RgbIndicator>;
+  applyState(patch: RgbStatePatch): void;
+  applyIndicator(patch: RgbIndicator, immediate?: boolean): void;
+  control(command: RgbCommand): Promise<RgbState | undefined>;
 };
 
 export type DynamicResourceHost = {
@@ -89,6 +97,22 @@ function updateKnobConfigPref(
     prefs: config.prefs.map((pref) =>
       pref.layerId === layerId ? update(pref) : pref,
     ),
+  };
+}
+
+function mergeRgbStatePatches(
+  pending: RgbStatePatch | undefined,
+  next: RgbStatePatch,
+): RgbStatePatch {
+  if (!pending) return next;
+  const color =
+    pending.color !== undefined || next.color !== undefined
+      ? {...pending.color, ...next.color}
+      : undefined;
+  return {
+    ...pending,
+    ...next,
+    ...(color !== undefined ? {color} : {}),
   };
 }
 
@@ -161,10 +185,16 @@ export function createDynamicResourceHost({
       : undefined,
     loadError: 'Cannot read RGB lighting.',
   });
-  const rgbStateWrites = rgbBase.resource.write<RgbState, RgbState>({
-    send: (next) => driver.rgb.setState(next),
-    merge: (_pending, next) => next,
-    optimistic: (value, next) => ({...(value ?? {}), state: next}),
+  const rgbStateWrites = rgbBase.resource.write<RgbStatePatch, RgbState>({
+    send: (patch) =>
+      driver.rgb.setState(
+        applyRgbStatePatch(rgbBase.resource.value?.state, patch),
+      ),
+    merge: mergeRgbStatePatches,
+    optimistic: (value, patch) => ({
+      ...(value ?? {}),
+      state: applyRgbStatePatch(value?.state, patch),
+    }),
     confirmed: (value, updated) => ({...(value ?? {}), state: updated}),
     errorMessage: 'Cannot update RGB lighting.',
   });
@@ -179,10 +209,28 @@ export function createDynamicResourceHost({
     }),
     confirmed: (value, updated) => ({
       ...(value ?? {}),
-      indicator: updated,
+      indicator: applyRgbIndicatorPatch(value?.indicator, updated),
     }),
     errorMessage: 'Cannot update RGB indicator.',
   });
+  const rgbControlOperation = rgbBase.resource.operation({
+    queue: rgbStateWrites,
+    errorMessage: 'Cannot control RGB lighting.',
+  });
+  function applyState(patch: RgbStatePatch) {
+    rgbStateWrites.queue(patch);
+  }
+  function applyIndicator(patch: RgbIndicator, immediate = false) {
+    rgbIndicatorWrites.queue(patch, immediate);
+  }
+  function control(command: RgbCommand) {
+    return rgbControlOperation.run(() => driver.rgb.control(command), {
+      apply: (value, updated) => {
+        rgbStateWrites.invalidate();
+        return {...(value ?? {}), state: updated};
+      },
+    });
+  }
 
   const screen: ScreenResource = {
     ...screenBase,
@@ -196,6 +244,9 @@ export function createDynamicResourceHost({
     ...rgbBase,
     stateWrites: rgbStateWrites,
     indicatorWrites: rgbIndicatorWrites,
+    applyState,
+    applyIndicator,
+    control,
   };
 
   const resources = [screenBase.resource, knobBase.resource, rgbBase.resource];

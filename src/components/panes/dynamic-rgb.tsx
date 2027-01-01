@@ -1,11 +1,9 @@
 import {useTranslation} from 'react-i18next';
-import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useRgbData,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
 import {
-  applyRgbStatePatch,
   DEFAULT_RGB_COLOR,
   fromPickerColor,
   RGB_COMMAND_IDS,
@@ -14,12 +12,7 @@ import {
   rgbIndicatorView,
   toPickerColor,
 } from 'src/utils/rgb-domain';
-import type {
-  DynamicDriver,
-  RgbColor,
-  RgbCommand,
-  RgbEffect,
-} from 'src/utils/zmkx';
+import type {DynamicDriver, RgbColor, RgbEffect} from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSelect} from '../inputs/accent-select';
@@ -37,22 +30,10 @@ export function DynamicRgbTab({driver, host}: Props) {
   const {t} = useTranslation();
   const fullControl = driver.supports('rgbFullControl');
   const hasIndicator = driver.supports('rgbIndicator');
-  const {resource, stateWrites, indicatorWrites} = useRgbData(host);
-  const controlOperation = useDynamicOperation(resource, {
-    errorMessage: 'Cannot control RGB lighting.',
-  });
+  const {resource, applyState, applyIndicator, control} = useRgbData(host);
   const {value, loading, error} = resource;
   const state = value?.state;
   const indicator = value?.indicator;
-
-  async function control(command: RgbCommand) {
-    await controlOperation.run(() => driver.rgb.control(command), {
-      apply: (current, updated) => {
-        stateWrites.invalidate();
-        return {...(current ?? {}), state: updated};
-      },
-    });
-  }
 
   if (loading && !state) {
     return (
@@ -77,9 +58,8 @@ export function DynamicRgbTab({driver, host}: Props) {
   }));
 
   function updateColor(patch: Partial<RgbColor>) {
-    const latest = resource.value?.state;
-    if (!latest) return;
-    stateWrites.queue(applyRgbStatePatch(latest, {color: patch}));
+    if (!state) return;
+    applyState({color: patch});
   }
 
   return (
@@ -142,13 +122,8 @@ export function DynamicRgbTab({driver, host}: Props) {
                     effectOptions.find((item) => item.value === effect) ?? null
                   }
                   onChange={(option: any) => {
-                    const latest = resource.value?.state;
-                    if (option && latest && rgbOn) {
-                      stateWrites.queue(
-                        applyRgbStatePatch(latest, {
-                          effect: Number(option.value) as RgbEffect,
-                        }),
-                      );
+                    if (option && rgbOn) {
+                      applyState({effect: Number(option.value) as RgbEffect});
                     }
                   }}
                 />
@@ -275,7 +250,7 @@ export function DynamicRgbTab({driver, host}: Props) {
               <AccentSlider
                 isChecked={indicatorOn}
                 disabled={!indicator}
-                onChange={(enable) => indicatorWrites.queue({enable}, true)}
+                onChange={(enable) => applyIndicator({enable}, true)}
               />
             </Detail>
           </ControlRow>
@@ -288,7 +263,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 value={indicatorView.brightness}
                 disabled={!indicatorOn}
                 onChange={(brightness) => {
-                  if (indicatorOn) indicatorWrites.queue({brightness});
+                  if (indicatorOn) applyIndicator({brightness});
                 }}
               />
             </Detail>
@@ -310,7 +285,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                   setColor={(hue, sat) => {
                     if (!indicatorOn) return;
                     const next = fromPickerColor(hue, sat);
-                    indicatorWrites.queue({
+                    applyIndicator({
                       hue: next.hue,
                       saturation: next.saturation,
                     });
@@ -333,7 +308,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                   }
                   onChange={(option: any) => {
                     if (option && indicatorOn) {
-                      indicatorWrites.queue({
+                      applyIndicator({
                         effect: Number(option.value) as RgbEffect,
                       });
                     }
