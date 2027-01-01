@@ -105,20 +105,3 @@ test('rejects unsupported keycodes without producing a patch', () => {
     });
   }
 });
-
-test('falls back to an unknown-layer pref when given only a layer id', () => {
-  expect(knobKeybindPatch(9, 'keyUp', 0x06)).toEqual({
-    ok: true,
-    patch: {layerId: 9, active: true, keyUp: 0x06},
-    immediate: true,
-  });
-  expect(knobKeybindPatch(9, 'keyDown', 0xcd)).toEqual({
-    ok: true,
-    patch: {layerId: 9, active: true, keyDown: 0xcd},
-    immediate: true,
-  });
-  expect(knobKeybindPatch(9, 'keyDown', 0x01)).toEqual({
-    ok: false,
-    reason: 'unsupportedKeycode',
-  });
-});

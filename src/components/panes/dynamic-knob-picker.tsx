@@ -8,6 +8,7 @@ import {
 } from 'src/store/settingsSlice';
 import {isKeybindKeycode} from 'src/utils/knob-keycode-format';
 import {KNOB_ICONS} from 'src/utils/knob-icons';
+import type {KnobPickerTarget} from 'src/utils/knob-picker';
 import {KeycodeChooser} from './configure-panes/keycode-chooser';
 import {useKeycodeChooserData} from './configure-panes/keycode-chooser-data';
 import {KnobIconGlyph, SmallButton} from './dynamic-ui';
@@ -98,11 +99,6 @@ const IconChoice = styled.button<{$active?: boolean}>`
   }
 `;
 
-type PickerTarget = {
-  layerId: number;
-  field: 'keyUp' | 'keyDown';
-};
-
 function useEscapeToClose(onClose: () => void) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -155,7 +151,7 @@ function PickerModal({
 }
 
 type KeycodePickerModalProps = {
-  target: PickerTarget;
+  target: KnobPickerTarget;
   selectedKeycode?: number;
   onSelect: (code: number) => void;
   onClose: () => void;

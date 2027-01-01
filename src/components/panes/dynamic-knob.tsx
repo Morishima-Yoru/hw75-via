@@ -12,10 +12,13 @@ import {
   packKnobLayout,
   splitKnobPrefs,
 } from 'src/utils/knob-domain';
+import {formatKnobKeycode} from 'src/utils/knob-keycode-format';
 import {
-  formatKnobKeycode,
-  knobKeybindPatch,
-} from 'src/utils/knob-keycode-format';
+  commitKnobPicker,
+  knobPickerKeycode,
+  resolveKnobSelection,
+  type KnobPickerTarget,
+} from 'src/utils/knob-picker';
 import {knobLayerDisplayName} from 'src/utils/knob-naming';
 import type {DynamicDriver, KnobPref} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
@@ -47,10 +50,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     errorMessage: 'Cannot update knob layout.',
   });
   const [selectedId, setSelectedId] = useState(0);
-  const [keyPicker, setKeyPicker] = useState<{
-    layerId: number;
-    field: 'keyUp' | 'keyDown';
-  } | null>(null);
+  const [keyPicker, setKeyPicker] = useState<KnobPickerTarget | null>(null);
   const {value: config, loading, error} = resource;
 
   async function applyLayout(
@@ -71,19 +71,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     setKeyPicker(null);
   }
 
-  function selectKeycode(code: number) {
-    if (!keyPicker) return;
-    const result = knobKeybindPatch(
-      keyPickerPref ?? keyPicker.layerId,
-      keyPicker.field,
-      code,
-    );
-    // KeycodeChooser filters with isKeybindKeycode; rejection is defensive.
-    if (!result.ok) return;
-    prefWrites.queue(result.patch, result.immediate);
-    closeKeyPicker();
-  }
-
   if (!config) {
     return (
       <Panel>
@@ -99,17 +86,24 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     );
   }
 
-  const selectedPref =
-    config.prefs.find((pref) => pref.layerId === selectedId) ?? config.prefs[0];
+  const selectedPref = resolveKnobSelection(config.prefs, selectedId);
   const selectedLayer = selectedPref?.layerId ?? 0;
   const prefModes = knobModeOptions((feature) => driver.supports(feature));
   const {enabled: enabledPrefs, disabled: disabledPrefs} = splitKnobPrefs(
     config.prefs,
   );
   const canDrag = hasLayout && !layoutOperation.busy;
-  const keyPickerPref = keyPicker
-    ? config.prefs.find((pref) => pref.layerId === keyPicker.layerId)
-    : undefined;
+  const selectKeycode = (code: number) => {
+    if (!keyPicker) return;
+    const result = commitKnobPicker(config.prefs, keyPicker, code);
+    if (!result.ok) {
+      // KeycodeChooser filters with isKeybindKeycode; rejection is defensive.
+      if (result.reason === 'missingLayer') closeKeyPicker();
+      return;
+    }
+    prefWrites.queue(result.patch, result.immediate);
+    closeKeyPicker();
+  };
   const selectPref = (pref: KnobPref) => {
     prefWrites.flush();
     setSelectedId(pref.layerId);
@@ -204,7 +198,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
       {keyPicker && (
         <KeycodePickerModal
           target={keyPicker}
-          selectedKeycode={keyPickerPref?.[keyPicker.field]}
+          selectedKeycode={knobPickerKeycode(config.prefs, keyPicker)}
           onSelect={selectKeycode}
           onClose={closeKeyPicker}
         />
