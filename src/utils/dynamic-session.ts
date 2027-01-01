@@ -1,3 +1,4 @@
+import {dynamicCapabilities} from './dynamic-capabilities';
 import {
   DYNAMIC_FAILURE_MESSAGES,
   DynamicFailure,
@@ -64,11 +65,12 @@ export type DynamicTab =
 export function dynamicTabs(
   driver: Pick<DynamicDriver, 'supports'>,
 ): DynamicTab[] {
+  const caps = dynamicCapabilities(driver);
   const tabs: DynamicTab[] = [];
-  if (driver.supports('eink')) tabs.push('eink');
-  if (driver.supports('rgb')) tabs.push('rgb');
-  if (driver.supports('knob')) tabs.push('knob', 'demo');
-  if (driver.supports('screen')) tabs.push('screen', 'settings');
+  if (caps.eink) tabs.push('eink');
+  if (caps.rgb) tabs.push('rgb');
+  if (caps.knob) tabs.push('knob', 'demo');
+  if (caps.screen) tabs.push('screen', 'settings');
   tabs.push('device');
   return tabs;
 }

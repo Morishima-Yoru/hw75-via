@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
+import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useKnobConfig,
@@ -39,8 +40,9 @@ type ParentProps = {
 export function DynamicKnobTab({driver, host}: ParentProps) {
   const {t} = useTranslation();
   const {basicKeyToByte, byteToKey} = useAppSelector(getBasicKeyToByte);
-  const hasPrefs = driver.supports('knobPrefs');
-  const hasLayout = driver.supports('knobLayout');
+  const caps = dynamicCapabilities(driver);
+  const hasPrefs = caps.knobPrefs;
+  const hasLayout = caps.knobLayout;
   const {resource, prefUpdates: prefWrites} = useKnobConfig(host);
   const layoutOperation = useDynamicOperation(resource, {
     queue: prefWrites,
@@ -102,7 +104,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   const selectedPref =
     config.prefs.find((pref) => pref.layerId === selectedId) ?? config.prefs[0];
   const selectedLayer = selectedPref?.layerId ?? 0;
-  const prefModes = knobModeOptions((feature) => driver.supports(feature));
+  const prefModes = knobModeOptions((feature) => caps[feature]);
   const {enabled: enabledPrefs, disabled: disabledPrefs} = splitKnobPrefs(
     config.prefs,
   );
