@@ -1,10 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {
-  useDynamicOperation,
-  type DynamicOperation,
-} from 'src/utils/dynamic-resource';
+import {errorMessage, useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useKnobConfig,
   type DynamicResourceHost,
@@ -60,7 +57,6 @@ const LegendItem = styled.span<{$color: string}>`
 
 type Props = {
   driver: DynamicDriver;
-  signal: AbortSignal;
   host: DynamicResourceHost;
 };
 
@@ -74,7 +70,7 @@ function radToDeg(rad: number) {
   return (360 * rad) / (Math.PI * 2);
 }
 
-export function DynamicDemoTab({driver, signal, host}: Props) {
+export function DynamicDemoTab({driver, host}: Props) {
   const {t} = useTranslation();
   const {resource} = useKnobConfig(host);
   const [motorError, setMotorError] = useState('');
@@ -82,24 +78,17 @@ export function DynamicDemoTab({driver, signal, host}: Props) {
     errorMessage: 'Cannot change knob test mode.',
     singleFlight: false,
   });
-  // Polling does not render busy state, so avoid subscribing on every tick.
-  const pollOperationRef = useRef<DynamicOperation<KnobConfig> | null>(null);
-  if (!pollOperationRef.current) {
-    pollOperationRef.current = resource.operation({
-      errorMessage: 'Cannot read knob motor state.',
-      clearErrorOnStart: false,
-      onError: setMotorError,
-    });
-  }
-  const pollOperation = pollOperationRef.current;
-  const readMotorState = useCallback(
-    () =>
-      pollOperation.run(() => driver.motor.getState(), {
-        apply: (value) => value,
-      }),
-    // Restart polling when the session signal changes.
-    [driver, pollOperation, signal],
-  );
+  const readMotorState = useCallback(async () => {
+    try {
+      const state = await driver.motor.getState();
+      return resource.isActive() ? state : undefined;
+    } catch (error) {
+      if (resource.isActive()) {
+        setMotorError(errorMessage(error, 'Cannot read knob motor state.'));
+      }
+      return undefined;
+    }
+  }, [driver, resource]);
   const {value: config, loading, error} = resource;
 
   async function setDemo(demo: boolean) {

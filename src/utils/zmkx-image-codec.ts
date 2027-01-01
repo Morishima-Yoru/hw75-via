@@ -1,3 +1,4 @@
+import {DynamicFailure} from './dynamic-failure';
 import {FRAME_BYTES} from './hw75-constants';
 import {
   appendBytesField,
@@ -20,7 +21,7 @@ function imageRequest(id: number, bits: Uint8Array) {
 function checkImageReply(body: Uint8Array, id: number) {
   const image = replyPayload(body, 7, 7);
   if (uintField(image, 1, true) !== id) {
-    throw new Error('The image ID did not match.');
+    throw new DynamicFailure('invalidReply', 'The image ID did not match.');
   }
   return id;
 }

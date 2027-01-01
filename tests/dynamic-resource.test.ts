@@ -5,18 +5,9 @@ import {
   errorMessage,
   type ResourceWriteOptions,
 } from '../src/utils/dynamic-resource';
+import {deferred} from './deferred';
 
 type Patch = {a?: number; b?: number; layerId?: number};
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
-}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -378,91 +369,6 @@ test('queue.runExclusive flushes pending writes and drops stale, stopped or abor
   abort.abort();
   never.resolve({a: 6});
   expect(await aborted).toBeUndefined();
-});
-
-test('run applies confirmed results, clears errors and ignores results after abort or stop', async () => {
-  const sent: Patch[] = [];
-  const resource = createDynamicResource<Patch>({initialLoading: false});
-  resource.setValue({a: 1});
-  const queue = resource.write<Patch, Patch>({
-    send: async (pending) => {
-      sent.push(pending);
-      return pending;
-    },
-    errorMessage: 'save failed',
-  });
-
-  resource.setError('old');
-  const result = await resource.run(async () => ({a: 7}), {
-    queue,
-    errorMessage: 'layout failed',
-    clearError: true,
-  });
-  expect(sent).toEqual([]);
-  expect(result).toEqual({a: 7});
-  expect(resource.value).toEqual({a: 7});
-  expect(resource.error).toBe('');
-
-  resource.setError('old');
-  const failed = await resource.run(
-    async () => {
-      throw new Error('layout broke');
-    },
-    {queue, errorMessage: 'layout failed', clearError: true},
-  );
-  expect(failed).toBeUndefined();
-  expect(resource.error).toBe('layout broke');
-
-  const abort = new AbortController();
-  const abortResource = createDynamicResource<Patch>({
-    signal: abort.signal,
-    initialLoading: false,
-  });
-  abortResource.setValue({a: 1});
-  const call = deferred<Patch>();
-  const running = abortResource.run(() => call.promise, {
-    errorMessage: 'failed',
-  });
-  abort.abort();
-  call.resolve({a: 2});
-  expect(await running).toBeUndefined();
-  expect(abortResource.value).toEqual({a: 1});
-
-  const call2 = deferred<Patch>();
-  const stopping = abortResource.run(() => call2.promise, {
-    errorMessage: 'failed',
-  });
-  abortResource.stop();
-  call2.reject(new Error('late'));
-  expect(await stopping).toBeUndefined();
-  expect(abortResource.error).toBe('');
-});
-
-test('run supports custom apply and error sinks', async () => {
-  const resource = createDynamicResource<Patch>({initialLoading: false});
-  resource.setValue({a: 1});
-  resource.setError('stale');
-  const errors: string[] = [];
-
-  await resource.run(async () => 5, {
-    errorMessage: 'apply failed',
-    apply: (value, result) => ({...value, a: (value?.a ?? 0) + result}),
-    clearError: true,
-  });
-  expect(resource.value).toEqual({a: 6});
-  expect(resource.error).toBe('');
-
-  await resource.run(
-    async () => {
-      throw new TypeError('typed');
-    },
-    {
-      errorMessage: 'apply failed',
-      onError: (message) => errors.push(message),
-    },
-  );
-  expect(errors).toEqual(['apply failed']);
-  expect(resource.error).toBe('');
 });
 
 test('notifies subscribers only when snapshot content changes', () => {

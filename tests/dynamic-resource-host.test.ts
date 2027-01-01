@@ -14,16 +14,7 @@ import type {
   ScreenConfig,
   ScreenConfigUpdate,
 } from '../src/utils/zmkx';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
-}
+import {deferred} from './deferred';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -369,8 +360,8 @@ test('dispose flushes pending writes once and stops every resource', async () =>
   await sleep(130);
 
   expect(calls.screenSet).toEqual([{wpmWindowS: 9, longPressMs: 600}]);
-  expect(host.signal.aborted).toBe(true);
   expect(host.screen.resource.isAlive()).toBe(false);
+  expect(host.screen.resource.isActive()).toBe(false);
   expect(host.knob.resource.isAlive()).toBe(false);
   expect(host.rgb.resource.isAlive()).toBe(false);
 
@@ -386,11 +377,11 @@ test('abort and dispose drop pending debounced writes', async () => {
   host.screen.ensureLoaded();
   await sleep(0);
 
-  expect(host.signal.aborted).toBe(false);
+  expect(host.screen.resource.isActive()).toBe(true);
   host.screen.updates.queue({longPressMs: 700});
   expect(calls.screenSet).toEqual([]);
   controller.abort();
-  expect(host.signal.aborted).toBe(true);
+  expect(host.screen.resource.isActive()).toBe(false);
   host.dispose();
   host.dispose();
   await sleep(130);
@@ -467,13 +458,12 @@ test('reconnect creates fresh resources and queues', async () => {
   secondHost.dispose();
 });
 
-test('retries a failed config load when a subscriber mounts again', async () => {
+test('does not retry a failed config load', async () => {
   let attempts = 0;
   const {driver} = createFakeDriver({
     screenGetConfig: async () => {
       attempts++;
-      if (attempts === 1) throw new Error('screen offline');
-      return screenConfig({longPressMs: 900});
+      throw new Error('screen offline');
     },
   });
   const host = createHost(driver);
@@ -484,16 +474,10 @@ test('retries a failed config load when a subscriber mounts again', async () => 
   expect(host.screen.resource.loading).toBe(false);
 
   host.screen.ensureLoaded();
-  expect(host.screen.resource.loading).toBe(true);
-  expect(host.screen.resource.error).toBe('');
-  host.screen.ensureLoaded();
   await sleep(0);
 
-  expect(attempts).toBe(2);
-  expect(host.screen.resource.error).toBe('');
-  expect(host.screen.resource.value).toEqual(
-    screenConfig({longPressMs: 900}),
-  );
+  expect(attempts).toBe(1);
+  expect(host.screen.resource.error).toBe('screen offline');
   host.dispose();
 });
 

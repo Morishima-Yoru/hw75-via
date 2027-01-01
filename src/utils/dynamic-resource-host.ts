@@ -41,8 +41,6 @@ export type RgbResource = HostResource<RgbData> & {
 };
 
 export type DynamicResourceHost = {
-  readonly driver: DynamicDriver;
-  readonly signal: AbortSignal;
   readonly screen: ScreenResource;
   readonly knob: KnobResource;
   readonly rgb: RgbResource;
@@ -68,44 +66,27 @@ function bindResource<T>({
     initialLoading: loader !== undefined,
   });
   let started = false;
-  let failed = false;
 
   return {
     resource,
     ensureLoaded() {
-      if (!resource.isActive()) return;
-      if (started && !failed) return;
+      if (started || !resource.isActive()) return;
       started = true;
-      failed = false;
-      void resource.load(loader, loadError).then(() => {
-        failed = resource.isActive() && resource.error !== '';
-      });
+      void resource.load(loader, loadError);
     },
   };
 }
 
-function mergeKnobConfigPref(
+function updateKnobConfigPref(
   config: KnobConfig | undefined,
-  updated: KnobPref,
+  layerId: number,
+  update: (pref: KnobPref) => KnobPref,
 ): KnobConfig | undefined {
   if (!config) return config;
   return {
     ...config,
     prefs: config.prefs.map((pref) =>
-      pref.layerId === updated.layerId ? mergeKnobPref(pref, updated) : pref,
-    ),
-  };
-}
-
-function applyKnobConfigPref(
-  config: KnobConfig | undefined,
-  patch: KnobPrefUpdate,
-): KnobConfig | undefined {
-  if (!config) return config;
-  return {
-    ...config,
-    prefs: config.prefs.map((pref) =>
-      pref.layerId === patch.layerId ? applyKnobPrefPatch(pref, patch) : pref,
+      pref.layerId === layerId ? update(pref) : pref,
     ),
   };
 }
@@ -150,8 +131,14 @@ export function createDynamicResourceHost({
   const knobPrefUpdates = knobBase.resource.write<KnobPrefUpdate, KnobPref>({
     send: (patch) => driver.knob.updatePref(patch),
     shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
-    optimistic: applyKnobConfigPref,
-    confirmed: mergeKnobConfigPref,
+    optimistic: (config, patch) =>
+      updateKnobConfigPref(config, patch.layerId, (pref) =>
+        applyKnobPrefPatch(pref, patch),
+      ),
+    confirmed: (config, updated) =>
+      updateKnobConfigPref(config, updated.layerId, (pref) =>
+        mergeKnobPref(pref, updated),
+      ),
     errorMessage: 'Cannot update knob preferences.',
   });
 
@@ -219,8 +206,6 @@ export function createDynamicResourceHost({
   let disposed = false;
 
   return {
-    driver,
-    signal: hostSignal,
     screen,
     knob,
     rgb,

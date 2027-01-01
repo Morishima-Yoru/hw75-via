@@ -1,10 +1,15 @@
 import {expect, test} from 'bun:test';
-import {DynamicFailure} from '../src/utils/dynamic-failure';
+import {
+  DYNAMIC_FAILURE_MESSAGES,
+  DynamicFailure,
+} from '../src/utils/dynamic-failure';
 import {
   createExchangeChannel,
   type ExchangePort,
 } from '../src/utils/zmkx-channel';
-import {INVALID_REPLY, REPORT_BYTES} from '../src/utils/zmkx-wire';
+import {REPORT_BYTES} from '../src/utils/zmkx-wire';
+
+const INVALID_REPLY = DYNAMIC_FAILURE_MESSAGES.invalidReply;
 
 type WriteHandler = (
   fragment: Uint8Array,

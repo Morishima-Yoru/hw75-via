@@ -89,8 +89,8 @@ function createQueueCore<TPending, TResult>(
     task: () => Promise<T>,
   ): Promise<T | undefined> {
     if (!options.isActive()) return undefined;
-    flush();
     const requestVersion = ++version;
+    flush();
     try {
       const result = await task();
       return options.isActive() && requestVersion === version

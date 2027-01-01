@@ -28,7 +28,7 @@ export type ResourceQueue = {
   ) => Promise<Result | undefined>;
 };
 
-export type ResourceRunOptions<T, R> = {
+type RunOptions<T, R> = {
   errorMessage: string;
   queue?: ResourceQueue;
   apply?: (value: T | undefined, result: R) => T | undefined;
@@ -52,7 +52,6 @@ export type ResourceOperationOptions = {
 };
 
 export type ResourceOperationRunOptions<T, R> = {
-  errorMessage?: string;
   apply?: (value: T | undefined, result: R) => T | undefined;
 };
 
@@ -65,7 +64,6 @@ export type DynamicOperation<T> = {
     task: () => Promise<R>,
     options?: ResourceOperationRunOptions<T, R>,
   ): Promise<R | undefined>;
-  reset(): void;
 };
 
 export type ResourceWriteOptions<T, P extends object, R> = {
@@ -97,10 +95,6 @@ export type DynamicResource<T> = {
     loader: ResourceLoader<T> | undefined,
     errorMessage: string,
   ): Promise<void>;
-  run<R>(
-    task: () => Promise<R>,
-    options: ResourceRunOptions<T, R>,
-  ): Promise<R | undefined>;
   operation(options: ResourceOperationOptions): DynamicOperation<T>;
   write<P extends object, R>(
     options: ResourceWriteOptions<T, P, R>,
@@ -192,7 +186,7 @@ export function createDynamicResource<T>(
   let alive = true;
   let loadToken = 0;
   let lifecycle = 0;
-  const operations = new Set<DynamicOperation<T>>();
+  const resets = new Set<() => void>();
   const readSignal = options.getSignal ?? (() => options.signal);
 
   function update(patch: Partial<ResourceSnapshot<T>>) {
@@ -260,9 +254,9 @@ export function createDynamicResource<T>(
     }
   }
 
-  async function run<R>(
+  async function runTask<R>(
     task: () => Promise<R>,
-    runOptions: ResourceRunOptions<T, R>,
+    runOptions: RunOptions<T, R>,
   ): Promise<R | undefined> {
     const token = lifecycle;
     try {
@@ -344,9 +338,8 @@ export function createDynamicResource<T>(
       updateOperation({busy: true});
       const version = ++runVersion;
       try {
-        const result = await run(task, {
-          errorMessage:
-            runOptions?.errorMessage ?? operationOptions.errorMessage,
+        const result = await runTask(task, {
+          errorMessage: operationOptions.errorMessage,
           queue: operationOptions.queue,
           apply: (value, result) => {
             if (version !== runVersion) return value;
@@ -365,9 +358,7 @@ export function createDynamicResource<T>(
         }
         return result;
       } finally {
-        if (version === runVersion && isActive()) {
-          updateOperation({busy: false});
-        }
+        if (version === runVersion) updateOperation({busy: false});
       }
     }
 
@@ -386,9 +377,8 @@ export function createDynamicResource<T>(
         };
       },
       run: runOperation,
-      reset,
     };
-    operations.add(operation);
+    resets.add(reset);
     return operation;
   }
 
@@ -422,7 +412,7 @@ export function createDynamicResource<T>(
       alive = true;
       if (!wasAlive) {
         lifecycle++;
-        for (const operation of [...operations]) operation.reset();
+        for (const reset of [...resets]) reset();
       }
     },
     stop() {
@@ -437,7 +427,6 @@ export function createDynamicResource<T>(
     setError,
     clearError,
     load,
-    run,
     operation: createOperation,
     addInvalidator,
     write: <P extends object, R>(

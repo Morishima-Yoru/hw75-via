@@ -108,7 +108,6 @@ const DisabledRow = styled.div<{
 
 type Props = {
   driver: DynamicDriver;
-  signal: AbortSignal;
   host: DynamicResourceHost;
 };
 
@@ -122,12 +121,11 @@ function pageHint(page: ScreenPage) {
   return PAGES.find((candidate) => candidate.value === page)?.hint ?? '';
 }
 
-export function DynamicScreenTab({driver, signal, host}: Props) {
+export function DynamicScreenTab({driver, host}: Props) {
   const {t} = useTranslation();
   const {resource, updates} = useScreenConfig(host);
   const styleOperation = useDynamicOperation(resource, {
     errorMessage: 'Cannot apply VU style.',
-    errorSink: 'operation',
   });
   const layoutOperation = useDynamicOperation(resource, {
     queue: updates,
@@ -316,11 +314,6 @@ export function DynamicScreenTab({driver, signal, host}: Props) {
                           <StatusMessage role="status">
                             {t('Applying VU style…')}
                           </StatusMessage>
-                        )}
-                        {styleOperation.error && (
-                          <ErrorMessage role="alert">
-                            {t(styleOperation.error)}
-                          </ErrorMessage>
                         )}
                       </>
                     )}

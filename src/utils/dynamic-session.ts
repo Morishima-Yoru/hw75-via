@@ -1,25 +1,33 @@
 import {
   DYNAMIC_FAILURE_MESSAGES,
-  DynamicFailure as DynamicFailureError,
+  DynamicFailure,
   isDynamicFailure,
+  type DynamicFailureCode,
 } from './dynamic-failure';
 import type {DynamicDriver} from './zmkx-driver';
 import {connectDynamic, connectGrantedDynamic} from './zmkx-webhid';
 
-export const DYNAMIC_ERROR_MESSAGES = {
-  noDeviceSelected: DYNAMIC_FAILURE_MESSAGES.noDeviceSelected,
-  selectDevice: DYNAMIC_FAILURE_MESSAGES.selectDevice,
-  disconnected: DYNAMIC_FAILURE_MESSAGES.disconnected,
-  timedOut: DYNAMIC_FAILURE_MESSAGES.timedOut,
-  invalidInterface: DYNAMIC_FAILURE_MESSAGES.invalidInterface,
-  invalidReply: DYNAMIC_FAILURE_MESSAGES.invalidReply,
-  transferStopped: DYNAMIC_FAILURE_MESSAGES.transferStopped,
-  webHidFailed: DYNAMIC_FAILURE_MESSAGES.webHidFailed,
-} as const;
+const SESSION_ERROR_CODES = [
+  'noDeviceSelected',
+  'selectDevice',
+  'disconnected',
+  'timedOut',
+  'invalidInterface',
+  'invalidReply',
+  'transferStopped',
+  'webHidFailed',
+] as const satisfies readonly Exclude<
+  DynamicFailureCode,
+  'unsupportedFeature'
+>[];
 
-export type DynamicErrorCode = keyof typeof DYNAMIC_ERROR_MESSAGES;
+export type DynamicErrorCode = (typeof SESSION_ERROR_CODES)[number];
 
-export type DynamicFailure =
+export const DYNAMIC_ERROR_MESSAGES = Object.fromEntries(
+  SESSION_ERROR_CODES.map((code) => [code, DYNAMIC_FAILURE_MESSAGES[code]]),
+) as Record<DynamicErrorCode, string>;
+
+export type ClassifiedFailure =
   {readonly code: DynamicErrorCode} | {readonly message: string};
 
 function isDynamicErrorCode(code: string): code is DynamicErrorCode {
@@ -28,7 +36,7 @@ function isDynamicErrorCode(code: string): code is DynamicErrorCode {
 
 export function classifyDynamicFailure(
   reason: unknown,
-): DynamicFailure | undefined {
+): ClassifiedFailure | undefined {
   if (isDynamicFailure(reason)) {
     return isDynamicErrorCode(reason.code)
       ? {code: reason.code}
@@ -44,7 +52,7 @@ export function classifyDynamicFailure(
   return {code: 'webHidFailed'};
 }
 
-export function dynamicErrorMessage(failure: DynamicFailure): string {
+export function dynamicErrorMessage(failure: ClassifiedFailure): string {
   return 'code' in failure
     ? DYNAMIC_ERROR_MESSAGES[failure.code]
     : failure.message;
@@ -87,11 +95,11 @@ export function createWebHidPort(hid: HID | undefined): DynamicConnectPort {
     connect: (session) =>
       hid
         ? connectDynamic(hid, session)
-        : Promise.reject(new DynamicFailureError('webHidFailed')),
+        : Promise.reject(new DynamicFailure('webHidFailed')),
     connectGranted: (session) =>
       hid
         ? connectGrantedDynamic(hid, session)
-        : Promise.reject(new DynamicFailureError('webHidFailed')),
+        : Promise.reject(new DynamicFailure('webHidFailed')),
   };
 }
 
@@ -190,13 +198,14 @@ export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
 
   function disconnect() {
     active?.abort(
-      activities.size > 0
-        ? new DynamicFailureError('transferStopped')
-        : undefined,
+      activities.size > 0 ? new DynamicFailure('transferStopped') : undefined,
     );
   }
 
   function beginActivity(): DynamicActivityRelease {
+    if (state.status !== 'connected' || !active || active.signal.aborted) {
+      return () => {};
+    }
     const id = Symbol('activity');
     activities.add(id);
     if (!state.busy) setState({...state, busy: true});

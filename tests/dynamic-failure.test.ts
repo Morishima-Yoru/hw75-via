@@ -2,11 +2,11 @@ import {expect, test} from 'bun:test';
 import {
   DYNAMIC_FAILURE_MESSAGES,
   DynamicFailure,
-  dynamicFailure,
-  INVALID_REPLY,
   isDynamicFailure,
 } from '../src/utils/dynamic-failure';
+import {imageCodec} from '../src/utils/zmkx-image-codec';
 import {parseFields, replyBuffer, textField} from '../src/utils/zmkx-wire';
+import {pbUint, replyBody} from './zmkx-test-helpers';
 
 function thrown(action: () => unknown): unknown {
   try {
@@ -30,7 +30,7 @@ test('typed failures carry a code and English fallback message', () => {
     false,
   );
 
-  const custom = dynamicFailure(
+  const custom = new DynamicFailure(
     'unsupportedFeature',
     'HW-75 Dynamic does not support Knob.',
   );
@@ -40,25 +40,34 @@ test('typed failures carry a code and English fallback message', () => {
 });
 
 test('wire invalid replies throw typed failures with the existing message', () => {
-  expect(INVALID_REPLY).toBe(DYNAMIC_FAILURE_MESSAGES.invalidReply);
-
   const parseError = thrown(() => parseFields(Uint8Array.of(0)));
   expect(parseError).toBeInstanceOf(DynamicFailure);
   expect((parseError as DynamicFailure).code).toBe('invalidReply');
-  expect((parseError as DynamicFailure).message).toBe(INVALID_REPLY);
+  expect((parseError as DynamicFailure).message).toBe(
+    DYNAMIC_FAILURE_MESSAGES.invalidReply,
+  );
 
   const append = replyBuffer();
   const frameError = thrown(() => append(new DataView(new ArrayBuffer(4))));
   expect(frameError).toBeInstanceOf(DynamicFailure);
   expect((frameError as DynamicFailure).code).toBe('invalidReply');
-  expect((frameError as DynamicFailure).message).toBe(INVALID_REPLY);
+  expect((frameError as DynamicFailure).message).toBe(
+    DYNAMIC_FAILURE_MESSAGES.invalidReply,
+  );
 
   const textError = thrown(() =>
     textField([{id: 1, wire: 2, value: Uint8Array.of(0xff)}], 1, true),
   );
-  expect(textError).toBeInstanceOf(DynamicFailure);
-  expect((textError as DynamicFailure).code).toBe('invalidReply');
-  expect((textError as DynamicFailure).message).toBe(INVALID_REPLY);
+  expect(textError).toBeInstanceOf(TypeError);
+});
+
+test('image reply mismatches throw typed failures with the existing message', () => {
+  const body = new Uint8Array(replyBody(7, 7, pbUint(1, 2)));
+  const error = thrown(() => imageCodec.checkReply(body, 1));
+
+  expect(error).toBeInstanceOf(DynamicFailure);
+  expect((error as DynamicFailure).code).toBe('invalidReply');
+  expect((error as DynamicFailure).message).toBe('The image ID did not match.');
 });
 
 test('failure messages preserve the existing user-facing English contract', () => {

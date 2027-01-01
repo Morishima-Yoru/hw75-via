@@ -1,17 +1,8 @@
 import {expect, test} from 'bun:test';
 import {createDynamicResource} from '../src/utils/dynamic-resource';
+import {deferred} from './deferred';
 
 type Patch = {a?: number; b?: number};
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
-}
 
 test('operation owns busy transitions and returns applied success results', async () => {
   const resource = createDynamicResource<number>({initialLoading: false});
@@ -154,7 +145,7 @@ test('operation does not start when the resource is inactive', async () => {
   expect(operation.busy).toBe(false);
 });
 
-test('operation only settles busy when the run is still active after abort', async () => {
+test('operation settles busy after abort while dropping results and errors', async () => {
   const abort = new AbortController();
   const resource = createDynamicResource<number>({
     signal: abort.signal,
@@ -162,15 +153,14 @@ test('operation only settles busy when the run is still active after abort', asy
   });
   resource.setValue(1);
   const operation = resource.operation({errorMessage: 'failed'});
-  let notifications = 0;
+  const states: Array<{busy: boolean; error: string}> = [];
   operation.subscribe(() => {
-    notifications++;
+    states.push(operation.getSnapshot());
   });
 
   const pending = deferred<number>();
   const running = operation.run(() => pending.promise);
   expect(operation.busy).toBe(true);
-  expect(notifications).toBe(1);
 
   abort.abort();
   pending.reject(new Error('late failure'));
@@ -179,11 +169,13 @@ test('operation only settles busy when the run is still active after abort', asy
   expect(resource.value).toBe(1);
   expect(resource.error).toBe('');
   expect(operation.error).toBe('');
-  expect(notifications).toBe(1);
-  expect(operation.busy).toBe(true);
+  expect(states).toEqual([
+    {busy: true, error: ''},
+    {busy: false, error: ''},
+  ]);
 });
 
-test('operation suppresses updates after stop and resets on the next begin', async () => {
+test('operation suppresses results after stop and resets state on the next begin', async () => {
   const resource = createDynamicResource<number>({initialLoading: false});
   resource.setValue(1);
   const operation = resource.operation({errorMessage: 'failed'});
@@ -203,8 +195,8 @@ test('operation suppresses updates after stop and resets on the next begin', asy
 
   expect(resource.value).toBe(1);
   expect(resource.error).toBe('');
-  expect(operation.busy).toBe(true);
-  expect(notifications).toBe(1);
+  expect(operation.busy).toBe(false);
+  expect(notifications).toBe(2);
 
   resource.begin();
   expect(operation.busy).toBe(false);
@@ -241,14 +233,15 @@ test('operation ignores stale runs that settle after stop and begin', async () =
   expect(operation.busy).toBe(false);
 });
 
-test('operation reset cancels an in-flight run without applying results or errors', async () => {
+test('stop and begin cancel in-flight runs without applying results or errors', async () => {
   const resource = createDynamicResource<number>({initialLoading: false});
   resource.setValue(1);
   const operation = resource.operation({errorMessage: 'failed'});
 
   const staleTask = deferred<number>();
   const staleRun = operation.run(() => staleTask.promise);
-  operation.reset();
+  resource.stop();
+  resource.begin();
   expect(operation.busy).toBe(false);
 
   const freshTask = deferred<number>();
@@ -267,7 +260,8 @@ test('operation reset cancels an in-flight run without applying results or error
 
   const failing = deferred<number>();
   const failingRun = operation.run(() => failing.promise);
-  operation.reset();
+  resource.stop();
+  resource.begin();
   failing.reject(new Error('late failure'));
   expect(await failingRun).toBeUndefined();
   expect(resource.error).toBe('');
@@ -277,7 +271,8 @@ test('operation reset cancels an in-flight run without applying results or error
     throw new Error('boom');
   });
   expect(operation.error).toBe('boom');
-  operation.reset();
+  resource.stop();
+  resource.begin();
   expect(operation.error).toBe('');
 });
 

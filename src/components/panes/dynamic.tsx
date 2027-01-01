@@ -136,14 +136,10 @@ export function DynamicPane() {
               <DynamicKnobTab driver={dynamic} host={host} />
             )}
             {activeTab === 'demo' && (
-              <DynamicDemoTab driver={dynamic} signal={signal!} host={host} />
+              <DynamicDemoTab driver={dynamic} host={host} />
             )}
             {activeTab === 'screen' && (
-              <DynamicScreenTab
-                driver={dynamic}
-                signal={signal!}
-                host={host}
-              />
+              <DynamicScreenTab driver={dynamic} host={host} />
             )}
             {activeTab === 'settings' && (
               <DynamicSettingsTab driver={dynamic} host={host} />

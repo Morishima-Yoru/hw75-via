@@ -1,4 +1,5 @@
 import {useTranslation} from 'react-i18next';
+import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useRgbData,
   type DynamicResourceHost,
@@ -64,14 +65,15 @@ export function DynamicRgbTab({driver, host}: Props) {
   const fullControl = driver.supports('rgbFullControl');
   const hasIndicator = driver.supports('rgbIndicator');
   const {resource, stateWrites, indicatorWrites} = useRgbData(host);
+  const controlOperation = useDynamicOperation(resource, {
+    errorMessage: 'Cannot control RGB lighting.',
+  });
   const {value, loading, error} = resource;
   const state = value?.state;
   const indicator = value?.indicator;
 
   async function control(command: RgbCommand) {
-    resource.clearError();
-    await resource.run(() => driver.rgb.control(command), {
-      errorMessage: 'Cannot control RGB lighting.',
+    await controlOperation.run(() => driver.rgb.control(command), {
       apply: (current, updated) => {
         stateWrites.invalidate();
         return {...(current ?? {}), state: updated};

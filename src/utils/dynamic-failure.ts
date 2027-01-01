@@ -21,8 +21,6 @@ export const DYNAMIC_FAILURE_MESSAGES = {
 
 export type DynamicFailureCode = keyof typeof DYNAMIC_FAILURE_MESSAGES;
 
-export const INVALID_REPLY = DYNAMIC_FAILURE_MESSAGES.invalidReply;
-
 export class DynamicFailure extends Error {
   readonly code: DynamicFailureCode;
 
@@ -34,13 +32,6 @@ export class DynamicFailure extends Error {
     this.name = 'DynamicFailure';
     this.code = code;
   }
-}
-
-export function dynamicFailure(
-  code: DynamicFailureCode,
-  message?: string,
-): DynamicFailure {
-  return new DynamicFailure(code, message);
 }
 
 export function isDynamicFailure(reason: unknown): reason is DynamicFailure {

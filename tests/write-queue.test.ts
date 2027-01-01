@@ -3,18 +3,9 @@ import {
   createWriteQueue,
   type WriteQueueOptions,
 } from '../src/utils/write-queue';
+import {deferred} from './deferred';
 
 type Patch = {a?: number; b?: number; layerId?: number};
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
-}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -193,13 +184,14 @@ test('reads delayMs when scheduling each timer', async () => {
 
 test('runExclusive flushes pending, returns current results, and drops stale or aborted ones', async () => {
   const sent: Patch[] = [];
+  const successes: Patch[] = [];
   const queue = createWriteQueue<Patch, Patch>({
     send: async (pending) => {
       sent.push(pending);
       return pending;
     },
     merge: (pending, next) => ({...(pending ?? {}), ...next}),
-    onSuccess: () => {},
+    onSuccess: (result) => successes.push(result),
     onError: () => {},
     delayMs: 50,
   });
@@ -210,6 +202,7 @@ test('runExclusive flushes pending, returns current results, and drops stale or 
     return {b: 2};
   });
   expect(result).toEqual({b: 2});
+  expect(successes).toEqual([{a: 1}]);
 
   const pending = deferred<Patch>();
   const exclusive = queue.runExclusive(() => pending.promise);

@@ -42,6 +42,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   const hasLayout = driver.supports('knobLayout');
   const {resource, prefUpdates: prefWrites} = useKnobConfig(host);
   const layoutOperation = useDynamicOperation(resource, {
+    queue: prefWrites,
     errorMessage: 'Cannot update knob layout.',
   });
   const [selectedId, setSelectedId] = useState(0);
@@ -57,7 +58,6 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
     nextDisabled: KnobPref[],
   ) {
     if (!hasLayout || layoutOperation.busy) return;
-    prefWrites.flush();
     await layoutOperation.run(() =>
       driver.knob.setLayout(packKnobLayout(nextEnabled, nextDisabled)),
     );

@@ -6,6 +6,7 @@ import {
   useDynamicResource,
 } from 'src/utils/dynamic-resource';
 import type {DynamicActivityRelease} from 'src/utils/dynamic-session';
+import {DynamicFailure} from 'src/utils/dynamic-failure';
 import {loadImage, monochrome} from 'src/utils/eink-image';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import type {DynamicDriver} from 'src/utils/zmkx';
@@ -127,8 +128,10 @@ export function DynamicEinkTab({driver, signal, beginActivity}: Props) {
       try {
         return {name: file.name, pixels: await loadImage(file)};
       } catch {
-        // Preserve the fixed user-facing message instead of decoder details.
-        throw new TypeError('Cannot read image');
+        throw new DynamicFailure(
+          'invalidReply',
+          'Cannot read this image. Choose a valid PNG or JPG.',
+        );
       }
     });
   }

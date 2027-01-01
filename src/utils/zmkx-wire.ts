@@ -1,7 +1,5 @@
 // ZMKX proto2 over delimited protobuf messages and 63-byte HID reports.
-import {DynamicFailure, INVALID_REPLY} from './dynamic-failure';
-
-export {INVALID_REPLY};
+import {DynamicFailure} from './dynamic-failure';
 
 export const REPORT_ID = 1;
 export const REPORT_BYTES = 63;
@@ -200,11 +198,7 @@ const decoder = new TextDecoder('utf-8', {fatal: true});
 export function textField(fields: WireField[], id: number, required: boolean) {
   const value = bytesField(fields, id, required);
   if (value === undefined) return undefined;
-  try {
-    return decoder.decode(value);
-  } catch {
-    throw new DynamicFailure('invalidReply');
-  }
+  return decoder.decode(value);
 }
 
 export function replyPayload(body: Uint8Array, action: number, tag: number) {

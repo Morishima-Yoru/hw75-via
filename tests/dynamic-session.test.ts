@@ -15,21 +15,12 @@ import {
   type DynamicErrorCode,
 } from '../src/utils/dynamic-session';
 import type {DynamicDriver, DynamicFeature} from '../src/utils/zmkx';
+import {deferred} from './deferred';
 
 function driverWith(...supported: DynamicFeature[]) {
   return {
     supports: (feature: DynamicFeature) => supported.includes(feature),
   } as unknown as DynamicDriver;
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
 }
 
 function fakePort({
@@ -354,8 +345,10 @@ test('session abort reason maps to an error state and releases the driver', asyn
   expect(fake.calls.connect[0].signal.reason).toBe(reason);
 });
 
-test('activity scopes mark the session busy until released', () => {
-  const session = createDynamicSession(fakePort().port);
+test('activity scopes mark the session busy until released', async () => {
+  const fake = fakePort({connect: async () => driverWith('eink')});
+  const session = createDynamicSession(fake.port);
+  await session.connect();
   const busyStates: boolean[] = [];
   session.subscribe(() => busyStates.push(session.getState().busy));
 
@@ -367,8 +360,10 @@ test('activity scopes mark the session busy until released', () => {
   expect(busyStates).toEqual([true, false]);
 });
 
-test('overlapping activity scopes keep the session busy until all release', () => {
-  const session = createDynamicSession(fakePort().port);
+test('overlapping activity scopes keep the session busy until all release', async () => {
+  const fake = fakePort({connect: async () => driverWith('eink')});
+  const session = createDynamicSession(fake.port);
+  await session.connect();
 
   const first = session.beginActivity();
   const second = session.beginActivity();
@@ -381,8 +376,10 @@ test('overlapping activity scopes keep the session busy until all release', () =
   expect(session.getState().busy).toBe(false);
 });
 
-test('releasing an activity scope more than once is safe', () => {
-  const session = createDynamicSession(fakePort().port);
+test('releasing an activity scope more than once is safe', async () => {
+  const fake = fakePort({connect: async () => driverWith('eink')});
+  const session = createDynamicSession(fake.port);
+  await session.connect();
   const busyStates: boolean[] = [];
   session.subscribe(() => busyStates.push(session.getState().busy));
 
@@ -393,15 +390,36 @@ test('releasing an activity scope more than once is safe', () => {
   expect(busyStates).toEqual([true, false]);
 });
 
+test('activity scopes are ignored unless connected', async () => {
+  const fake = fakePort({connect: async () => driverWith('eink')});
+  const session = createDynamicSession(fake.port);
+
+  const idleRelease = session.beginActivity();
+  expect(session.getState().busy).toBe(false);
+  idleRelease();
+
+  await session.connect();
+  const release = session.beginActivity();
+  expect(session.getState().busy).toBe(true);
+  session.disconnect();
+  expect(session.getState().busy).toBe(false);
+
+  const staleRelease = session.beginActivity();
+  expect(session.getState().busy).toBe(false);
+  staleRelease();
+  release();
+  expect(session.getState().busy).toBe(false);
+});
+
 test('activity scopes from a previous connection cannot unlock new activity', async () => {
   const fake = fakePort({connect: async () => driverWith('eink')});
   const session = createDynamicSession(fake.port);
-  const stale = session.beginActivity();
-  expect(session.getState().busy).toBe(true);
-
   await session.connect();
+  const stale = session.beginActivity();
+  session.disconnect();
   expect(session.getState().busy).toBe(false);
 
+  await session.connect();
   const fresh = session.beginActivity();
   stale();
   expect(session.getState().busy).toBe(true);
