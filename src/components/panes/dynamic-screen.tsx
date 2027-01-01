@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {useDynamicOperation} from 'src/utils/dynamic-resource';
@@ -98,6 +99,8 @@ type Props = {
   host: DynamicResourceHost;
 };
 
+const SCREEN_SYNC_INTERVAL_MS = 2500;
+
 export function DynamicScreenTab({driver, host}: Props) {
   const {t} = useTranslation();
   const {resource, updates} = useScreenConfig(host);
@@ -109,7 +112,32 @@ export function DynamicScreenTab({driver, host}: Props) {
     errorMessage: 'Cannot update screen pages.',
     clearError: true,
   });
+  const syncOperation = useDynamicOperation(resource, {
+    queue: updates,
+    errorMessage: 'Cannot refresh screen settings.',
+    errorSink: 'operation',
+  });
   const {value: config, loading, error} = resource;
+
+  useEffect(() => {
+    const sync = () => {
+      if (document.visibilityState !== 'visible' || resource.loading) return;
+      if (layoutOperation.busy || styleOperation.busy) return;
+      void syncOperation.run(() => driver.screen.getConfig());
+    };
+
+    sync();
+    const timer = setInterval(sync, SCREEN_SYNC_INTERVAL_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [driver, resource, syncOperation, layoutOperation, styleOperation]);
 
   async function applyVuStyle(id: number) {
     const next = VU_STYLES.find((style) => style.id === id);
