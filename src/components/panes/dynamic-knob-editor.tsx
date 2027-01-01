@@ -1,7 +1,12 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {knobModeUi, type KnobModeOption} from 'src/utils/knob-domain';
+import {
+  knobModeUi,
+  knobPrefActivePatch,
+  knobPrefEditPatch,
+  type KnobModeOption,
+} from 'src/utils/knob-domain';
 import {checkKnobLayerName} from 'src/utils/knob-keycode-format';
 import {
   DEFAULT_KNOB_ICON,
@@ -208,10 +213,7 @@ export function KnobPrefsEditor({
     setNameError('');
     setDraftName(check.name);
     if (check.name !== (pref.layerName ?? '')) {
-      onQueue(
-        {layerId: pref.layerId, active: true, layerName: check.name},
-        true,
-      );
+      onQueue(knobPrefEditPatch(pref, {layerName: check.name}), true);
     }
   }
 
@@ -269,10 +271,7 @@ export function KnobPrefsEditor({
             checked={pref.active}
             disabled={disabled}
             onChange={(e) =>
-              onQueue({
-                layerId: pref.layerId,
-                active: e.currentTarget.checked,
-              })
+              onQueue(knobPrefActivePatch(pref, e.currentTarget.checked))
             }
           />
           <span>{pref.active ? t('On') : t('Off')}</span>
@@ -289,11 +288,7 @@ export function KnobPrefsEditor({
                 $active={mode === item.value}
                 disabled={disabled || !pref.active}
                 onClick={() =>
-                  onQueue({
-                    layerId: pref.layerId,
-                    active: true,
-                    mode: item.value,
-                  })
+                  onQueue(knobPrefEditPatch(pref, {mode: item.value}))
                 }
               >
                 {t(item.label)}
@@ -331,11 +326,9 @@ export function KnobPrefsEditor({
               value={pref.ppr ?? KNOB_LIMITS.ppr.default}
               disabled={disabled || !pref.active}
               onChange={(e) =>
-                onQueue({
-                  layerId: pref.layerId,
-                  active: true,
-                  ppr: e.currentTarget.valueAsNumber,
-                })
+                onQueue(
+                  knobPrefEditPatch(pref, {ppr: e.currentTarget.valueAsNumber}),
+                )
               }
             />
             <output>{pref.ppr ?? KNOB_LIMITS.ppr.default}</output>
@@ -353,11 +346,11 @@ export function KnobPrefsEditor({
               value={pref.torqueLimit ?? KNOB_LIMITS.torqueLimit.default}
               disabled={disabled || !pref.active}
               onChange={(e) =>
-                onQueue({
-                  layerId: pref.layerId,
-                  active: true,
-                  torqueLimit: e.currentTarget.valueAsNumber,
-                })
+                onQueue(
+                  knobPrefEditPatch(pref, {
+                    torqueLimit: e.currentTarget.valueAsNumber,
+                  }),
+                )
               }
             />
             <output>
@@ -371,10 +364,7 @@ export function KnobPrefsEditor({
           selectedIcon={pref.icon}
           onClose={() => setIconPickerOpen(false)}
           onSelect={(codepoint) => {
-            onQueue(
-              {layerId: pref.layerId, active: true, icon: codepoint},
-              true,
-            );
+            onQueue(knobPrefEditPatch(pref, {icon: codepoint}), true);
             setIconPickerOpen(false);
           }}
         />
