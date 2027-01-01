@@ -511,6 +511,56 @@ test('scopes knob pref updates to their layer and flushes on layer change', asyn
   host.dispose();
 });
 
+test('keeps a flushed knob layer confirmation after another layer write is queued', async () => {
+  const layerOne = deferred<KnobPref>();
+  const layerZero = deferred<KnobPref>();
+  let call = 0;
+  const {driver} = createFakeDriver({
+    knobGetConfig: async () =>
+      knobConfig({
+        prefs: [
+          {layerId: 0, active: true, mode: 2, ppr: 24},
+          {layerId: 1, active: true, mode: 2, ppr: 24},
+        ],
+      }),
+    knobUpdatePref: () => (call++ === 0 ? layerOne.promise : layerZero.promise),
+  });
+  const host = createHost(driver);
+  host.knob.ensureLoaded();
+  await sleep(0);
+
+  host.knob.prefUpdates.queue({layerId: 1, active: true, mode: 2, ppr: 48});
+  host.knob.prefUpdates.queue(
+    {layerId: 0, active: true, mode: 2, ppr: 36},
+    true,
+  );
+
+  layerOne.resolve({layerId: 1, active: false, mode: 2, ppr: 55});
+  await sleep(0);
+  expect(host.knob.resource.value?.prefs[1]).toEqual({
+    layerId: 1,
+    active: false,
+    mode: 2,
+    ppr: 55,
+  });
+
+  layerZero.resolve({layerId: 0, active: true, mode: 2, ppr: 40});
+  await sleep(0);
+  expect(host.knob.resource.value?.prefs[0]).toEqual({
+    layerId: 0,
+    active: true,
+    mode: 2,
+    ppr: 40,
+  });
+  expect(host.knob.resource.value?.prefs[1]).toEqual({
+    layerId: 1,
+    active: false,
+    mode: 2,
+    ppr: 55,
+  });
+  host.dispose();
+});
+
 test('applies indicator writes optimistically and confirms results', async () => {
   const request = deferred<RgbIndicator>();
   const {driver, calls} = createFakeDriver({
