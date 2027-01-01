@@ -8,6 +8,7 @@ export type WriteQueueOptions<TPending, TResult> = {
   onQueue?: (pending: TPending) => void;
   onSuccess: (result: TResult) => void;
   onError: (error: unknown) => void;
+  key?: (pending: TPending) => unknown;
   shouldFlushBefore?: (pending: TPending, next: TPending) => boolean;
   delayMs?: number;
 };
@@ -29,17 +30,47 @@ type WriteQueueCoreOptions<TPending, TResult> = Omit<
 
 const DEFAULT_DELAY_MS = 100;
 
+type InFlightRequest<TPending> = {
+  pending: TPending;
+  key: unknown;
+  stale: boolean;
+};
+
 function createQueueCore<TPending, TResult>(
   options: WriteQueueCoreOptions<TPending, TResult>,
 ): WriteQueue<TPending, TResult> {
   let pending: TPending | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let version = 0;
+  const inFlight = new Set<InFlightRequest<TPending>>();
 
   function clearTimer() {
     if (timer !== undefined) {
       clearTimeout(timer);
       timer = undefined;
+    }
+  }
+
+  function sameKey(
+    request: InFlightRequest<TPending>,
+    next: TPending,
+  ): boolean {
+    if (options.key) return request.key === options.key(next);
+    if (options.shouldFlushBefore) {
+      return (
+        !options.shouldFlushBefore(request.pending, next) &&
+        !options.shouldFlushBefore(next, request.pending)
+      );
+    }
+    return true;
+  }
+
+  function staleInFlight(next?: TPending) {
+    for (const request of [...inFlight]) {
+      if (next === undefined || sameKey(request, next)) {
+        request.stale = true;
+        inFlight.delete(request);
+      }
     }
   }
 
@@ -50,14 +81,27 @@ function createQueueCore<TPending, TResult>(
     if (next === undefined) return;
     if (options.isEmpty?.(next)) return;
     if (!options.isActive()) return;
-    const requestVersion = version;
-    options.send(next).then(
+    const request: InFlightRequest<TPending> = {
+      pending: next,
+      key: options.key?.(next),
+      stale: false,
+    };
+    inFlight.add(request);
+    let response: Promise<TResult>;
+    try {
+      response = options.send(next);
+    } catch (error) {
+      response = Promise.reject(error);
+    }
+    response.then(
       (result) => {
-        if (options.isActive() && requestVersion === version) {
+        inFlight.delete(request);
+        if (options.isActive() && !request.stale) {
           options.onSuccess(result);
         }
       },
       (error) => {
+        inFlight.delete(request);
         if (options.isActive()) {
           options.onError(error);
         }
@@ -69,6 +113,7 @@ function createQueueCore<TPending, TResult>(
     if (pending !== undefined && options.shouldFlushBefore?.(pending, next)) {
       flush();
     }
+    staleInFlight(next);
     version++;
     options.onQueue?.(next);
     pending = options.merge(pending, next);
@@ -83,6 +128,7 @@ function createQueueCore<TPending, TResult>(
     clearTimer();
     pending = undefined;
     version++;
+    staleInFlight();
   }
 
   async function runExclusive<T>(
@@ -90,6 +136,7 @@ function createQueueCore<TPending, TResult>(
   ): Promise<T | undefined> {
     if (!options.isActive()) return undefined;
     const requestVersion = ++version;
+    staleInFlight();
     flush();
     try {
       const result = await task();
@@ -115,6 +162,7 @@ export function createWriteQueue<TPending, TResult>(
     onQueue: options.onQueue,
     onSuccess: options.onSuccess,
     onError: options.onError,
+    key: options.key,
     shouldFlushBefore: options.shouldFlushBefore,
     isActive: () => !options.signal?.aborted,
     delayMs: () => options.delayMs ?? DEFAULT_DELAY_MS,
@@ -137,6 +185,9 @@ export function useWriteQueue<TPending, TResult>(
       onQueue: (next) => optionsRef.current.onQueue?.(next),
       onSuccess: (result) => optionsRef.current.onSuccess(result),
       onError: (error) => optionsRef.current.onError(error),
+      key: options.key
+        ? (pending) => optionsRef.current.key?.(pending)
+        : undefined,
       shouldFlushBefore: (pending, next) =>
         optionsRef.current.shouldFlushBefore?.(pending, next) ?? false,
       isActive: () => mounted.current && !optionsRef.current.signal?.aborted,

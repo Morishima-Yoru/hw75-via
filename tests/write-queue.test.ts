@@ -80,6 +80,154 @@ test('ignores a stale response after a newer write is queued', async () => {
   expect(successes).toEqual([{a: 2}]);
 });
 
+test('keeps the confirmation of a flushed write while queueing another key', async () => {
+  const first = deferred<Patch>();
+  const second = deferred<Patch>();
+  const sent: Patch[] = [];
+  const successes: Patch[] = [];
+  const queue = createWriteQueue<Patch, Patch>({
+    send: (pending) => {
+      sent.push(pending);
+      return pending.layerId === 1 ? first.promise : second.promise;
+    },
+    merge: (pending, next) => ({...(pending ?? {}), ...next}),
+    shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
+    onSuccess: (result) => successes.push(result),
+    onError: () => {},
+  });
+
+  queue.queue({layerId: 1, a: 1});
+  queue.queue({layerId: 2, b: 2}, true);
+  expect(sent).toEqual([
+    {layerId: 1, a: 1},
+    {layerId: 2, b: 2},
+  ]);
+
+  first.resolve({layerId: 1, a: 10});
+  await sleep(0);
+  expect(successes).toEqual([{layerId: 1, a: 10}]);
+
+  second.resolve({layerId: 2, b: 20});
+  await sleep(0);
+  expect(successes).toEqual([
+    {layerId: 1, a: 10},
+    {layerId: 2, b: 20},
+  ]);
+});
+
+test('ignores the earlier response when a newer write for the same key is queued', async () => {
+  const first = deferred<Patch>();
+  const second = deferred<Patch>();
+  const successes: Patch[] = [];
+  let call = 0;
+  const queue = createWriteQueue<Patch, Patch>({
+    send: () => (call++ === 0 ? first.promise : second.promise),
+    merge: (_pending, next) => next,
+    key: (pending) => pending.layerId,
+    onSuccess: (result) => successes.push(result),
+    onError: () => {},
+  });
+
+  queue.queue({layerId: 1, a: 1}, true);
+  queue.queue({layerId: 1, a: 2}, true);
+
+  first.resolve({layerId: 1, a: 1});
+  await sleep(0);
+  expect(successes).toEqual([]);
+
+  second.resolve({layerId: 1, a: 2});
+  await sleep(0);
+  expect(successes).toEqual([{layerId: 1, a: 2}]);
+});
+
+test('flushed writes stay confirmable across other keys but are superseded by their own key', async () => {
+  const responses: Record<number, Array<ReturnType<typeof deferred<Patch>>>> = {
+    1: [],
+    2: [],
+    3: [],
+  };
+  const sent: Patch[] = [];
+  const successes: Patch[] = [];
+  const queue = createWriteQueue<Patch, Patch>({
+    send: (pending) => {
+      sent.push(pending);
+      const response = deferred<Patch>();
+      responses[pending.layerId as number].push(response);
+      return response.promise;
+    },
+    merge: (pending, next) => ({...(pending ?? {}), ...next}),
+    shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
+    onSuccess: (result) => successes.push(result),
+    onError: () => {},
+  });
+
+  queue.queue({layerId: 1, a: 1});
+  queue.queue({layerId: 2, b: 2});
+  queue.queue({layerId: 3, c: 3}, true);
+  expect(sent).toEqual([
+    {layerId: 1, a: 1},
+    {layerId: 2, b: 2},
+    {layerId: 3, c: 3},
+  ]);
+
+  responses[1][0].resolve({layerId: 1, a: 10});
+  await sleep(0);
+  expect(successes).toEqual([{layerId: 1, a: 10}]);
+
+  queue.queue({layerId: 2, b: 20}, true);
+  expect(sent).toHaveLength(4);
+
+  responses[2][0].resolve({layerId: 2, b: 2});
+  await sleep(0);
+  expect(successes).toEqual([{layerId: 1, a: 10}]);
+
+  responses[2][1].resolve({layerId: 2, b: 20});
+  responses[3][0].resolve({layerId: 3, c: 3});
+  await sleep(0);
+  expect(successes).toEqual([
+    {layerId: 1, a: 10},
+    {layerId: 2, b: 20},
+    {layerId: 3, c: 3},
+  ]);
+});
+
+test('invalidate suppresses keyed in-flight confirmations', async () => {
+  const request = deferred<Patch>();
+  const successes: Patch[] = [];
+  const errors: unknown[] = [];
+  const queue = createWriteQueue<Patch, Patch>({
+    send: () => request.promise,
+    merge: (_pending, next) => next,
+    key: (pending) => pending.layerId,
+    onSuccess: (result) => successes.push(result),
+    onError: (error) => errors.push(error),
+  });
+
+  queue.queue({layerId: 1, a: 1}, true);
+  queue.invalidate();
+  request.resolve({layerId: 1, a: 1});
+  await sleep(0);
+  expect(successes).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('routes a synchronous send failure to onError without crashing queue callers', async () => {
+  const errors: unknown[] = [];
+  const queue = createWriteQueue<Patch, Patch>({
+    send: () => {
+      throw new Error('sync boom');
+    },
+    merge: (_pending, next) => next,
+    onSuccess: () => {},
+    onError: (error) => errors.push(error),
+  });
+
+  expect(() => queue.queue({a: 1}, true)).not.toThrow();
+  await sleep(0);
+  expect(errors).toHaveLength(1);
+  expect((errors[0] as Error).message).toBe('sync boom');
+});
+
 test('flushes the pending patch before switching knob layer', () => {
   const sent: Patch[] = [];
   const queue = createWriteQueue<Patch, Patch>({
