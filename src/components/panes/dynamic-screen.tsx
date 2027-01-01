@@ -1,4 +1,3 @@
-import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {useDynamicOperation} from 'src/utils/dynamic-resource';
@@ -15,7 +14,6 @@ import {
   screenPageHint,
   screenPageLabel,
 } from 'src/utils/screen-pages';
-import {createScreenSync} from 'src/utils/screen-sync';
 import {screenView} from 'src/utils/screen-view';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
@@ -103,6 +101,7 @@ export function DynamicScreenTab({driver, host}: Props) {
   const {t} = useTranslation();
   const {resource, updates} = useScreenConfig(host);
   const styleOperation = useDynamicOperation(resource, {
+    queue: updates,
     errorMessage: 'Cannot apply VU style.',
   });
   const layoutOperation = useDynamicOperation(resource, {
@@ -110,22 +109,7 @@ export function DynamicScreenTab({driver, host}: Props) {
     errorMessage: 'Cannot update screen pages.',
     clearError: true,
   });
-  const syncOperation = useDynamicOperation(resource, {
-    queue: updates,
-    errorMessage: 'Cannot refresh screen settings.',
-    errorSink: 'operation',
-  });
   const {value: config, loading, error} = resource;
-
-  useEffect(() => {
-    const sync = createScreenSync({
-      read: () => syncOperation.run(() => driver.screen.getConfig()),
-      isBusy: () =>
-        resource.loading || layoutOperation.busy || styleOperation.busy,
-    });
-    sync.start();
-    return () => sync.stop();
-  }, [driver, resource, syncOperation, layoutOperation, styleOperation]);
 
   async function applyVuStyle(id: number) {
     const next = findVuStyle(id);

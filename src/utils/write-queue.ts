@@ -14,6 +14,7 @@ export type WriteQueueOptions<TPending, TResult> = {
 };
 
 export type WriteQueue<TPending, TResult> = {
+  readonly busy: boolean;
   queue: (next: TPending, immediate?: boolean) => void;
   flush: () => void;
   invalidate: () => void;
@@ -42,6 +43,7 @@ function createQueueCore<TPending, TResult>(
   let pending: TPending | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let version = 0;
+  let exclusiveRuns = 0;
   const inFlight = new Set<InFlightRequest<TPending>>();
 
   function clearTimer() {
@@ -137,8 +139,9 @@ function createQueueCore<TPending, TResult>(
     if (!options.isActive()) return undefined;
     const requestVersion = ++version;
     staleInFlight();
-    flush();
+    exclusiveRuns++;
     try {
+      flush();
       const result = await task();
       return options.isActive() && requestVersion === version
         ? result
@@ -146,10 +149,20 @@ function createQueueCore<TPending, TResult>(
     } catch (error) {
       if (options.isActive() && requestVersion === version) throw error;
       return undefined;
+    } finally {
+      exclusiveRuns--;
     }
   }
 
-  return {queue, flush, invalidate, runExclusive};
+  return {
+    get busy() {
+      return pending !== undefined || inFlight.size > 0 || exclusiveRuns > 0;
+    },
+    queue,
+    flush,
+    invalidate,
+    runExclusive,
+  };
 }
 
 export function createWriteQueue<TPending, TResult>(

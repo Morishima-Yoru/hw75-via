@@ -10,6 +10,7 @@ import {
   applyRgbStatePatch,
   type RgbStatePatch,
 } from './rgb-domain';
+import {createScreenSync, type ScreenSyncOptions} from './screen-sync';
 import type {
   DynamicDriver,
   KnobConfig,
@@ -56,9 +57,15 @@ export type DynamicResourceHost = {
   dispose(): void;
 };
 
+export type ScreenSyncConfig = Pick<
+  ScreenSyncOptions,
+  'intervalMs' | 'scheduler' | 'visibility'
+>;
+
 export type CreateDynamicResourceHostOptions = {
   driver: DynamicDriver;
   signal: AbortSignal;
+  screenSync?: ScreenSyncConfig;
 };
 
 function bindResource<T>({
@@ -119,6 +126,7 @@ function mergeRgbStatePatches(
 export function createDynamicResourceHost({
   driver,
   signal,
+  screenSync: screenSyncConfig,
 }: CreateDynamicResourceHostOptions): DynamicResourceHost {
   const controller = new AbortController();
   const forwardAbort = () => controller.abort(signal.reason);
@@ -147,6 +155,29 @@ export function createDynamicResourceHost({
     clearError: true,
     errorMessage: 'Cannot update screen settings.',
   });
+  const screenRefresh =
+    hasScreen && !hostSignal.aborted
+      ? createScreenSync({
+          ...screenSyncConfig,
+          read: () =>
+            screenUpdates.runExclusive(() => driver.screen.getConfig()),
+          isBusy: () =>
+            screenBase.resource.loading ||
+            !screenBase.resource.isActive() ||
+            screenUpdates.busy,
+          onConfig: (config) => {
+            if (!screenBase.resource.isActive()) return;
+            screenBase.resource.setValue(config);
+          },
+          // Refresh errors stay silent like the old operation-local sink.
+          onError: () => {},
+        })
+      : undefined;
+  const stopScreenRefresh = () => screenRefresh?.stop();
+  if (screenRefresh) {
+    hostSignal.addEventListener('abort', stopScreenRefresh, {once: true});
+    screenRefresh.start();
+  }
 
   const knobBase = bindResource<KnobConfig>({
     signal: hostSignal,
@@ -264,7 +295,9 @@ export function createDynamicResourceHost({
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopScreenRefresh();
       signal.removeEventListener('abort', forwardAbort);
+      hostSignal.removeEventListener('abort', stopScreenRefresh);
       for (const queue of queues) queue.flush();
       controller.abort();
       for (const resource of resources) resource.stop();

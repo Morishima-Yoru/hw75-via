@@ -1,8 +1,13 @@
 import {expect, test} from 'bun:test';
 import {
   createDynamicResourceHost,
+  type CreateDynamicResourceHostOptions,
   type DynamicResourceHost,
 } from '../src/utils/dynamic-resource-host';
+import type {
+  ScreenSyncScheduler,
+  ScreenSyncVisibility,
+} from '../src/utils/screen-sync';
 import type {
   DynamicDriver,
   DynamicFeature,
@@ -158,8 +163,60 @@ function createFakeDriver({
 function createHost(
   driver: DynamicDriver,
   signal = new AbortController().signal,
+  options: Omit<CreateDynamicResourceHostOptions, 'driver' | 'signal'> = {},
 ): DynamicResourceHost {
-  return createDynamicResourceHost({driver, signal});
+  return createDynamicResourceHost({driver, signal, ...options});
+}
+
+type ScheduledInterval = {
+  handle: number;
+  callback: () => void;
+  delayMs: number;
+  cleared: boolean;
+};
+
+function createFakeScheduler() {
+  let nextHandle = 1;
+  const timers: ScheduledInterval[] = [];
+  const scheduler: ScreenSyncScheduler = {
+    setInterval(callback, delayMs) {
+      const handle = nextHandle++;
+      timers.push({handle, callback, delayMs, cleared: false});
+      return handle;
+    },
+    clearInterval(handle) {
+      const timer = timers.find((entry) => entry.handle === handle);
+      if (timer) timer.cleared = true;
+    },
+  };
+  const active = () => timers.filter((entry) => !entry.cleared);
+  function tick() {
+    for (const timer of active()) timer.callback();
+  }
+  return {scheduler, timers, active, tick};
+}
+
+function createFakeVisibility(initial: 'visible' | 'hidden' = 'visible') {
+  let state = initial;
+  const listeners = new Set<() => void>();
+  const visibility: ScreenSyncVisibility = {
+    isVisible: () => state === 'visible',
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  function set(next: 'visible' | 'hidden') {
+    state = next;
+    for (const listener of [...listeners]) listener();
+  }
+  return {visibility, set, listeners};
+}
+
+async function flushMicrotasks() {
+  for (let index = 0; index < 8; index++) await Promise.resolve();
 }
 
 test('shares stable resources and one load across tab subscribers', async () => {
@@ -777,4 +834,335 @@ test('ignores ensureLoaded after abort or dispose', async () => {
   disposedHost.screen.ensureLoaded();
   await sleep(0);
   expect(calls.screenGet).toBe(0);
+});
+
+test('host refresh updates the shared screen config on the injected scheduler interval', async () => {
+  let current = screenConfig({page: 1 as ScreenConfig['page']});
+  const {driver, calls} = createFakeDriver({
+    screenGetConfig: async () => current,
+  });
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('visible');
+  const host = createHost(driver, undefined, {
+    screenSync: {
+      intervalMs: 1234,
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+
+  host.screen.ensureLoaded();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+  expect(host.screen.resource.value?.page).toBe(1);
+  expect(scheduler.active()).toHaveLength(1);
+  expect(scheduler.active()[0].delayMs).toBe(1234);
+
+  current = screenConfig({page: 2 as ScreenConfig['page']});
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(2);
+  expect(host.screen.resource.value?.page).toBe(2);
+
+  const settingsValues: ScreenConfig[] = [];
+  const unsubscribe = host.screen.resource.subscribe(() =>
+    settingsValues.push(host.screen.resource.value as ScreenConfig),
+  );
+  current = screenConfig({page: 0});
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(settingsValues.at(-1)?.page).toBe(0);
+
+  unsubscribe();
+  host.dispose();
+});
+
+test('host refresh honors injected visibility', async () => {
+  let page = 0;
+  const {driver, calls} = createFakeDriver({
+    screenGetConfig: async () =>
+      screenConfig({page: (page++ % 3) as ScreenConfig['page']}),
+  });
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('hidden');
+  const host = createHost(driver, undefined, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+
+  host.screen.ensureLoaded();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+  expect(host.screen.resource.value?.page).toBe(0);
+
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+
+  visibility.set('visible');
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(2);
+  expect(host.screen.resource.value?.page).toBe(1);
+
+  visibility.set('hidden');
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(2);
+
+  visibility.set('visible');
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(3);
+  expect(host.screen.resource.value?.page).toBe(2);
+
+  host.dispose();
+  expect(scheduler.active()).toHaveLength(0);
+  expect(visibility.listeners.size).toBe(0);
+});
+
+test('skips refresh while the screen resource is loading', async () => {
+  const pending = deferred<ScreenConfig>();
+  let call = 0;
+  const {driver, calls} = createFakeDriver({
+    screenGetConfig: () =>
+      call++ === 0
+        ? pending.promise
+        : Promise.resolve(screenConfig({page: 2 as ScreenConfig['page']})),
+  });
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('visible');
+  const host = createHost(driver, undefined, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+
+  expect(calls.screenGet).toBe(0);
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(0);
+
+  host.screen.ensureLoaded();
+  expect(calls.screenGet).toBe(1);
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+
+  pending.resolve(screenConfig({page: 1 as ScreenConfig['page']}));
+  await flushMicrotasks();
+  expect(host.screen.resource.loading).toBe(false);
+  expect(host.screen.resource.value?.page).toBe(1);
+
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(2);
+  expect(host.screen.resource.value?.page).toBe(2);
+
+  host.dispose();
+});
+
+test('skips refresh while screen updates are pending, in-flight or exclusive', async () => {
+  const writes: Array<ReturnType<typeof deferred<ScreenConfig>>> = [];
+  const {driver, calls} = createFakeDriver({
+    screenSetConfig: () => {
+      const request = deferred<ScreenConfig>();
+      writes.push(request);
+      return request.promise;
+    },
+  });
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('visible');
+  const host = createHost(driver, undefined, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+  host.screen.ensureLoaded();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+
+  host.screen.updates.queue({longPressMs: 750});
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+  expect(calls.screenSet).toEqual([]);
+
+  host.screen.updates.flush();
+  expect(calls.screenSet).toEqual([{longPressMs: 750}]);
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+
+  writes[0].resolve(screenConfig({longPressMs: 750}));
+  await flushMicrotasks();
+  expect(host.screen.updates.busy).toBe(false);
+
+  const exclusive = deferred<ScreenConfig>();
+  const running = host.screen.updates.runExclusive(() => exclusive.promise);
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(1);
+
+  exclusive.resolve(screenConfig({longPressMs: 750}));
+  expect(await running).toEqual(screenConfig({longPressMs: 750}));
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(2);
+
+  host.dispose();
+});
+
+test('aborted hosts do not schedule refresh and abort stops it without late updates', async () => {
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('visible');
+  const aborted = new AbortController();
+  aborted.abort();
+  const preAborted = createFakeDriver();
+  const preAbortedHost = createHost(preAborted.driver, aborted.signal, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+  expect(scheduler.active()).toHaveLength(0);
+  expect(visibility.listeners.size).toBe(0);
+  preAbortedHost.screen.ensureLoaded();
+  await flushMicrotasks();
+  expect(preAborted.calls.screenGet).toBe(0);
+  preAbortedHost.dispose();
+
+  const refresh = deferred<ScreenConfig>();
+  let call = 0;
+  const live = createFakeDriver({
+    screenGetConfig: () =>
+      call++ === 0
+        ? Promise.resolve(screenConfig({page: 1 as ScreenConfig['page']}))
+        : refresh.promise,
+  });
+  const controller = new AbortController();
+  const host = createHost(live.driver, controller.signal, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+  host.screen.ensureLoaded();
+  await flushMicrotasks();
+  expect(live.calls.screenGet).toBe(1);
+  expect(host.screen.resource.value?.page).toBe(1);
+
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(live.calls.screenGet).toBe(2);
+
+  controller.abort();
+  expect(scheduler.active()).toHaveLength(0);
+  expect(host.screen.resource.isActive()).toBe(false);
+
+  refresh.resolve(screenConfig({page: 2 as ScreenConfig['page']}));
+  await flushMicrotasks();
+  expect(host.screen.resource.value?.page).toBe(1);
+
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(live.calls.screenGet).toBe(2);
+
+  host.dispose();
+  expect(scheduler.active()).toHaveLength(0);
+  expect(visibility.listeners.size).toBe(0);
+});
+
+test('dispose stops refresh and ignores a late refresh result', async () => {
+  const refresh = deferred<ScreenConfig>();
+  let call = 0;
+  const {driver, calls} = createFakeDriver({
+    screenGetConfig: () =>
+      call++ === 0
+        ? Promise.resolve(screenConfig({page: 1 as ScreenConfig['page']}))
+        : refresh.promise,
+  });
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('visible');
+  const host = createHost(driver, undefined, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+  host.screen.ensureLoaded();
+  await flushMicrotasks();
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(2);
+
+  host.dispose();
+  expect(scheduler.active()).toHaveLength(0);
+  expect(visibility.listeners.size).toBe(0);
+
+  refresh.resolve(screenConfig({page: 2 as ScreenConfig['page']}));
+  await flushMicrotasks();
+  expect(host.screen.resource.value?.page).toBe(1);
+  expect(host.screen.resource.error).toBe('');
+  expect(calls.screenGet).toBe(2);
+});
+
+test('does not schedule refresh for unsupported screen drivers', async () => {
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('visible');
+  const {driver, calls} = createFakeDriver({features: ['knob']});
+  const host = createHost(driver, undefined, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+
+  expect(scheduler.active()).toHaveLength(0);
+  expect(visibility.listeners.size).toBe(0);
+  scheduler.tick();
+  host.screen.ensureLoaded();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(0);
+  host.dispose();
+});
+
+test('refresh failures stay non-intrusive and keep the resource error unchanged', async () => {
+  let failRefresh = false;
+  const {driver, calls} = createFakeDriver({
+    screenGetConfig: async () => {
+      if (failRefresh) throw new Error('refresh failed');
+      return screenConfig();
+    },
+    screenSetConfig: async () => {
+      throw new Error('write failed');
+    },
+  });
+  const scheduler = createFakeScheduler();
+  const visibility = createFakeVisibility('visible');
+  const host = createHost(driver, undefined, {
+    screenSync: {
+      scheduler: scheduler.scheduler,
+      visibility: visibility.visibility,
+    },
+  });
+  host.screen.ensureLoaded();
+  await flushMicrotasks();
+  expect(host.screen.resource.error).toBe('');
+
+  host.screen.updates.queue({longPressMs: 700}, true);
+  await flushMicrotasks();
+  expect(host.screen.resource.error).toBe('write failed');
+
+  failRefresh = true;
+  const readsBefore = calls.screenGet;
+  scheduler.tick();
+  await flushMicrotasks();
+  expect(calls.screenGet).toBe(readsBefore + 1);
+  expect(host.screen.resource.error).toBe('write failed');
+  expect(host.screen.resource.value?.longPressMs).toBe(700);
+
+  host.dispose();
 });

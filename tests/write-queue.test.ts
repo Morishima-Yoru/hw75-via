@@ -377,3 +377,95 @@ test('runExclusive flushes pending, returns current results, and drops stale or 
   never.reject(new Error('aborted'));
   expect(await waiting).toBeUndefined();
 });
+
+test('reports busy from queued through in-flight until settled', async () => {
+  const request = deferred<Patch>();
+  const sent: Patch[] = [];
+  const queue = createWriteQueue<Patch, Patch>({
+    send: (pending) => {
+      sent.push(pending);
+      return request.promise;
+    },
+    merge: (pending, next) => ({...(pending ?? {}), ...next}),
+    onSuccess: () => {},
+    onError: () => {},
+    delayMs: 5,
+  });
+
+  expect(queue.busy).toBe(false);
+  queue.queue({a: 1});
+  expect(queue.busy).toBe(true);
+
+  await sleep(20);
+  expect(sent).toEqual([{a: 1}]);
+  expect(queue.busy).toBe(true);
+
+  request.resolve({a: 1});
+  await sleep(0);
+  expect(queue.busy).toBe(false);
+});
+
+test('clears busy after a failed immediate write', async () => {
+  const request = deferred<Patch>();
+  const queue = createWriteQueue<Patch, Patch>({
+    send: () => request.promise,
+    merge: (_pending, next) => next,
+    onSuccess: () => {},
+    onError: () => {},
+  });
+
+  queue.queue({a: 1}, true);
+  expect(queue.busy).toBe(true);
+
+  request.reject(new Error('boom'));
+  await sleep(0);
+  expect(queue.busy).toBe(false);
+});
+
+test('invalidate clears busy for pending and in-flight writes', async () => {
+  const request = deferred<Patch>();
+  const queue = createWriteQueue<Patch, Patch>({
+    send: () => request.promise,
+    merge: (_pending, next) => next,
+    onSuccess: () => {},
+    onError: () => {},
+    delayMs: 50,
+  });
+
+  queue.queue({a: 1});
+  expect(queue.busy).toBe(true);
+  queue.invalidate();
+  expect(queue.busy).toBe(false);
+
+  queue.queue({a: 2}, true);
+  expect(queue.busy).toBe(true);
+  queue.invalidate();
+  expect(queue.busy).toBe(false);
+
+  request.resolve({a: 2});
+  await sleep(0);
+  expect(queue.busy).toBe(false);
+});
+
+test('reports busy during exclusive runs and clears after settle or failure', async () => {
+  const queue = createWriteQueue<Patch, Patch>({
+    send: async (pending) => pending,
+    merge: (_pending, next) => next,
+    onSuccess: () => {},
+    onError: () => {},
+  });
+
+  const request = deferred<Patch>();
+  const running = queue.runExclusive(() => request.promise);
+  expect(queue.busy).toBe(true);
+  request.resolve({a: 1});
+  expect(await running).toEqual({a: 1});
+  expect(queue.busy).toBe(false);
+
+  const failure = deferred<Patch>();
+  const failing = queue.runExclusive(() => failure.promise);
+  expect(queue.busy).toBe(true);
+  failure.reject(new Error('boom'));
+  await expect(failing).rejects.toThrow('boom');
+  expect(queue.busy).toBe(false);
+});
