@@ -1,5 +1,6 @@
 import {expect, spyOn, test} from 'bun:test';
 import {loadImage, monochrome} from './eink-image';
+import {DynamicFailure} from './dynamic-failure';
 import {connectDynamic, connectGrantedDynamic} from './zmkx';
 import {zmkxCodec, VU_STYLE_MAX_BYTES} from './zmkx-protocol';
 import {replyBuffer, reports} from './zmkx-wire';
@@ -43,7 +44,7 @@ const {
     checkReply: checkImageReply,
   },
 } = zmkxCodec;
-import {VU_STYLES} from './vu-styles';
+import {VU_STYLES, readVuProgram, validateVuProgram} from './vu-styles';
 import {isKnobIcon} from './zmkx-schema';
 import {
   DEFAULT_KNOB_ICON,
@@ -915,6 +916,18 @@ test('encodes and decodes VU style uploads', () => {
   ).toThrow();
 });
 
+test('VU style reply mismatches throw typed invalidReply failures', () => {
+  let error;
+  try {
+    readVuStyleReply(Uint8Array.from(replyBody(15, 12, pbUint(1, 3))), 2);
+  } catch (caught) {
+    error = caught;
+  }
+  expect(error).toBeInstanceOf(DynamicFailure);
+  expect(error.code).toBe('invalidReply');
+  expect(error.message).toBe('The VU style ID did not match.');
+});
+
 test('screen config reply carries optional VU style id and language', () => {
   const fields = [
     ...pbUint(1, 500),
@@ -1115,17 +1128,11 @@ test('VU style library fits the bytecode limit and includes M2 and V2M', () => {
   expect(new Set(VU_STYLES.map((style) => style.id)).size).toBe(
     VU_STYLES.length,
   );
-  const sizes = {1: 5, 2: 5, 3: 5, 4: 6, 5: 7, 6: 6, 7: 8};
   for (const style of VU_STYLES) {
     expect(style.program.length).toBeGreaterThan(0);
     expect(style.program.length).toBeLessThanOrEqual(VU_STYLE_MAX_BYTES);
-    let pc = 0;
-    while (pc < style.program.length) {
-      const size = sizes[style.program[pc]];
-      expect(size).toBeDefined();
-      pc += size;
-    }
-    expect(pc).toBe(style.program.length);
+    expect(() => validateVuProgram(style.program)).not.toThrow();
+    expect(readVuProgram(style.program).length).toBeGreaterThan(0);
   }
   const m2 = VU_STYLES.find((style) => style.key === 'm2');
   expect(m2).toBeDefined();
