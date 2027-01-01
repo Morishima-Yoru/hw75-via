@@ -4,7 +4,22 @@ import {
   useRgbData,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
-import type {DynamicDriver, RgbCommand, RgbEffect} from 'src/utils/zmkx';
+import {
+  applyRgbStatePatch,
+  DEFAULT_RGB_COLOR,
+  fromPickerColor,
+  RGB_COMMAND_IDS,
+  rgbEffectCapabilities,
+  rgbEffectOptions,
+  rgbIndicatorView,
+  toPickerColor,
+} from 'src/utils/rgb-domain';
+import type {
+  DynamicDriver,
+  RgbColor,
+  RgbCommand,
+  RgbEffect,
+} from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSelect} from '../inputs/accent-select';
@@ -13,52 +28,10 @@ import {ColorPicker} from '../inputs/color-picker';
 import {ControlRow, Detail, Label} from './grid';
 import {ErrorMessage, Panel, SmallButton, StatusMessage} from './dynamic-ui';
 
-const RGB_ON = 1;
-const RGB_OFF = 2;
-const RGB_HUI = 3;
-const RGB_HUD = 4;
-const RGB_SAI = 5;
-const RGB_SAD = 6;
-const RGB_BRI = 7;
-const RGB_BRD = 8;
-const RGB_SPI = 9;
-const RGB_SPD = 10;
-const RGB_EFF = 11;
-const RGB_EFR = 12;
-
-const EFFECTS: readonly {value: RgbEffect; label: string}[] = [
-  {value: 0, label: 'Solid'},
-  {value: 1, label: 'Breathe'},
-  {value: 2, label: 'Spectrum'},
-  {value: 3, label: 'Swirl'},
-];
-
 type Props = {
   driver: DynamicDriver;
   host: DynamicResourceHost;
 };
-
-// ColorPicker uses VIA's 0..255 hue/saturation scale while the Dynamic
-// indicator protocol uses hue 0..359 and saturation 0..100.
-function toPickerColor(hue: number, saturation: number) {
-  return {
-    hue: Math.round((hue * 255) / RGB_INDICATOR_LIMITS.hue.max),
-    sat: Math.round(
-      (saturation * 255) / RGB_INDICATOR_LIMITS.saturation.max,
-    ),
-  };
-}
-
-function fromPickerColor(hue255: number, sat255: number) {
-  return {
-    hue: Math.round(
-      (hue255 * RGB_INDICATOR_LIMITS.hue.max) / 255,
-    ),
-    saturation: Math.round(
-      (sat255 * RGB_INDICATOR_LIMITS.saturation.max) / 255,
-    ),
-  };
-}
 
 export function DynamicRgbTab({driver, host}: Props) {
   const {t} = useTranslation();
@@ -92,20 +65,21 @@ export function DynamicRgbTab({driver, host}: Props) {
   }
 
   const rgbOn = !!state?.on;
-  const color = state?.color ?? {h: 0, s: 0, b: 0};
-  const effect = state?.effect ?? -1;
-  const hueAdjustable = effect !== 2 && effect !== 3;
-  const brightnessAdjustable = effect !== 1;
+  const color = state?.color ?? DEFAULT_RGB_COLOR;
+  const effect = state?.effect;
+  const {hueAdjustable, brightnessAdjustable} = rgbEffectCapabilities(effect);
   const hasIndicatorEffect = driver.supports('rgbIndicatorEffect');
-  const indicatorOn = !!indicator?.enable;
-  const effectOptions = EFFECTS.map((item) => ({
+  const indicatorView = rgbIndicatorView(indicator);
+  const indicatorOn = indicatorView.on;
+  const effectOptions = rgbEffectOptions().map((item) => ({
     value: item.value,
     label: t(item.label),
   }));
 
-  function updateColor(patch: Partial<typeof color>) {
-    if (!state) return;
-    stateWrites.queue({...state, color: {...color, ...patch}});
+  function updateColor(patch: Partial<RgbColor>) {
+    const latest = resource.value?.state;
+    if (!latest) return;
+    stateWrites.queue(applyRgbStatePatch(latest, {color: patch}));
   }
 
   return (
@@ -118,7 +92,9 @@ export function DynamicRgbTab({driver, host}: Props) {
             <AccentSlider
               isChecked={rgbOn}
               disabled={!state}
-              onChange={(on) => control(on ? RGB_ON : RGB_OFF)}
+              onChange={(on) =>
+                control(on ? RGB_COMMAND_IDS.on : RGB_COMMAND_IDS.off)
+              }
             />
           </Detail>
         </ControlRow>
@@ -166,11 +142,13 @@ export function DynamicRgbTab({driver, host}: Props) {
                     effectOptions.find((item) => item.value === effect) ?? null
                   }
                   onChange={(option: any) => {
-                    if (option && state && rgbOn) {
-                      stateWrites.queue({
-                        ...state,
-                        effect: Number(option.value) as RgbEffect,
-                      });
+                    const latest = resource.value?.state;
+                    if (option && latest && rgbOn) {
+                      stateWrites.queue(
+                        applyRgbStatePatch(latest, {
+                          effect: Number(option.value) as RgbEffect,
+                        }),
+                      );
                     }
                   }}
                 />
@@ -185,7 +163,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_HUD)}
+                  onClick={() => control(RGB_COMMAND_IDS.hueDecrease)}
                   aria-label="Decrease hue"
                 >
                   −
@@ -193,7 +171,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_HUI)}
+                  onClick={() => control(RGB_COMMAND_IDS.hueIncrease)}
                   aria-label="Increase hue"
                 >
                   +
@@ -206,7 +184,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_SAD)}
+                  onClick={() => control(RGB_COMMAND_IDS.saturationDecrease)}
                   aria-label="Decrease saturation"
                 >
                   −
@@ -214,7 +192,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_SAI)}
+                  onClick={() => control(RGB_COMMAND_IDS.saturationIncrease)}
                   aria-label="Increase saturation"
                 >
                   +
@@ -227,7 +205,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_BRD)}
+                  onClick={() => control(RGB_COMMAND_IDS.brightnessDecrease)}
                   aria-label="Decrease brightness"
                 >
                   −
@@ -235,7 +213,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_BRI)}
+                  onClick={() => control(RGB_COMMAND_IDS.brightnessIncrease)}
                   aria-label="Increase brightness"
                 >
                   +
@@ -248,7 +226,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_EFR)}
+                  onClick={() => control(RGB_COMMAND_IDS.effectPrevious)}
                   aria-label="Previous effect"
                 >
                   ‹
@@ -256,7 +234,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                 <SmallButton
                   type="button"
                   disabled={!rgbOn}
-                  onClick={() => control(RGB_EFF)}
+                  onClick={() => control(RGB_COMMAND_IDS.effectNext)}
                   aria-label="Next effect"
                 >
                   ›
@@ -271,7 +249,7 @@ export function DynamicRgbTab({driver, host}: Props) {
             <SmallButton
               type="button"
               disabled={!rgbOn}
-              onClick={() => control(RGB_SPD)}
+              onClick={() => control(RGB_COMMAND_IDS.speedDecrease)}
               aria-label="Decrease speed"
             >
               −
@@ -279,7 +257,7 @@ export function DynamicRgbTab({driver, host}: Props) {
             <SmallButton
               type="button"
               disabled={!rgbOn}
-              onClick={() => control(RGB_SPI)}
+              onClick={() => control(RGB_COMMAND_IDS.speedIncrease)}
               aria-label="Increase speed"
             >
               +
@@ -307,10 +285,7 @@ export function DynamicRgbTab({driver, host}: Props) {
               <AccentRange
                 min={RGB_INDICATOR_LIMITS.brightness.min}
                 max={RGB_INDICATOR_LIMITS.brightness.max}
-                value={
-                  indicator?.brightness ??
-                  RGB_INDICATOR_LIMITS.brightness.default
-                }
+                value={indicatorView.brightness}
                 disabled={!indicatorOn}
                 onChange={(brightness) => {
                   if (indicatorOn) indicatorWrites.queue({brightness});
@@ -329,9 +304,8 @@ export function DynamicRgbTab({driver, host}: Props) {
               >
                 <ColorPicker
                   color={toPickerColor(
-                    indicator?.hue ?? RGB_INDICATOR_LIMITS.hue.default,
-                    indicator?.saturation ??
-                      RGB_INDICATOR_LIMITS.saturation.default,
+                    indicatorView.hue,
+                    indicatorView.saturation,
                   )}
                   setColor={(hue, sat) => {
                     if (!indicatorOn) return;
@@ -354,7 +328,7 @@ export function DynamicRgbTab({driver, host}: Props) {
                   options={effectOptions}
                   value={
                     effectOptions.find(
-                      (item) => item.value === (indicator?.effect ?? 0),
+                      (item) => item.value === indicatorView.effect,
                     ) ?? null
                   }
                   onChange={(option: any) => {

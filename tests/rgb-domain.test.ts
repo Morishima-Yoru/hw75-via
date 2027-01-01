@@ -1,0 +1,234 @@
+import {expect, test} from 'bun:test';
+import {
+  applyRgbColorPatch,
+  applyRgbIndicatorPatch,
+  applyRgbStatePatch,
+  fromPickerColor,
+  isValidRgbColor,
+  PICKER_CHANNEL_MAX,
+  RGB_COMMAND_IDS,
+  RGB_EFFECT_IDS,
+  rgbEffectCapabilities,
+  rgbEffectOptions,
+  rgbIndicatorView,
+  toPickerColor,
+} from '../src/utils/rgb-domain';
+import type {RgbEffect, RgbState} from '../src/utils/zmkx';
+
+test('converts protocol hue and saturation to picker values with clamping', () => {
+  expect(toPickerColor(0, 0)).toEqual({hue: 0, sat: 0});
+  expect(toPickerColor(359, 100)).toEqual({hue: 255, sat: 255});
+  expect(toPickerColor(180, 50)).toEqual({hue: 128, sat: 128});
+  expect(toPickerColor(1, 1)).toEqual({hue: 1, sat: 3});
+  expect(toPickerColor(2, 2)).toEqual({hue: 1, sat: 5});
+  expect(toPickerColor(360, 120)).toEqual({hue: 255, sat: 255});
+  expect(toPickerColor(-5, -1)).toEqual({hue: 0, sat: 0});
+});
+
+test('converts picker values to protocol hue and saturation with clamping', () => {
+  expect(fromPickerColor(0, 0)).toEqual({hue: 0, saturation: 0});
+  expect(fromPickerColor(255, 255)).toEqual({hue: 359, saturation: 100});
+  expect(fromPickerColor(128, 128)).toEqual({hue: 180, saturation: 50});
+  expect(fromPickerColor(300, -20)).toEqual({hue: 359, saturation: 0});
+});
+
+test('round-trips picker and protocol channels within quantization error', () => {
+  for (let hue = 0; hue <= PICKER_CHANNEL_MAX; hue++) {
+    const protocol = fromPickerColor(hue, 0);
+    expect(toPickerColor(protocol.hue, 0).hue).toBe(hue);
+  }
+  for (let hue = 0; hue <= 359; hue++) {
+    const picker = toPickerColor(hue, 0);
+    expect(Math.abs(fromPickerColor(picker.hue, 0).hue - hue)).toBeLessThanOrEqual(
+      1,
+    );
+  }
+  for (let saturation = 0; saturation <= 100; saturation++) {
+    const picker = toPickerColor(0, saturation);
+    expect(fromPickerColor(0, picker.sat).saturation).toBe(saturation);
+  }
+  for (let sat = 0; sat <= PICKER_CHANNEL_MAX; sat++) {
+    const protocol = fromPickerColor(0, sat);
+    expect(
+      Math.abs(toPickerColor(0, protocol.saturation).sat - sat),
+    ).toBeLessThanOrEqual(1);
+  }
+});
+
+test('exposes one effect metadata table for both selects', () => {
+  expect(RGB_EFFECT_IDS).toEqual({
+    solid: 0,
+    breathe: 1,
+    spectrum: 2,
+    swirl: 3,
+  });
+  expect(rgbEffectOptions()).toEqual([
+    {value: 0, label: 'Solid'},
+    {value: 1, label: 'Breathe'},
+    {value: 2, label: 'Spectrum'},
+    {value: 3, label: 'Swirl'},
+  ]);
+});
+
+test('derives hue and brightness capabilities from the effect table', () => {
+  expect(rgbEffectCapabilities(RGB_EFFECT_IDS.solid)).toEqual({
+    hueAdjustable: true,
+    brightnessAdjustable: true,
+  });
+  expect(rgbEffectCapabilities(RGB_EFFECT_IDS.breathe)).toEqual({
+    hueAdjustable: true,
+    brightnessAdjustable: false,
+  });
+  expect(rgbEffectCapabilities(RGB_EFFECT_IDS.spectrum)).toEqual({
+    hueAdjustable: false,
+    brightnessAdjustable: true,
+  });
+  expect(rgbEffectCapabilities(RGB_EFFECT_IDS.swirl)).toEqual({
+    hueAdjustable: false,
+    brightnessAdjustable: true,
+  });
+  expect(rgbEffectCapabilities(undefined)).toEqual({
+    hueAdjustable: true,
+    brightnessAdjustable: true,
+  });
+  expect(rgbEffectCapabilities(99 as RgbEffect)).toEqual({
+    hueAdjustable: true,
+    brightnessAdjustable: true,
+  });
+});
+
+test('composes color patches without dropping unchanged channels', () => {
+  expect(applyRgbColorPatch(undefined, {b: 80})).toEqual({h: 0, s: 0, b: 80});
+
+  let color = applyRgbColorPatch({h: 10, s: 20, b: 30}, {b: 70});
+  color = applyRgbColorPatch(color, {h: 120, s: undefined});
+  expect(color).toEqual({h: 120, s: 20, b: 70});
+});
+
+test('composes successive RGB state patches without stale fields', () => {
+  const initial: RgbState = {
+    on: true,
+    color: {h: 10, s: 20, b: 30},
+    effect: 1,
+  };
+
+  let state = applyRgbStatePatch(initial, {color: {b: 80}});
+  expect(state).toEqual({on: true, color: {h: 10, s: 20, b: 80}, effect: 1});
+
+  state = applyRgbStatePatch(state, {color: {h: 200, s: 40}});
+  expect(state).toEqual({
+    on: true,
+    color: {h: 200, s: 40, b: 80},
+    effect: 1,
+  });
+
+  state = applyRgbStatePatch(state, {effect: 3});
+  expect(state).toEqual({
+    on: true,
+    color: {h: 200, s: 40, b: 80},
+    effect: 3,
+  });
+
+  state = applyRgbStatePatch(state, {on: false});
+  expect(state).toEqual({
+    on: false,
+    color: {h: 200, s: 40, b: 80},
+    effect: 3,
+  });
+
+  expect(
+    applyRgbStatePatch(initial, {
+      on: undefined,
+      effect: undefined,
+      color: {b: 60},
+    }),
+  ).toEqual({on: true, color: {h: 10, s: 20, b: 60}, effect: 1});
+});
+
+test('defaults missing RGB state and color fields without losing options', () => {
+  expect(applyRgbStatePatch(undefined, {})).toEqual({on: false});
+  expect(applyRgbStatePatch({on: true}, {color: {s: 50}})).toEqual({
+    on: true,
+    color: {h: 0, s: 50, b: 0},
+  });
+  expect(applyRgbStatePatch({on: false, effect: 2}, {})).toEqual({
+    on: false,
+    effect: 2,
+  });
+  expect(
+    applyRgbStatePatch({on: true, color: {h: 1, s: 2, b: 3}}, {color: {}}),
+  ).toEqual({on: true, color: {h: 1, s: 2, b: 3}});
+});
+
+test('merges partial indicator patches while preserving untouched fields', () => {
+  const indicator = {
+    enable: true,
+    brightness: 60,
+    hue: 120,
+    saturation: 100,
+    effect: 1 as const,
+  };
+  expect(applyRgbIndicatorPatch(indicator, {brightness: 90})).toEqual({
+    ...indicator,
+    brightness: 90,
+  });
+  expect(applyRgbIndicatorPatch(indicator, {hue: 10, saturation: 20})).toEqual(
+    {...indicator, hue: 10, saturation: 20},
+  );
+  expect(applyRgbIndicatorPatch(undefined, {enable: true})).toEqual({
+    enable: true,
+  });
+});
+
+test('derives indicator view defaults for the editor', () => {
+  expect(rgbIndicatorView(undefined)).toEqual({
+    on: false,
+    brightness: 0,
+    hue: 120,
+    saturation: 100,
+    effect: 0,
+  });
+  expect(
+    rgbIndicatorView({
+      enable: true,
+      brightness: 90,
+      hue: 10,
+      saturation: 20,
+      effect: 2,
+    }),
+  ).toEqual({
+    on: true,
+    brightness: 90,
+    hue: 10,
+    saturation: 20,
+    effect: 2,
+  });
+});
+
+test('maps RGB command ids to the protocol commands', () => {
+  expect(RGB_COMMAND_IDS).toEqual({
+    on: 1,
+    off: 2,
+    hueIncrease: 3,
+    hueDecrease: 4,
+    saturationIncrease: 5,
+    saturationDecrease: 6,
+    brightnessIncrease: 7,
+    brightnessDecrease: 8,
+    speedIncrease: 9,
+    speedDecrease: 10,
+    effectNext: 11,
+    effectPrevious: 12,
+  });
+});
+
+test('validates RGB color channels', () => {
+  expect(isValidRgbColor({h: 0, s: 0, b: 0})).toBe(true);
+  expect(isValidRgbColor({h: 359, s: 100, b: 100})).toBe(true);
+  expect(isValidRgbColor({h: 360, s: 50, b: 50})).toBe(false);
+  expect(isValidRgbColor({h: 10, s: 101, b: 50})).toBe(false);
+  expect(isValidRgbColor({h: 10, s: 50, b: -1})).toBe(false);
+  expect(isValidRgbColor({h: 10.5, s: 50, b: 50})).toBe(false);
+  expect(isValidRgbColor({h: '10', s: 50, b: 50})).toBe(false);
+  expect(isValidRgbColor(null)).toBe(false);
+});
