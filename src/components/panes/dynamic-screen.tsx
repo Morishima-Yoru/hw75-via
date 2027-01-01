@@ -12,11 +12,11 @@ import {
   PAGE_VU,
   isScreenPageLayoutValid,
   packScreenPages,
-  resolveCurrentPage,
   screenPageHint,
   screenPageLabel,
-  splitScreenPages,
 } from 'src/utils/screen-pages';
+import {createScreenSync} from 'src/utils/screen-sync';
+import {screenView} from 'src/utils/screen-view';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
 import {SplitDragHandle, SplitList} from './dynamic-split-list';
@@ -99,8 +99,6 @@ type Props = {
   host: DynamicResourceHost;
 };
 
-const SCREEN_SYNC_INTERVAL_MS = 2500;
-
 export function DynamicScreenTab({driver, host}: Props) {
   const {t} = useTranslation();
   const {resource, updates} = useScreenConfig(host);
@@ -120,23 +118,13 @@ export function DynamicScreenTab({driver, host}: Props) {
   const {value: config, loading, error} = resource;
 
   useEffect(() => {
-    const sync = () => {
-      if (document.visibilityState !== 'visible' || resource.loading) return;
-      if (layoutOperation.busy || styleOperation.busy) return;
-      void syncOperation.run(() => driver.screen.getConfig());
-    };
-
-    sync();
-    const timer = setInterval(sync, SCREEN_SYNC_INTERVAL_MS);
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') sync();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
+    const sync = createScreenSync({
+      read: () => syncOperation.run(() => driver.screen.getConfig()),
+      isBusy: () =>
+        resource.loading || layoutOperation.busy || styleOperation.busy,
+    });
+    sync.start();
+    return () => sync.stop();
   }, [driver, resource, syncOperation, layoutOperation, styleOperation]);
 
   async function applyVuStyle(id: number) {
@@ -175,12 +163,14 @@ export function DynamicScreenTab({driver, host}: Props) {
   }
 
   const supportsVuStyle = driver.supports('screenVuStyle');
-  const {enabled: enabledPages, disabled: disabledPages} = splitScreenPages(
-    config?.pageOrder,
-    config?.pageDisabled,
-  );
-  const currentPage = resolveCurrentPage(config?.page, enabledPages);
-  const selectedStyle = findVuStyle(config?.vuStyleId, true);
+  const {
+    enabledPages,
+    disabledPages,
+    currentPage,
+    selectedStyle,
+    heatHalfLifeMs,
+    wpmWindowS,
+  } = screenView(config);
 
   return (
     <Panel>
@@ -189,7 +179,7 @@ export function DynamicScreenTab({driver, host}: Props) {
         <span>{t('Current page')}</span>
         <FieldBody>
           <Select
-            value={currentPage}
+            value={currentPage ?? 0}
             disabled={!config}
             onChange={(e) =>
               updates.queue(
@@ -227,7 +217,7 @@ export function DynamicScreenTab({driver, host}: Props) {
             }}
             renderEnabled={(page, state) => (
               <PageCard
-                $current={config?.page === page}
+                $current={currentPage === page}
                 $dragging={state.dragging}
                 $dropEdge={state.dropEdge}
               >
@@ -238,9 +228,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                     </SplitDragHandle>
                   )}
                   <PageTitle>{t(screenPageLabel(page))}</PageTitle>
-                  {config?.page === page && (
-                    <PageMeta>{t('Current')}</PageMeta>
-                  )}
+                  {currentPage === page && <PageMeta>{t('Current')}</PageMeta>}
                 </PageHeader>
                 {page === PAGE_VU ? (
                   <PageProps>
@@ -251,10 +239,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                           min={SCREEN_LIMITS.heatHalfLifeMs.min}
                           max={SCREEN_LIMITS.heatHalfLifeMs.max}
                           step={SCREEN_LIMITS.heatHalfLifeMs.step}
-                          value={
-                            config?.heatHalfLifeMs ??
-                            SCREEN_LIMITS.heatHalfLifeMs.default
-                          }
+                          value={heatHalfLifeMs}
                           disabled={!config}
                           onChange={(e) =>
                             updates.queue({
@@ -262,11 +247,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                             })
                           }
                         />
-                        <output>
-                          {config?.heatHalfLifeMs ??
-                            SCREEN_LIMITS.heatHalfLifeMs.default}{' '}
-                          ms
-                        </output>
+                        <output>{heatHalfLifeMs} ms</output>
                       </FieldBody>
                     </Field>
                     <Field>
@@ -276,10 +257,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                           min={SCREEN_LIMITS.wpmWindowS.min}
                           max={SCREEN_LIMITS.wpmWindowS.max}
                           step={SCREEN_LIMITS.wpmWindowS.step}
-                          value={
-                            config?.wpmWindowS ??
-                            SCREEN_LIMITS.wpmWindowS.default
-                          }
+                          value={wpmWindowS}
                           disabled={!config}
                           onChange={(e) =>
                             updates.queue({
@@ -287,11 +265,7 @@ export function DynamicScreenTab({driver, host}: Props) {
                             })
                           }
                         />
-                        <output>
-                          {config?.wpmWindowS ??
-                            SCREEN_LIMITS.wpmWindowS.default}{' '}
-                          s
-                        </output>
+                        <output>{wpmWindowS} s</output>
                       </FieldBody>
                     </Field>
                     {supportsVuStyle && (
