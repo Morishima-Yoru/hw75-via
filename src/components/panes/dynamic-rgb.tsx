@@ -1,12 +1,9 @@
 import {useTranslation} from 'react-i18next';
-import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
-import type {
-  DynamicDriver,
-  RgbCommand,
-  RgbEffect,
-  RgbIndicator,
-  RgbState,
-} from 'src/utils/zmkx';
+import {
+  useRgbData,
+  type DynamicResourceHost,
+} from 'src/utils/dynamic-resource-host';
+import type {DynamicDriver, RgbCommand, RgbEffect} from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSelect} from '../inputs/accent-select';
@@ -37,12 +34,7 @@ const EFFECTS: readonly {value: RgbEffect; label: string}[] = [
 
 type Props = {
   driver: DynamicDriver;
-  signal: AbortSignal;
-};
-
-type RgbData = {
-  state?: RgbState;
-  indicator?: RgbIndicator;
+  host: DynamicResourceHost;
 };
 
 // ColorPicker uses VIA's 0..255 hue/saturation scale while the Dynamic
@@ -67,48 +59,11 @@ function fromPickerColor(hue255: number, sat255: number) {
   };
 }
 
-export function DynamicRgbTab({driver, signal}: Props) {
+export function DynamicRgbTab({driver, host}: Props) {
   const {t} = useTranslation();
   const fullControl = driver.supports('rgbFullControl');
   const hasIndicator = driver.supports('rgbIndicator');
-  const resource = useDynamicResource<RgbData>({
-    signal,
-    deps: [driver, hasIndicator, signal],
-    load: async (context) => {
-      const nextState = await driver.rgb.getState();
-      context.setValue((value) => ({...(value ?? {}), state: nextState}));
-      if (hasIndicator) {
-        const nextIndicator = await driver.rgb.getIndicator();
-        context.setValue((value) => ({
-          ...(value ?? {}),
-          indicator: nextIndicator,
-        }));
-      }
-    },
-    loadError: 'Cannot read RGB lighting.',
-  });
-  const stateWrites = useResourceWrite<RgbData, RgbState, RgbState>(resource, {
-    send: (next) => driver.rgb.setState(next),
-    merge: (_pending, next) => next,
-    optimistic: (value, next) => ({...(value ?? {}), state: next}),
-    confirmed: (value, updated) => ({...(value ?? {}), state: updated}),
-    errorMessage: 'Cannot update RGB lighting.',
-  });
-  const indicatorWrites = useResourceWrite<RgbData, RgbIndicator, RgbIndicator>(
-    resource,
-    {
-      send: (patch) => driver.rgb.setIndicator(patch),
-      optimistic: (value, patch) => ({
-        ...(value ?? {}),
-        indicator: {...value?.indicator, ...patch},
-      }),
-      confirmed: (value, updated) => ({
-        ...(value ?? {}),
-        indicator: updated,
-      }),
-      errorMessage: 'Cannot update RGB indicator.',
-    },
-  );
+  const {resource, stateWrites, indicatorWrites} = useRgbData(host);
   const {value, loading, error} = resource;
   const state = value?.state;
   const indicator = value?.indicator;

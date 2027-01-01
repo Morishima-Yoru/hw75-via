@@ -1,11 +1,9 @@
 import {useTranslation} from 'react-i18next';
-import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
-import type {
-  DynamicDriver,
-  ScreenConfig,
-  ScreenConfigUpdate,
-  ScreenLanguage,
-} from 'src/utils/zmkx';
+import {
+  useScreenConfig,
+  type DynamicResourceHost,
+} from 'src/utils/dynamic-resource-host';
+import type {DynamicDriver, ScreenLanguage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {
   ErrorMessage,
@@ -26,24 +24,12 @@ const LANGUAGES: ReadonlyArray<{value: ScreenLanguage; label: string}> = [
 
 type Props = {
   driver: DynamicDriver;
-  signal: AbortSignal;
+  host: DynamicResourceHost;
 };
 
-export function DynamicSettingsTab({driver, signal}: Props) {
+export function DynamicSettingsTab({driver, host}: Props) {
   const {t} = useTranslation();
-  const resource = useDynamicResource<ScreenConfig>({
-    signal,
-    deps: [driver, signal],
-    load: driver.supports('screen')
-      ? () => driver.screen.getConfig()
-      : undefined,
-    loadError: 'Cannot read screen settings.',
-  });
-  const updates = useResourceWrite(resource, {
-    send: (update: ScreenConfigUpdate) => driver.screen.setConfig(update),
-    clearError: true,
-    errorMessage: 'Cannot update screen settings.',
-  });
+  const {resource, updates} = useScreenConfig(host);
   const {value: config, loading, error} = resource;
 
   if (!driver.supports('screen')) {
