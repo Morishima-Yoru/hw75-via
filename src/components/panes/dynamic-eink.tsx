@@ -1,7 +1,8 @@
-import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {errorMessage} from 'src/utils/dynamic-resource';
+import type {DynamicActivityRelease} from 'src/utils/dynamic-session';
 import {loadImage, monochrome} from 'src/utils/eink-image';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import type {DynamicDriver} from 'src/utils/zmkx';
@@ -73,10 +74,10 @@ const Progress = styled.progress`
 type Props = {
   driver: DynamicDriver;
   signal: AbortSignal;
-  onUploadingChange?: (uploading: boolean) => void;
+  beginActivity: () => DynamicActivityRelease;
 };
 
-export function DynamicEinkTab({driver, signal, onUploadingChange}: Props) {
+export function DynamicEinkTab({driver, signal, beginActivity}: Props) {
   const {t} = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [source, setSource] = useState<{
@@ -106,13 +107,6 @@ export function DynamicEinkTab({driver, signal, onUploadingChange}: Props) {
     }
   }, [preview]);
 
-  useEffect(() => {
-    onUploadingChange?.(uploading);
-    return () => {
-      if (uploading) onUploadingChange?.(false);
-    };
-  }, [uploading, onUploadingChange]);
-
   async function choose([file]: File[]) {
     setSource(undefined);
     setReading(true);
@@ -130,6 +124,7 @@ export function DynamicEinkTab({driver, signal, onUploadingChange}: Props) {
     if (!preview || uploading) return;
     setError('');
     setAck(undefined);
+    const release = beginActivity();
     setProgress(0);
     try {
       const id = await driver.upload(preview.bits, setProgress);
@@ -142,6 +137,8 @@ export function DynamicEinkTab({driver, signal, onUploadingChange}: Props) {
         setError(errorMessage(uploadError, 'Cannot upload image.'));
         setProgress(undefined);
       }
+    } finally {
+      release();
     }
   }
 

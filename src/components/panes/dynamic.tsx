@@ -35,7 +35,7 @@ export function DynamicPane() {
   );
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [tab, setTab] = useState<DynamicTab>('eink');
-  const {status, available, uploading} = state;
+  const {status, available, busy} = state;
   const dynamic = status === 'connected' ? state.driver : undefined;
   const signal =
     status === 'connecting' || status === 'connected'
@@ -87,7 +87,7 @@ export function DynamicPane() {
           <Actions>
             {active ? (
               <AccentButton onClick={() => session.disconnect()}>
-                {uploading
+                {busy
                   ? t('Stop and disconnect')
                   : dynamic
                     ? t('Disconnect')
@@ -113,7 +113,7 @@ export function DynamicPane() {
                   role="tab"
                   aria-selected={activeTab === key}
                   $active={activeTab === key}
-                  disabled={uploading && activeTab !== key}
+                  disabled={busy && activeTab !== key}
                   onClick={() => setTab(key)}
                 >
                   {tabLabels[key]}
@@ -124,7 +124,7 @@ export function DynamicPane() {
               <DynamicEinkTab
                 driver={dynamic}
                 signal={signal!}
-                onUploadingChange={session.setUploading}
+                beginActivity={session.beginActivity}
               />
             )}
             {activeTab === 'rgb' && (

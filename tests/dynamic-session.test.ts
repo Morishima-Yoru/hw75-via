@@ -157,7 +157,7 @@ test('connect transitions through connecting to connected and notifies subscribe
   expect(session.getState()).toMatchObject({
     status: 'connecting',
     available: true,
-    uploading: false,
+    busy: false,
   });
   const controller = fake.calls.connect[0];
   expect(session.getState().signal).toBe(controller.signal);
@@ -173,7 +173,7 @@ test('connect transitions through connecting to connected and notifies subscribe
   unsubscribe();
   session.disconnect();
   expect(states).toEqual(['connecting', 'connected']);
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().driver).toBeUndefined();
 });
 
@@ -221,7 +221,7 @@ test('connect failures abort the session and map errors', async () => {
     expect(session.getState()).toMatchObject({
       status: 'error',
       error: message,
-      uploading: false,
+      busy: false,
     });
     expect(session.getState().signal).toBeUndefined();
     expect(session.getState().driver).toBeUndefined();
@@ -251,7 +251,7 @@ test('typed connect failures map by code across the port seam', async () => {
     expect(session.getState()).toMatchObject({
       status: 'error',
       error: DYNAMIC_ERROR_MESSAGES[code],
-      uploading: false,
+      busy: false,
     });
   }
 });
@@ -265,7 +265,7 @@ test('AbortError rejection cancels without surfacing a failure', async () => {
   const session = createDynamicSession(fake.port);
   await session.connect();
 
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().error).toBeUndefined();
   expect(fake.calls.connect[0].signal.aborted).toBe(true);
 });
@@ -296,7 +296,7 @@ test('a missing granted device cancels silently', async () => {
 
   await session.connect(true);
 
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().error).toBeUndefined();
   expect(fake.calls.connectGranted[0].signal.aborted).toBe(true);
 });
@@ -311,13 +311,13 @@ test('disconnect during connection aborts the controller and ignores late result
   session.disconnect();
 
   expect(controller.signal.aborted).toBe(true);
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().error).toBeUndefined();
 
   pending.resolve(driverWith('eink'));
   await attempt;
 
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().driver).toBeUndefined();
 });
 
@@ -331,7 +331,7 @@ test('late rejection after cancel does not surface an error', async () => {
   pending.reject(new Error('late failure'));
   await attempt;
 
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().error).toBeUndefined();
 });
 
@@ -339,7 +339,7 @@ test('session abort reason maps to an error state and releases the driver', asyn
   const fake = fakePort({connect: async () => driverWith('eink')});
   const session = createDynamicSession(fake.port);
   await session.connect();
-  session.setUploading(true);
+  session.beginActivity();
 
   const reason = new DynamicFailure('timedOut');
   fake.calls.connect[0].abort(reason);
@@ -347,66 +347,118 @@ test('session abort reason maps to an error state and releases the driver', asyn
   expect(session.getState()).toMatchObject({
     status: 'error',
     error: 'HW-75 Dynamic timed out.',
-    uploading: false,
+    busy: false,
   });
   expect(session.getState().driver).toBeUndefined();
   expect(session.getState().signal).toBeUndefined();
   expect(fake.calls.connect[0].signal.reason).toBe(reason);
 });
 
-test('disconnect clears a connected session without an error', async () => {
+test('activity scopes mark the session busy until released', () => {
+  const session = createDynamicSession(fakePort().port);
+  const busyStates: boolean[] = [];
+  session.subscribe(() => busyStates.push(session.getState().busy));
+
+  expect(session.getState().busy).toBe(false);
+  const release = session.beginActivity();
+  expect(session.getState().busy).toBe(true);
+  release();
+  expect(session.getState().busy).toBe(false);
+  expect(busyStates).toEqual([true, false]);
+});
+
+test('overlapping activity scopes keep the session busy until all release', () => {
+  const session = createDynamicSession(fakePort().port);
+
+  const first = session.beginActivity();
+  const second = session.beginActivity();
+  expect(session.getState().busy).toBe(true);
+
+  first();
+  expect(session.getState().busy).toBe(true);
+
+  second();
+  expect(session.getState().busy).toBe(false);
+});
+
+test('releasing an activity scope more than once is safe', () => {
+  const session = createDynamicSession(fakePort().port);
+  const busyStates: boolean[] = [];
+  session.subscribe(() => busyStates.push(session.getState().busy));
+
+  const release = session.beginActivity();
+  release();
+  release();
+  expect(session.getState().busy).toBe(false);
+  expect(busyStates).toEqual([true, false]);
+});
+
+test('activity scopes from a previous connection cannot unlock new activity', async () => {
+  const fake = fakePort({connect: async () => driverWith('eink')});
+  const session = createDynamicSession(fake.port);
+  const stale = session.beginActivity();
+  expect(session.getState().busy).toBe(true);
+
+  await session.connect();
+  expect(session.getState().busy).toBe(false);
+
+  const fresh = session.beginActivity();
+  stale();
+  expect(session.getState().busy).toBe(true);
+
+  fresh();
+  expect(session.getState().busy).toBe(false);
+});
+
+test('disconnect without activity clears a connected session without an error', async () => {
   const fake = fakePort({connect: async () => driverWith('eink')});
   const session = createDynamicSession(fake.port);
   await session.connect();
 
   session.disconnect();
 
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().error).toBeUndefined();
   expect(session.getState().driver).toBeUndefined();
 });
 
-test('disconnect during upload reports the transfer stopped error', async () => {
+test('disconnect during activity reports the transfer stopped error', async () => {
   const fake = fakePort({connect: async () => driverWith('eink')});
   const session = createDynamicSession(fake.port);
   await session.connect();
 
-  session.setUploading(true);
-  expect(session.getState().uploading).toBe(true);
+  const release = session.beginActivity();
+  expect(session.getState().busy).toBe(true);
   session.disconnect();
 
   expect(session.getState()).toMatchObject({
     status: 'error',
-    uploading: false,
+    busy: false,
     error: 'Transfer stopped. Unplug and reconnect the module before retrying.',
   });
   expect(session.getState().driver).toBeUndefined();
   const reason = fake.calls.connect[0].signal.reason;
   expect(reason).toBeInstanceOf(DynamicFailure);
   expect((reason as DynamicFailure).code).toBe('transferStopped');
+
+  release();
+  expect(session.getState()).toMatchObject({status: 'error', busy: false});
 });
 
-test('connect resets upload gating', async () => {
-  const fake = fakePort({connect: async () => driverWith('eink')});
-  const session = createDynamicSession(fake.port);
-  session.setUploading(true);
-
-  await session.connect();
-
-  expect(session.getState().uploading).toBe(false);
-});
-
-test('dispose aborts the active session quietly', async () => {
+test('dispose aborts the active session and clears activity quietly', async () => {
   const fake = fakePort({connect: async () => driverWith('eink')});
   const session = createDynamicSession(fake.port);
   await session.connect();
   const controller = fake.calls.connect[0];
+  const release = session.beginActivity();
 
   session.dispose();
 
   expect(controller.signal.aborted).toBe(true);
-  expect(session.getState()).toMatchObject({status: 'idle', uploading: false});
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
   expect(session.getState().error).toBeUndefined();
+  release();
+  expect(session.getState()).toMatchObject({status: 'idle', busy: false});
 });
 
 test('projects driver capabilities to available tabs', () => {

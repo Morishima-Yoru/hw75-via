@@ -101,11 +101,13 @@ export type DynamicSessionStatus =
 export type DynamicSessionState = {
   readonly status: DynamicSessionStatus;
   readonly available: boolean;
-  readonly uploading: boolean;
+  readonly busy: boolean;
   readonly driver?: DynamicDriver;
   readonly signal?: AbortSignal;
   readonly error?: string;
 };
+
+export type DynamicActivityRelease = () => void;
 
 export type DynamicSession = {
   getState(): DynamicSessionState;
@@ -113,16 +115,17 @@ export type DynamicSession = {
   connect(granted?: boolean): Promise<void>;
   autoConnect(): Promise<void> | undefined;
   disconnect(): void;
-  setUploading(uploading: boolean): void;
+  beginActivity(): DynamicActivityRelease;
   dispose(): void;
 };
 
 export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
   const listeners = new Set<() => void>();
+  const activities = new Set<symbol>();
   let state: DynamicSessionState = {
     status: 'idle',
     available: port.available,
-    uploading: false,
+    busy: false,
   };
   let active: AbortController | undefined;
   let autoConnectStarted = false;
@@ -134,11 +137,12 @@ export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
 
   function finishAbort(controller: AbortController) {
     if (active === controller) active = undefined;
+    activities.clear();
     const failure = classifyDynamicFailure(controller.signal.reason);
     setState({
       status: failure ? 'error' : 'idle',
       available: port.available,
-      uploading: false,
+      busy: false,
       error: failure ? dynamicErrorMessage(failure) : undefined,
     });
   }
@@ -147,10 +151,11 @@ export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
     const controller = new AbortController();
     const {signal} = controller;
     active = controller;
+    activities.clear();
     setState({
       status: 'connecting',
       available: port.available,
-      uploading: false,
+      busy: false,
       signal,
     });
     signal.addEventListener('abort', () => finishAbort(controller), {
@@ -165,7 +170,7 @@ export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
         setState({
           status: 'connected',
           available: port.available,
-          uploading: state.uploading,
+          busy: state.busy,
           signal,
           driver,
         });
@@ -185,13 +190,25 @@ export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
 
   function disconnect() {
     active?.abort(
-      state.uploading ? new DynamicFailureError('transferStopped') : undefined,
+      activities.size > 0
+        ? new DynamicFailureError('transferStopped')
+        : undefined,
     );
   }
 
-  function setUploading(uploading: boolean) {
-    if (state.uploading === uploading) return;
-    setState({...state, uploading});
+  function beginActivity(): DynamicActivityRelease {
+    const id = Symbol('activity');
+    activities.add(id);
+    if (!state.busy) setState({...state, busy: true});
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (!activities.delete(id)) return;
+      if (activities.size === 0 && state.busy) {
+        setState({...state, busy: false});
+      }
+    };
   }
 
   function dispose() {
@@ -211,7 +228,7 @@ export function createDynamicSession(port: DynamicConnectPort): DynamicSession {
     connect,
     autoConnect,
     disconnect,
-    setUploading,
+    beginActivity,
     dispose,
   };
 }
