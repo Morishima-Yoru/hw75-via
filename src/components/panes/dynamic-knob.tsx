@@ -1,7 +1,8 @@
-import {useEffect, useRef, useState} from 'react';
+import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
+import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
 import {
   applyKnobPrefPatch,
   knobModeOptions,
@@ -13,7 +14,6 @@ import {
   formatKnobKeycode,
   isKeybindKeycode,
 } from 'src/utils/knob-keycode-format';
-import {useWriteQueue} from 'src/utils/write-queue';
 import {
   type DynamicDriver,
   type KnobConfig,
@@ -38,20 +38,17 @@ type ParentProps = {
   signal: AbortSignal;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.name === 'Error'
-    ? error.message
-    : fallback;
-}
-
 export function DynamicKnobTab({driver, signal}: ParentProps) {
   const {t} = useTranslation();
   const {basicKeyToByte, byteToKey} = useAppSelector(getBasicKeyToByte);
   const hasPrefs = driver.supports('knobPrefs');
   const hasLayout = driver.supports('knobLayout');
-  const [config, setConfig] = useState<KnobConfig>();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const resource = useDynamicResource<KnobConfig>({
+    signal,
+    deps: [driver, signal],
+    load: () => driver.knob.getConfig(),
+    loadError: 'Cannot read knob configuration.',
+  });
   const [layoutBusy, setLayoutBusy] = useState(false);
   const [selectedId, setSelectedId] = useState(0);
   const [keyPicker, setKeyPicker] = useState<{
@@ -59,48 +56,42 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     field: 'keyUp' | 'keyDown';
   } | null>(null);
   const [keyPickerError, setKeyPickerError] = useState('');
-  const alive = useRef(true);
   const layoutBusyRef = useRef(false);
 
-  function mergePref(updated: KnobPref) {
-    setConfig((previous) => {
-      if (!previous) return previous;
-      return {
-        ...previous,
-        prefs: previous.prefs.map((pref) =>
-          pref.layerId === updated.layerId
-            ? mergeKnobPref(pref, updated)
-            : pref,
-        ),
-      };
-    });
+  function mergePref(config: KnobConfig | undefined, updated: KnobPref) {
+    if (!config) return config;
+    return {
+      ...config,
+      prefs: config.prefs.map((pref) =>
+        pref.layerId === updated.layerId ? mergeKnobPref(pref, updated) : pref,
+      ),
+    };
   }
 
-  function applyLocalPref(patch: KnobPrefUpdate) {
-    setConfig((previous) => {
-      if (!previous) return previous;
-      return {
-        ...previous,
-        prefs: previous.prefs.map((pref) =>
-          pref.layerId === patch.layerId
-            ? applyKnobPrefPatch(pref, patch)
-            : pref,
-        ),
-      };
-    });
+  function applyLocalPref(
+    config: KnobConfig | undefined,
+    patch: KnobPrefUpdate,
+  ) {
+    if (!config) return config;
+    return {
+      ...config,
+      prefs: config.prefs.map((pref) =>
+        pref.layerId === patch.layerId ? applyKnobPrefPatch(pref, patch) : pref,
+      ),
+    };
   }
 
-  const prefWrites = useWriteQueue<KnobPrefUpdate, KnobPref>({
-    send: (patch) => driver.knob.updatePref(patch),
-    merge: (pending, next) => (pending ? {...pending, ...next} : next),
-    shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
-    signal,
-    onQueue: (patch) => applyLocalPref(patch),
-    onSuccess: (updated) => mergePref(updated),
-    onError: (err) => {
-      setError(errorMessage(err, 'Cannot update knob preferences.'));
+  const prefWrites = useResourceWrite<KnobConfig, KnobPrefUpdate, KnobPref>(
+    resource,
+    {
+      send: (patch) => driver.knob.updatePref(patch),
+      shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
+      optimistic: applyLocalPref,
+      confirmed: mergePref,
+      errorMessage: 'Cannot update knob preferences.',
     },
-  });
+  );
+  const {value: config, loading, error} = resource;
 
   async function applyLayout(
     nextEnabled: KnobPref[],
@@ -110,19 +101,16 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     prefWrites.flush();
     layoutBusyRef.current = true;
     setLayoutBusy(true);
-    setError('');
+    resource.clearError();
     try {
-      const updated = await driver.knob.setLayout(
-        packKnobLayout(nextEnabled, nextDisabled),
+      await resource.run(
+        () =>
+          driver.knob.setLayout(packKnobLayout(nextEnabled, nextDisabled)),
+        {errorMessage: 'Cannot update knob layout.'},
       );
-      if (alive.current && !signal.aborted) setConfig(updated);
-    } catch (err) {
-      if (alive.current && !signal.aborted) {
-        setError(errorMessage(err, 'Cannot update knob layout.'));
-      }
     } finally {
       layoutBusyRef.current = false;
-      if (alive.current && !signal.aborted) setLayoutBusy(false);
+      if (resource.isActive()) setLayoutBusy(false);
     }
   }
 
@@ -146,33 +134,6 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     prefWrites.queue(patch, true);
     closeKeyPicker();
   }
-
-  useEffect(() => {
-    alive.current = true;
-    let cancelled = false;
-    setLoading(true);
-    setError('');
-    driver.knob
-      .getConfig()
-      .then(
-        (next) => {
-          if (!cancelled) setConfig(next);
-        },
-        (err) => {
-          if (!cancelled && !signal.aborted) {
-            setError(errorMessage(err, 'Cannot read knob configuration.'));
-          }
-        },
-      )
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      alive.current = false;
-      prefWrites.invalidate();
-    };
-  }, [driver, signal]);
 
   if (!config) {
     return (

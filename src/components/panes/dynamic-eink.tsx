@@ -1,6 +1,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {errorMessage} from 'src/utils/dynamic-resource';
 import {loadImage, monochrome} from 'src/utils/eink-image';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import type {DynamicDriver} from 'src/utils/zmkx';
@@ -138,11 +139,7 @@ export function DynamicEinkTab({driver, signal, onUploadingChange}: Props) {
       }
     } catch (uploadError) {
       if (!signal.aborted) {
-        const message =
-          uploadError instanceof Error && uploadError.name === 'Error'
-            ? uploadError.message
-            : 'Cannot upload image.';
-        setError(message);
+        setError(errorMessage(uploadError, 'Cannot upload image.'));
         setProgress(undefined);
       }
     }

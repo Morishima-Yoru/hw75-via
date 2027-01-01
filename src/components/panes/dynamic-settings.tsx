@@ -1,5 +1,5 @@
-import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
 import type {
   DynamicDriver,
   ScreenConfig,
@@ -7,7 +7,6 @@ import type {
   ScreenLanguage,
 } from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
-import {useWriteQueue} from 'src/utils/write-queue';
 import {
   ErrorMessage,
   Field,
@@ -30,65 +29,22 @@ type Props = {
   signal: AbortSignal;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.name === 'Error'
-    ? error.message
-    : fallback;
-}
-
 export function DynamicSettingsTab({driver, signal}: Props) {
   const {t} = useTranslation();
-  const [config, setConfig] = useState<ScreenConfig>();
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const alive = useRef(true);
-  const updates = useWriteQueue<ScreenConfigUpdate, ScreenConfig>({
-    send: (update) => driver.screen.setConfig(update),
-    merge: (pending, next) => ({...(pending ?? {}), ...next}),
-    isEmpty: (update) => Object.keys(update).length === 0,
+  const resource = useDynamicResource<ScreenConfig>({
     signal,
-    onQueue: (update) => {
-      setConfig((previous) => (previous ? {...previous, ...update} : previous));
-      setError('');
-    },
-    onSuccess: (updated) => {
-      setConfig(updated);
-      setError('');
-    },
-    onError: (err) => {
-      setError(errorMessage(err, 'Cannot update screen settings.'));
-    },
+    deps: [driver, signal],
+    load: driver.supports('screen')
+      ? () => driver.screen.getConfig()
+      : undefined,
+    loadError: 'Cannot read screen settings.',
   });
-
-  useEffect(() => {
-    alive.current = true;
-    let cancelled = false;
-    if (!driver.supports('screen')) {
-      setConfig(undefined);
-      setLoading(false);
-      setError('');
-    } else {
-      setLoading(true);
-      setError('');
-      (async () => {
-        try {
-          const next = await driver.screen.getConfig();
-          if (!cancelled) setConfig(next);
-        } catch (err) {
-          if (!cancelled && !signal.aborted) {
-            setError(errorMessage(err, 'Cannot read screen settings.'));
-          }
-        } finally {
-          if (!cancelled) setLoading(false);
-        }
-      })();
-    }
-    return () => {
-      cancelled = true;
-      alive.current = false;
-      updates.invalidate();
-    };
-  }, [driver, signal]);
+  const updates = useResourceWrite(resource, {
+    send: (update: ScreenConfigUpdate) => driver.screen.setConfig(update),
+    clearError: true,
+    errorMessage: 'Cannot update screen settings.',
+  });
+  const {value: config, loading, error} = resource;
 
   if (!driver.supports('screen')) {
     return (

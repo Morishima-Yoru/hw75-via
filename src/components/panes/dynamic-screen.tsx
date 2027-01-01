@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
 import type {
   DynamicDriver,
   ScreenConfig,
@@ -16,7 +17,6 @@ import {
 } from 'src/utils/screen-pages';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
-import {useWriteQueue} from 'src/utils/write-queue';
 import {SplitDragHandle, SplitList} from './dynamic-split-list';
 import {
   ErrorMessage,
@@ -113,12 +113,6 @@ type Props = {
   signal: AbortSignal;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.name === 'Error'
-    ? error.message
-    : fallback;
-}
-
 function pageLabel(page: ScreenPage) {
   return (
     PAGES.find((candidate) => candidate.value === page)?.label ?? `Page ${page}`
@@ -131,58 +125,28 @@ function pageHint(page: ScreenPage) {
 
 export function DynamicScreenTab({driver, signal}: Props) {
   const {t} = useTranslation();
-  const [config, setConfig] = useState<ScreenConfig>();
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const resource = useDynamicResource<ScreenConfig>({
+    signal,
+    deps: [driver, signal],
+    load: () => driver.screen.getConfig(),
+    loadError: 'Cannot read screen settings.',
+  });
+  const updates = useResourceWrite(resource, {
+    send: (update: ScreenConfigUpdate) => driver.screen.setConfig(update),
+    clearError: true,
+    errorMessage: 'Cannot update screen settings.',
+  });
+  const {value: config, loading, error} = resource;
   const [styleBusy, setStyleBusy] = useState(false);
   const [styleError, setStyleError] = useState('');
   const [layoutBusy, setLayoutBusy] = useState(false);
-  const alive = useRef(true);
   const layoutBusyRef = useRef(false);
-  const updates = useWriteQueue<ScreenConfigUpdate, ScreenConfig>({
-    send: (update) => driver.screen.setConfig(update),
-    merge: (pending, next) => ({...(pending ?? {}), ...next}),
-    isEmpty: (update) => Object.keys(update).length === 0,
-    signal,
-    onQueue: (update) => {
-      setConfig((previous) => (previous ? {...previous, ...update} : previous));
-      setError('');
-    },
-    onSuccess: (updated) => {
-      setConfig(updated);
-      setError('');
-    },
-    onError: (err) => {
-      setError(errorMessage(err, 'Cannot update screen settings.'));
-    },
-  });
 
   useEffect(() => {
-    alive.current = true;
-    let cancelled = false;
-    setLoading(true);
-    setError('');
     setStyleBusy(false);
     setStyleError('');
     setLayoutBusy(false);
     layoutBusyRef.current = false;
-    (async () => {
-      try {
-        const next = await driver.screen.getConfig();
-        if (!cancelled) setConfig(next);
-      } catch (err) {
-        if (!cancelled && !signal.aborted) {
-          setError(errorMessage(err, 'Cannot read screen settings.'));
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      alive.current = false;
-      updates.invalidate();
-    };
   }, [driver, signal]);
 
   async function applyVuStyle(id: number) {
@@ -191,18 +155,16 @@ export function DynamicScreenTab({driver, signal}: Props) {
     setStyleBusy(true);
     setStyleError('');
     try {
-      await driver.screen.setVuStyle(next.id, next.program);
-      if (alive.current && !signal.aborted) {
-        setConfig((previous) =>
-          previous ? {...previous, vuStyleId: next.id} : previous,
-        );
-      }
-    } catch (err) {
-      if (alive.current && !signal.aborted) {
-        setStyleError(errorMessage(err, 'Cannot apply VU style.'));
-      }
+      await resource.run(
+        () => driver.screen.setVuStyle(next.id, next.program),
+        {
+          errorMessage: 'Cannot apply VU style.',
+          apply: (value) => (value ? {...value, vuStyleId: next.id} : value),
+          onError: setStyleError,
+        },
+      );
     } finally {
-      if (alive.current) setStyleBusy(false);
+      if (resource.isAlive()) setStyleBusy(false);
     }
   }
 
@@ -217,23 +179,17 @@ export function DynamicScreenTab({driver, signal}: Props) {
     if (!isScreenPageLayoutValid(nextEnabled)) return;
     layoutBusyRef.current = true;
     setLayoutBusy(true);
-    setError('');
+    resource.clearError();
     try {
       const update = packScreenPages(nextEnabled, nextDisabled);
-      const updated = await updates.runExclusive(() =>
-        driver.screen.setConfig(update),
-      );
-      if (alive.current && !signal.aborted && updated !== undefined) {
-        setConfig(updated);
-        setError('');
-      }
-    } catch (err) {
-      if (alive.current && !signal.aborted) {
-        setError(errorMessage(err, 'Cannot update screen pages.'));
-      }
+      await resource.run(() => driver.screen.setConfig(update), {
+        queue: updates,
+        errorMessage: 'Cannot update screen pages.',
+        clearError: true,
+      });
     } finally {
       layoutBusyRef.current = false;
-      if (alive.current && !signal.aborted) setLayoutBusy(false);
+      if (resource.isActive()) setLayoutBusy(false);
     }
   }
 
