@@ -1,6 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {
+  KNOB_MODE_IDS,
+  knobDemoModeOptions,
+  type KnobModeOption,
+} from 'src/utils/knob-domain';
 import type {
   DynamicDriver,
   KnobConfig,
@@ -24,24 +29,6 @@ import {
   SmallButton,
   StatusMessage,
 } from './dynamic-ui';
-
-const MODE_INERTIA = 1;
-const MODE_ENCODER = 2;
-const MODE_SPRING = 3;
-const MODE_DAMPED = 4;
-const MODE_SPIN = 5;
-const MODE_RATCHET = 6;
-const MODE_SWITCH = 7;
-
-const DEMO_MODES: readonly {value: KnobMode; label: string}[] = [
-  {value: MODE_INERTIA, label: 'Inertia'},
-  {value: MODE_ENCODER, label: 'Encoder'},
-  {value: MODE_SPRING, label: 'Spring'},
-  {value: MODE_DAMPED, label: 'Damped'},
-  {value: MODE_SPIN, label: 'Spin'},
-  {value: MODE_RATCHET, label: 'Ratchet'},
-  {value: MODE_SWITCH, label: 'Switch'},
-];
 
 const ChartLegend = styled.div`
   display: flex;
@@ -125,7 +112,7 @@ export function DynamicDemoTab({driver, signal}: Props) {
 
   async function setDemo(demo: boolean) {
     setError('');
-    const mode = demo ? MODE_INERTIA : MODE_ENCODER;
+    const mode = demo ? KNOB_MODE_IDS.inertia : KNOB_MODE_IDS.encoder;
     try {
       const updated = await driver.knob.setDemoConfig({demo, mode});
       if (alive.current && !signal.aborted) setConfig(updated);
@@ -163,10 +150,7 @@ export function DynamicDemoTab({driver, signal}: Props) {
     );
   }
 
-  const showSwitch = driver.supports('knobProfileSwitch');
-  const demoModes = DEMO_MODES.filter(
-    (mode) => mode.value !== MODE_SWITCH || showSwitch,
-  );
+  const demoModes = knobDemoModeOptions((feature) => driver.supports(feature));
 
   return (
     <div style={{display: 'grid', gap: '16px'}}>
@@ -188,7 +172,7 @@ type DemoProps = {
   driver: DynamicDriver;
   signal: AbortSignal;
   config: KnobConfig;
-  modes: readonly {value: KnobMode; label: string}[];
+  modes: readonly KnobModeOption[];
   onToggleDemo: (demo: boolean) => void;
   onChangeMode: (mode: KnobMode) => void;
   onError: (message: string) => void;

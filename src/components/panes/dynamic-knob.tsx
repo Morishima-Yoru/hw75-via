@@ -3,6 +3,13 @@ import {useTranslation} from 'react-i18next';
 import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
 import {
+  applyKnobPrefPatch,
+  knobModeOptions,
+  mergeKnobPref,
+  packKnobLayout,
+  splitKnobPrefs,
+} from 'src/utils/knob-domain';
+import {
   formatKnobKeycode,
   isKeybindKeycode,
 } from 'src/utils/knob-keycode-format';
@@ -13,11 +20,7 @@ import {
   type KnobPref,
   type KnobPrefUpdate,
 } from 'src/utils/zmkx';
-import {
-  KnobFunctionRow,
-  KnobPrefsEditor,
-  knobModeOptions,
-} from './dynamic-knob-editor';
+import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
 import {SplitList, type SplitListItemState} from './dynamic-split-list';
 import {
@@ -64,17 +67,11 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
       if (!previous) return previous;
       return {
         ...previous,
-        prefs: previous.prefs.map((pref) => {
-          if (pref.layerId !== updated.layerId) return pref;
-          const layerName = updated.layerName ?? pref.layerName;
-          const icon = updated.icon ?? pref.icon;
-          return {
-            ...pref,
-            ...updated,
-            ...(layerName !== undefined ? {layerName} : {}),
-            ...(icon !== undefined ? {icon} : {}),
-          };
-        }),
+        prefs: previous.prefs.map((pref) =>
+          pref.layerId === updated.layerId
+            ? mergeKnobPref(pref, updated)
+            : pref,
+        ),
       };
     });
   }
@@ -86,23 +83,7 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
         ...previous,
         prefs: previous.prefs.map((pref) =>
           pref.layerId === patch.layerId
-            ? {
-                ...pref,
-                active: patch.active,
-                ...(patch.layerName !== undefined
-                  ? {layerName: patch.layerName}
-                  : {}),
-                ...(patch.mode !== undefined ? {mode: patch.mode} : {}),
-                ...(patch.ppr !== undefined ? {ppr: patch.ppr} : {}),
-                ...(patch.torqueLimit !== undefined
-                  ? {torqueLimit: patch.torqueLimit}
-                  : {}),
-                ...(patch.keyUp !== undefined ? {keyUp: patch.keyUp} : {}),
-                ...(patch.keyDown !== undefined
-                  ? {keyDown: patch.keyDown}
-                  : {}),
-                ...(patch.icon !== undefined ? {icon: patch.icon} : {}),
-              }
+            ? applyKnobPrefPatch(pref, patch)
             : pref,
         ),
       };
@@ -131,11 +112,9 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
     setLayoutBusy(true);
     setError('');
     try {
-      const ordered = [...nextEnabled, ...nextDisabled];
-      const updated = await driver.knob.setLayout({
-        order: ordered.map((pref) => pref.layerId),
-        disabled: nextDisabled.map((pref) => pref.layerId),
-      });
+      const updated = await driver.knob.setLayout(
+        packKnobLayout(nextEnabled, nextDisabled),
+      );
       if (alive.current && !signal.aborted) setConfig(updated);
     } catch (err) {
       if (alive.current && !signal.aborted) {
@@ -213,12 +192,10 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   const selectedPref =
     config.prefs.find((pref) => pref.layerId === selectedId) ?? config.prefs[0];
   const selectedLayer = selectedPref?.layerId ?? 0;
-  const prefModes = knobModeOptions(
-    driver.supports('knobSpringReport'),
-    driver.supports('knobProfileSwitch'),
+  const prefModes = knobModeOptions((feature) => driver.supports(feature));
+  const {enabled: enabledPrefs, disabled: disabledPrefs} = splitKnobPrefs(
+    config.prefs,
   );
-  const enabledPrefs = config.prefs.filter((pref) => !pref.disabled);
-  const disabledPrefs = config.prefs.filter((pref) => pref.disabled);
   const canDrag = hasLayout && !layoutBusy;
   const keyPickerPref = keyPicker
     ? config.prefs.find((pref) => pref.layerId === keyPicker.layerId)

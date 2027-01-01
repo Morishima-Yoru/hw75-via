@@ -38,19 +38,23 @@ export type MotorState = {
   targetVoltage: number;
 };
 
+type KnobPrefFieldValues = {
+  layerName: string;
+  active: boolean;
+  mode: KnobMode;
+  ppr: number;
+  torqueLimit: number;
+  disabled: boolean;
+  keyUp: number;
+  keyDown: number;
+  kind: KnobFunctionKind;
+  icon: number;
+};
+
 export type KnobPref = {
   layerId: number;
-  layerName?: string;
   active: boolean;
-  mode?: KnobMode;
-  ppr?: number;
-  torqueLimit?: number;
-  disabled?: boolean;
-  keyUp?: number;
-  keyDown?: number;
-  kind?: KnobFunctionKind;
-  icon?: number;
-};
+} & Partial<Omit<KnobPrefFieldValues, 'active'>>;
 
 export type KnobConfig = {
   demo: boolean;
@@ -71,14 +75,7 @@ export type KnobDemoConfig = {
 export type KnobPrefUpdate = {
   layerId: number;
   active: boolean;
-  layerName?: string;
-  mode?: KnobMode;
-  ppr?: number;
-  torqueLimit?: number;
-  keyUp?: number;
-  keyDown?: number;
-  icon?: number;
-};
+} & Partial<Omit<KnobPrefFieldValues, 'active' | 'disabled' | 'kind'>>;
 
 export type RgbColor = {
   h: number;

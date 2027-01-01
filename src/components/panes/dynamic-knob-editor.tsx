@@ -1,13 +1,14 @@
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {knobModeUi, type KnobModeOption} from 'src/utils/knob-domain';
 import {checkKnobLayerName} from 'src/utils/knob-keycode-format';
 import {
   DEFAULT_KNOB_ICON,
   knobIconGlyph,
   knobIconLabel,
 } from 'src/utils/knob-icons';
-import type {KnobMode, KnobPref, KnobPrefUpdate} from 'src/utils/zmkx';
+import type {KnobPref, KnobPrefUpdate} from 'src/utils/zmkx';
 import {KNOB_LIMITS} from 'src/utils/zmkx-protocol';
 import {IconPickerModal} from './dynamic-knob-picker';
 import {SplitDragHandle, type SplitListDragProps} from './dynamic-split-list';
@@ -20,31 +21,6 @@ import {
   Segmented,
   SmallButton,
 } from './dynamic-ui';
-
-const MODE_DISABLE = 0;
-const MODE_SPRING = 3;
-const MODE_SWITCH = 7;
-
-const KNOB_MODE_OPTIONS: readonly {value: KnobMode; label: string}[] = [
-  {value: MODE_DISABLE, label: 'Disable'},
-  {value: 1, label: 'Inertia'},
-  {value: 2, label: 'Encoder'},
-  {value: MODE_SPRING, label: 'Spring'},
-  {value: MODE_SWITCH, label: 'Switch'},
-];
-
-export type KnobModeOption = (typeof KNOB_MODE_OPTIONS)[number];
-
-export function knobModeOptions(
-  supportsSpring: boolean,
-  supportsSwitch: boolean,
-): KnobModeOption[] {
-  return KNOB_MODE_OPTIONS.filter(
-    (mode) =>
-      (mode.value !== MODE_SPRING || supportsSpring) &&
-      (mode.value !== MODE_SWITCH || supportsSwitch),
-  );
-}
 
 const FunctionMain = styled.div`
   display: flex;
@@ -195,9 +171,7 @@ export function KnobPrefsEditor({
   const [draftName, setDraftName] = useState(pref.layerName ?? '');
   const [nameError, setNameError] = useState('');
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
-  const mode = pref.mode ?? MODE_DISABLE;
-  const showSteps = mode !== MODE_SPRING && mode !== MODE_SWITCH;
-  const showTorque = mode !== MODE_DISABLE;
+  const {mode, showSteps, showTorque} = knobModeUi(pref.mode);
   const iconGlyph = knobIconGlyph(pref.icon);
   const iconLabel = knobIconLabel(pref.icon ?? DEFAULT_KNOB_ICON) ?? t('Icon');
   const nameBytes = checkKnobLayerName(draftName).bytes;
