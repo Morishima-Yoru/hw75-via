@@ -202,6 +202,22 @@ export function applyRgbStatePatch(
   };
 }
 
+export function mergeRgbStatePatches(
+  pending: RgbStatePatch | undefined,
+  next: RgbStatePatch,
+): RgbStatePatch {
+  if (!pending) return next;
+  const color =
+    pending.color !== undefined || next.color !== undefined
+      ? {...pending.color, ...next.color}
+      : undefined;
+  return {
+    ...pending,
+    ...next,
+    ...(color !== undefined ? {color} : {}),
+  };
+}
+
 export function applyRgbIndicatorPatch(
   previous: RgbIndicator | undefined,
   patch: RgbIndicator,

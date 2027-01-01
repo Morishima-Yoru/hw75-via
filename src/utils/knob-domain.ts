@@ -1,5 +1,6 @@
 import type {
   DynamicFeature,
+  KnobConfig,
   KnobLayout,
   KnobMode,
   KnobPref,
@@ -151,6 +152,20 @@ export function knobPrefActivePatch(
   active: boolean,
 ): KnobPrefUpdate {
   return {layerId: pref.layerId, active};
+}
+
+export function updateKnobPref(
+  config: KnobConfig | undefined,
+  layerId: number,
+  update: (pref: KnobPref) => KnobPref,
+): KnobConfig | undefined {
+  if (!config) return config;
+  return {
+    ...config,
+    prefs: config.prefs.map((pref) =>
+      pref.layerId === layerId ? update(pref) : pref,
+    ),
+  };
 }
 
 export function splitKnobPrefs(prefs: readonly KnobPref[]): {

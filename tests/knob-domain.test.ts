@@ -13,9 +13,10 @@ import {
   type KnobPrefEdit,
   packKnobLayout,
   splitKnobPrefs,
+  updateKnobPref,
 } from '../src/utils/knob-domain';
 import {knobCodec} from '../src/utils/zmkx-knob-codec';
-import type {KnobPref} from '../src/utils/zmkx';
+import type {KnobConfig, KnobPref} from '../src/utils/zmkx';
 
 const existingPref: KnobPref = {
   layerId: 7,
@@ -95,6 +96,43 @@ test('applies local knob pref patches only for provided fields', () => {
     keyDown: 0x11,
     icon: 0xf101,
   });
+});
+
+test('updates only the matching knob prefs layer and preserves order', () => {
+  const config: KnobConfig = {
+    demo: false,
+    mode: 2,
+    prefs: [
+      {layerId: 3, active: true, ppr: 24},
+      {layerId: 1, active: false, ppr: 12, layerName: 'Media'},
+      {layerId: 7, active: true, ppr: 48},
+    ],
+  };
+
+  const updated = updateKnobPref(config, 1, (pref) =>
+    applyKnobPrefPatch(pref, {layerId: 1, active: true, ppr: 36}),
+  );
+  expect(updated).toEqual({
+    demo: false,
+    mode: 2,
+    prefs: [
+      {layerId: 3, active: true, ppr: 24},
+      {layerId: 1, active: true, ppr: 36, layerName: 'Media'},
+      {layerId: 7, active: true, ppr: 48},
+    ],
+  });
+  expect(updated?.prefs.map((pref) => pref.layerId)).toEqual([3, 1, 7]);
+  expect(updated?.prefs[0]).toBe(config.prefs[0]);
+  expect(updated?.prefs[2]).toBe(config.prefs[2]);
+
+  const unchanged = updateKnobPref(config, 99, (pref) => pref);
+  expect(unchanged).toEqual(config);
+  expect(unchanged?.prefs.map((pref) => pref.layerId)).toEqual([3, 1, 7]);
+  expect(unchanged?.prefs[0]).toBe(config.prefs[0]);
+  expect(unchanged?.prefs[1]).toBe(config.prefs[1]);
+  expect(unchanged?.prefs[2]).toBe(config.prefs[2]);
+
+  expect(updateKnobPref(undefined, 1, (pref) => pref)).toBeUndefined();
 });
 
 test('splits knob prefs by disabled and packs layout order', () => {

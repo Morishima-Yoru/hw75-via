@@ -4,10 +4,11 @@ import {
   type DynamicResource,
   type ResourceLoader,
 } from './dynamic-resource';
-import {applyKnobPrefPatch, mergeKnobPref} from './knob-domain';
+import {applyKnobPrefPatch, mergeKnobPref, updateKnobPref} from './knob-domain';
 import {
   applyRgbIndicatorPatch,
   applyRgbStatePatch,
+  mergeRgbStatePatches,
   type RgbStatePatch,
 } from './rgb-domain';
 import {createScreenSync, type ScreenSyncOptions} from './screen-sync';
@@ -93,36 +94,6 @@ function bindResource<T>({
   };
 }
 
-function updateKnobConfigPref(
-  config: KnobConfig | undefined,
-  layerId: number,
-  update: (pref: KnobPref) => KnobPref,
-): KnobConfig | undefined {
-  if (!config) return config;
-  return {
-    ...config,
-    prefs: config.prefs.map((pref) =>
-      pref.layerId === layerId ? update(pref) : pref,
-    ),
-  };
-}
-
-function mergeRgbStatePatches(
-  pending: RgbStatePatch | undefined,
-  next: RgbStatePatch,
-): RgbStatePatch {
-  if (!pending) return next;
-  const color =
-    pending.color !== undefined || next.color !== undefined
-      ? {...pending.color, ...next.color}
-      : undefined;
-  return {
-    ...pending,
-    ...next,
-    ...(color !== undefined ? {color} : {}),
-  };
-}
-
 export function createDynamicResourceHost({
   driver,
   signal,
@@ -189,11 +160,11 @@ export function createDynamicResourceHost({
     key: (patch) => patch.layerId,
     shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
     optimistic: (config, patch) =>
-      updateKnobConfigPref(config, patch.layerId, (pref) =>
+      updateKnobPref(config, patch.layerId, (pref) =>
         applyKnobPrefPatch(pref, patch),
       ),
     confirmed: (config, updated) =>
-      updateKnobConfigPref(config, updated.layerId, (pref) =>
+      updateKnobPref(config, updated.layerId, (pref) =>
         mergeKnobPref(pref, updated),
       ),
     errorMessage: 'Cannot update knob preferences.',

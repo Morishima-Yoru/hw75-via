@@ -5,6 +5,7 @@ import {
   applyRgbStatePatch,
   fromPickerColor,
   isValidRgbColor,
+  mergeRgbStatePatches,
   PICKER_CHANNEL_MAX,
   RGB_COMMAND_IDS,
   RGB_EFFECT_IDS,
@@ -12,6 +13,7 @@ import {
   rgbEffectOptions,
   rgbIndicatorView,
   toPickerColor,
+  type RgbStatePatch,
 } from '../src/utils/rgb-domain';
 import type {RgbEffect, RgbState} from '../src/utils/zmkx';
 
@@ -158,6 +160,69 @@ test('defaults missing RGB state and color fields without losing options', () =>
   expect(
     applyRgbStatePatch({on: true, color: {h: 1, s: 2, b: 3}}, {color: {}}),
   ).toEqual({on: true, color: {h: 1, s: 2, b: 3}});
+});
+
+test('merges RGB state patches keeping pending values as the base', () => {
+  const next = {color: {b: 80}};
+  expect(mergeRgbStatePatches(undefined, next)).toBe(next);
+
+  expect(
+    mergeRgbStatePatches({color: {h: 10}}, {color: {s: 20, b: 30}}),
+  ).toEqual({color: {h: 10, s: 20, b: 30}});
+  expect(
+    mergeRgbStatePatches({on: true, color: {h: 10}}, {color: {s: 20}}),
+  ).toEqual({on: true, color: {h: 10, s: 20}});
+  expect(
+    mergeRgbStatePatches({on: true, color: {h: 10}}, {color: {h: 200}}),
+  ).toEqual({on: true, color: {h: 200}});
+  expect(mergeRgbStatePatches({effect: 1}, {color: {b: 80}})).toEqual({
+    effect: 1,
+    color: {b: 80},
+  });
+  expect(mergeRgbStatePatches({on: true}, {on: false, effect: 2})).toEqual({
+    on: false,
+    effect: 2,
+  });
+  expect(mergeRgbStatePatches({color: {h: 10}}, {})).toEqual({
+    color: {h: 10},
+  });
+  expect(mergeRgbStatePatches({}, {color: {s: 50}})).toEqual({
+    color: {s: 50},
+  });
+
+  const withoutColor = mergeRgbStatePatches({on: true}, {effect: 2});
+  expect('color' in withoutColor).toBe(false);
+});
+
+test('merged RGB state patches compose like sequential apply calls', () => {
+  const previousStates: (RgbState | undefined)[] = [
+    undefined,
+    {on: false},
+    {on: true, color: {h: 10, s: 20, b: 30}, effect: 1},
+  ];
+  const patches: RgbStatePatch[] = [
+    {},
+    {on: true},
+    {on: false},
+    {effect: 2},
+    {color: {h: 120}},
+    {color: {s: 50, b: 80}},
+    {color: {h: 200, s: 10}},
+    {on: true, effect: 3, color: {b: 60}},
+  ];
+  for (const previous of previousStates) {
+    for (const first of patches) {
+      for (const second of patches) {
+        const label = JSON.stringify({previous, first, second});
+        expect(
+          applyRgbStatePatch(previous, mergeRgbStatePatches(first, second)),
+          label,
+        ).toEqual(
+          applyRgbStatePatch(applyRgbStatePatch(previous, first), second),
+        );
+      }
+    }
+  }
 });
 
 test('merges partial indicator patches while preserving untouched fields', () => {
