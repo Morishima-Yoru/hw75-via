@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test';
 import {
   DYNAMIC_FAILURE_MESSAGES,
   DynamicFailure,
+  dynamicFailureMessage,
   isDynamicFailure,
 } from '../src/utils/dynamic-failure';
 import {imageCodec} from '../src/utils/zmkx-image-codec';
@@ -68,6 +69,33 @@ test('image reply mismatches throw typed failures with the existing message', ()
   expect(error).toBeInstanceOf(DynamicFailure);
   expect((error as DynamicFailure).code).toBe('invalidReply');
   expect((error as DynamicFailure).message).toBe('The image ID did not match.');
+});
+
+test('product errors carry user-facing text and runtime errors use the fallback', () => {
+  expect(dynamicFailureMessage(new Error('plain'), 'fallback')).toBe('plain');
+  expect(
+    dynamicFailureMessage(new DynamicFailure('disconnected'), 'fallback'),
+  ).toBe('HW-75 Dynamic disconnected.');
+  expect(
+    dynamicFailureMessage(
+      new DynamicFailure('unsupportedFeature', 'Custom message.'),
+      'fallback',
+    ),
+  ).toBe('Custom message.');
+  expect(dynamicFailureMessage(new TypeError('typed'), 'fallback')).toBe(
+    'fallback',
+  );
+  expect(
+    dynamicFailureMessage(
+      new DOMException('aborted', 'AbortError'),
+      'fallback',
+    ),
+  ).toBe('fallback');
+  expect(
+    dynamicFailureMessage({name: 'Error', message: 'fake'}, 'fallback'),
+  ).toBe('fallback');
+  expect(dynamicFailureMessage('boom', 'fallback')).toBe('fallback');
+  expect(dynamicFailureMessage(undefined, 'fallback')).toBe('fallback');
 });
 
 test('failure messages preserve the existing user-facing English contract', () => {

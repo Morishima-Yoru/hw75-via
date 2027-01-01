@@ -1,5 +1,8 @@
 import {expect, test} from 'bun:test';
-import {DYNAMIC_FAILURE_MESSAGES} from '../src/utils/dynamic-failure';
+import {
+  DYNAMIC_FAILURE_MESSAGES,
+  DynamicFailure,
+} from '../src/utils/dynamic-failure';
 import {
   createEinkJob,
   EINK_DECODE_ERROR,
@@ -355,6 +358,22 @@ test('upload failure uses the canonical fallback for non-Error rejections', asyn
   await job.chooseFile(imageFile());
   await job.upload();
   expect(job.getSnapshot().error).toBe('Cannot upload image.');
+});
+
+test('upload failure surfaces typed DynamicFailure messages', async () => {
+  const job = createEinkJob({
+    read: async () => solidPixels(200),
+    upload: async () => {
+      throw new DynamicFailure('transferStopped');
+    },
+    beginActivity: () => () => {},
+    isActive: () => true,
+  });
+  await job.chooseFile(imageFile());
+  await job.upload();
+  expect(job.getSnapshot().error).toBe(
+    DYNAMIC_FAILURE_MESSAGES.transferStopped,
+  );
 });
 
 test('choosing another file while reading is ignored', async () => {

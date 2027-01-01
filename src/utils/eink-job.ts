@@ -1,4 +1,4 @@
-import {isDynamicFailure} from './dynamic-failure';
+import {dynamicFailureMessage} from './dynamic-failure';
 import {EINK_DECODE_ERROR, monochrome} from './eink-image';
 
 export {EINK_DECODE_ERROR};
@@ -57,14 +57,6 @@ export type EinkJob = {
   upload(): Promise<void>;
   dispose(): void;
 };
-
-function failureMessage(error: unknown, fallback: string): string {
-  // Product errors carry user-facing messages; runtime errors use the fallback.
-  return error instanceof Error &&
-    (error.name === 'Error' || isDynamicFailure(error))
-    ? error.message
-    : fallback;
-}
 
 export function createEinkJob(options: EinkJobOptions): EinkJob {
   const listeners = new Set<() => void>();
@@ -144,7 +136,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
       }
       update({
         phase: 'idle',
-        error: failureMessage(error, EINK_DECODE_ERROR),
+        error: dynamicFailureMessage(error, EINK_DECODE_ERROR),
       });
     }
   }
@@ -221,7 +213,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
       update({
         phase: 'ready',
         progress: undefined,
-        error: failureMessage(error, EINK_UPLOAD_ERROR),
+        error: dynamicFailureMessage(error, EINK_UPLOAD_ERROR),
       });
     } finally {
       if (releaseLease === release) releaseLease = undefined;

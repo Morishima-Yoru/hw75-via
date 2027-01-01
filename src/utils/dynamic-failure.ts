@@ -37,3 +37,14 @@ export class DynamicFailure extends Error {
 export function isDynamicFailure(reason: unknown): reason is DynamicFailure {
   return reason instanceof DynamicFailure;
 }
+
+// Product errors carry user-facing messages; runtime errors use the fallback.
+export function dynamicFailureMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  return error instanceof Error &&
+    (error.name === 'Error' || isDynamicFailure(error))
+    ? error.message
+    : fallback;
+}

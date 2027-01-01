@@ -1,5 +1,5 @@
 import {useEffect, useRef, useSyncExternalStore} from 'react';
-import {isDynamicFailure} from './dynamic-failure';
+import {dynamicFailureMessage} from './dynamic-failure';
 import {
   createWriteQueue,
   useWriteQueue,
@@ -117,12 +117,7 @@ export type UseDynamicResourceOptions<T> = {
   initialLoading?: boolean;
 };
 
-export function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error &&
-    (error.name === 'Error' || isDynamicFailure(error))
-    ? error.message
-    : fallback;
-}
+export const errorMessage = dynamicFailureMessage;
 
 function mergeUpdates<P extends object>(pending: P | undefined, next: P): P {
   return {...pending, ...next};
