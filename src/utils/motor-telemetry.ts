@@ -35,25 +35,16 @@ export type MotorTelemetryScheduler = {
   clearTimeout(handle: unknown): void;
 };
 
-export type MotorTelemetryUpdate = {
-  readonly motor: MotorState | undefined;
-  readonly history: readonly MotorState[];
-  readonly error: unknown;
-};
-
 export type MotorTelemetrySamplerOptions = {
   read: () => MotorState | undefined | Promise<MotorState | undefined>;
   intervalMs?: number;
   historyLimit?: number;
   scheduler?: MotorTelemetryScheduler;
   onSample?: (sample: MotorState, history: readonly MotorState[]) => void;
-  onUpdate?: (update: MotorTelemetryUpdate) => void;
   onError?: (error: unknown) => void;
 };
 
 export type MotorTelemetrySampler = {
-  readonly motor: MotorState | undefined;
-  readonly history: readonly MotorState[];
   readonly running: boolean;
   start(): void;
   stop(): void;
@@ -125,7 +116,6 @@ export function createMotorTelemetrySampler(
 ): MotorTelemetrySampler {
   const historyLimit = resolveHistoryLimit(options.historyLimit);
   const scheduler = options.scheduler ?? defaultScheduler;
-  let motor: MotorState | undefined;
   let history: MotorState[] = [];
 
   const kernel = createPollKernel<MotorState | undefined>({
@@ -139,28 +129,19 @@ export function createMotorTelemetrySampler(
     poll: () => options.read(),
     onResult: (sample) => {
       if (sample === undefined) return;
-      motor = sample;
       const next = [...history, sample];
       history =
         next.length > historyLimit
           ? next.slice(next.length - historyLimit)
           : next;
       options.onSample?.(sample, history);
-      options.onUpdate?.({motor, history, error: undefined});
     },
     onError: (error) => {
       options.onError?.(error);
-      options.onUpdate?.({motor, history, error});
     },
   });
 
   return {
-    get motor() {
-      return motor;
-    },
-    get history() {
-      return history;
-    },
     get running() {
       return kernel.running;
     },
