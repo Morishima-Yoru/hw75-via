@@ -1,7 +1,8 @@
-import {useRef, useState} from 'react';
+import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
+import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useKnobConfig,
   type DynamicResourceHost,
@@ -40,35 +41,26 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   const hasPrefs = driver.supports('knobPrefs');
   const hasLayout = driver.supports('knobLayout');
   const {resource, prefUpdates: prefWrites} = useKnobConfig(host);
-  const [layoutBusy, setLayoutBusy] = useState(false);
+  const layoutOperation = useDynamicOperation(resource, {
+    errorMessage: 'Cannot update knob layout.',
+  });
   const [selectedId, setSelectedId] = useState(0);
   const [keyPicker, setKeyPicker] = useState<{
     layerId: number;
     field: 'keyUp' | 'keyDown';
   } | null>(null);
   const [keyPickerError, setKeyPickerError] = useState('');
-  const layoutBusyRef = useRef(false);
   const {value: config, loading, error} = resource;
 
   async function applyLayout(
     nextEnabled: KnobPref[],
     nextDisabled: KnobPref[],
   ) {
-    if (!hasLayout || layoutBusyRef.current) return;
+    if (!hasLayout || layoutOperation.busy) return;
     prefWrites.flush();
-    layoutBusyRef.current = true;
-    setLayoutBusy(true);
-    resource.clearError();
-    try {
-      await resource.run(
-        () =>
-          driver.knob.setLayout(packKnobLayout(nextEnabled, nextDisabled)),
-        {errorMessage: 'Cannot update knob layout.'},
-      );
-    } finally {
-      layoutBusyRef.current = false;
-      if (resource.isActive()) setLayoutBusy(false);
-    }
+    await layoutOperation.run(() =>
+      driver.knob.setLayout(packKnobLayout(nextEnabled, nextDisabled)),
+    );
   }
 
   function formatKeycode(code?: number) {
@@ -114,7 +106,7 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
   const {enabled: enabledPrefs, disabled: disabledPrefs} = splitKnobPrefs(
     config.prefs,
   );
-  const canDrag = hasLayout && !layoutBusy;
+  const canDrag = hasLayout && !layoutOperation.busy;
   const keyPickerPref = keyPicker
     ? config.prefs.find((pref) => pref.layerId === keyPicker.layerId)
     : undefined;

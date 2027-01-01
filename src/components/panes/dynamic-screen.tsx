@@ -1,6 +1,6 @@
-import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useScreenConfig,
   type DynamicResourceHost,
@@ -125,61 +125,40 @@ function pageHint(page: ScreenPage) {
 export function DynamicScreenTab({driver, signal, host}: Props) {
   const {t} = useTranslation();
   const {resource, updates} = useScreenConfig(host);
+  const styleOperation = useDynamicOperation(resource, {
+    errorMessage: 'Cannot apply VU style.',
+    errorSink: 'operation',
+  });
+  const layoutOperation = useDynamicOperation(resource, {
+    queue: updates,
+    errorMessage: 'Cannot update screen pages.',
+    clearError: true,
+  });
   const {value: config, loading, error} = resource;
-  const [styleBusy, setStyleBusy] = useState(false);
-  const [styleError, setStyleError] = useState('');
-  const [layoutBusy, setLayoutBusy] = useState(false);
-  const layoutBusyRef = useRef(false);
-
-  useEffect(() => {
-    setStyleBusy(false);
-    setStyleError('');
-    setLayoutBusy(false);
-    layoutBusyRef.current = false;
-  }, [driver, signal]);
 
   async function applyVuStyle(id: number) {
     const next = VU_STYLES.find((style) => style.id === id);
-    if (!next || styleBusy || signal.aborted) return;
-    setStyleBusy(true);
-    setStyleError('');
-    try {
-      await resource.run(
-        () => driver.screen.setVuStyle(next.id, next.program),
-        {
-          errorMessage: 'Cannot apply VU style.',
-          apply: (value) => (value ? {...value, vuStyleId: next.id} : value),
-          onError: setStyleError,
-        },
-      );
-    } finally {
-      if (resource.isAlive()) setStyleBusy(false);
-    }
+    if (!next) return;
+    await styleOperation.run(
+      () => driver.screen.setVuStyle(next.id, next.program),
+      {
+        apply: (value) => (value ? {...value, vuStyleId: next.id} : value),
+      },
+    );
   }
 
   const hasPages = driver.supports('screenPages');
-  const canManage = hasPages && Boolean(config) && !layoutBusy;
+  const canManage = hasPages && Boolean(config) && !layoutOperation.busy;
 
   async function applyLayout(
     nextEnabled: ScreenPage[],
     nextDisabled: ScreenPage[],
   ) {
-    if (!hasPages || !config || layoutBusyRef.current || signal.aborted) return;
+    if (!hasPages || !config) return;
     if (!isScreenPageLayoutValid(nextEnabled)) return;
-    layoutBusyRef.current = true;
-    setLayoutBusy(true);
-    resource.clearError();
-    try {
-      const update = packScreenPages(nextEnabled, nextDisabled);
-      await resource.run(() => driver.screen.setConfig(update), {
-        queue: updates,
-        errorMessage: 'Cannot update screen pages.',
-        clearError: true,
-      });
-    } finally {
-      layoutBusyRef.current = false;
-      if (resource.isActive()) setLayoutBusy(false);
-    }
+    await layoutOperation.run(() =>
+      driver.screen.setConfig(packScreenPages(nextEnabled, nextDisabled)),
+    );
   }
 
   if (loading && !config) {
@@ -319,7 +298,7 @@ export function DynamicScreenTab({driver, signal, host}: Props) {
                           <FieldBody>
                             <Select
                               value={selectedStyle.id}
-                              disabled={!config || styleBusy}
+                              disabled={!config || styleOperation.busy}
                               onChange={(e) =>
                                 applyVuStyle(Number(e.currentTarget.value))
                               }
@@ -333,14 +312,14 @@ export function DynamicScreenTab({driver, signal, host}: Props) {
                           </FieldBody>
                         </Field>
                         <Hint>{t(selectedStyle.description)}</Hint>
-                        {styleBusy && (
+                        {styleOperation.busy && (
                           <StatusMessage role="status">
                             {t('Applying VU style…')}
                           </StatusMessage>
                         )}
-                        {styleError && (
+                        {styleOperation.error && (
                           <ErrorMessage role="alert">
-                            {t(styleError)}
+                            {t(styleOperation.error)}
                           </ErrorMessage>
                         )}
                       </>
