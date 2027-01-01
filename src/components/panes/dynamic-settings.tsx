@@ -1,4 +1,5 @@
 import {useTranslation} from 'react-i18next';
+import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {
   useScreenConfig,
   type DynamicResourceHost,
@@ -24,17 +25,9 @@ type Props = {
 
 export function DynamicSettingsTab({driver, host}: Props) {
   const {t} = useTranslation();
+  const caps = dynamicCapabilities(driver);
   const {resource, updates} = useScreenConfig(host);
   const {value: config, loading, error} = resource;
-
-  if (!driver.supports('screen')) {
-    return (
-      <Panel>
-        <h2>{t('Settings')}</h2>
-        <Hint>{t('This device does not support screen settings.')}</Hint>
-      </Panel>
-    );
-  }
 
   if (loading && !config) {
     return (
@@ -47,7 +40,7 @@ export function DynamicSettingsTab({driver, host}: Props) {
     );
   }
 
-  const supportsLanguage = driver.supports('screenLanguage');
+  const supportsLanguage = caps.screenLanguage;
   const {language, longPressMs} = screenView(config);
 
   return (

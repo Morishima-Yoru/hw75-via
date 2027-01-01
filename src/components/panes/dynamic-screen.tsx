@@ -1,5 +1,6 @@
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useScreenConfig,
@@ -99,6 +100,7 @@ type Props = {
 
 export function DynamicScreenTab({driver, host}: Props) {
   const {t} = useTranslation();
+  const caps = dynamicCapabilities(driver);
   const {resource, updates} = useScreenConfig(host);
   const styleOperation = useDynamicOperation(resource, {
     queue: updates,
@@ -122,7 +124,7 @@ export function DynamicScreenTab({driver, host}: Props) {
     );
   }
 
-  const hasPages = driver.supports('screenPages');
+  const hasPages = caps.screenPages;
   const canManage = hasPages && Boolean(config) && !layoutOperation.busy;
 
   async function applyLayout(
@@ -146,7 +148,7 @@ export function DynamicScreenTab({driver, host}: Props) {
     );
   }
 
-  const supportsVuStyle = driver.supports('screenVuStyle');
+  const supportsVuStyle = caps.screenVuStyle;
   const {
     enabledPages,
     disabledPages,

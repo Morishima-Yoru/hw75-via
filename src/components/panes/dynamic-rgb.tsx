@@ -1,4 +1,5 @@
 import {useTranslation} from 'react-i18next';
+import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {
   useRgbData,
   type DynamicResourceHost,
@@ -28,8 +29,9 @@ type Props = {
 
 export function DynamicRgbTab({driver, host}: Props) {
   const {t} = useTranslation();
-  const fullControl = driver.supports('rgbFullControl');
-  const hasIndicator = driver.supports('rgbIndicator');
+  const caps = dynamicCapabilities(driver);
+  const fullControl = caps.rgbFullControl;
+  const hasIndicator = caps.rgbIndicator;
   const {resource, applyState, applyIndicator, control} = useRgbData(host);
   const {value, loading, error} = resource;
   const state = value?.state;
@@ -49,7 +51,7 @@ export function DynamicRgbTab({driver, host}: Props) {
   const color = state?.color ?? DEFAULT_RGB_COLOR;
   const effect = state?.effect;
   const {hueAdjustable, brightnessAdjustable} = rgbEffectCapabilities(effect);
-  const hasIndicatorEffect = driver.supports('rgbIndicatorEffect');
+  const hasIndicatorEffect = caps.rgbIndicatorEffect;
   const indicatorView = rgbIndicatorView(indicator);
   const indicatorOn = indicatorView.on;
   const effectOptions = rgbEffectOptions().map((item) => ({

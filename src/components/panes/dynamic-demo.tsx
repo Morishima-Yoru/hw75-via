@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {errorMessage, useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useKnobConfig,
@@ -75,6 +76,7 @@ type Props = {
 
 export function DynamicDemoTab({driver, host}: Props) {
   const {t} = useTranslation();
+  const caps = dynamicCapabilities(driver);
   const {resource} = useKnobConfig(host);
   const [motorError, setMotorError] = useState('');
   const configOperation = useDynamicOperation(resource, {
@@ -126,7 +128,7 @@ export function DynamicDemoTab({driver, host}: Props) {
     );
   }
 
-  const demoModes = knobDemoModeOptions((feature) => driver.supports(feature));
+  const demoModes = knobDemoModeOptions((feature) => caps[feature]);
   const displayError = error || motorError;
 
   return (

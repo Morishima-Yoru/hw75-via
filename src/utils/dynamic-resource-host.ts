@@ -1,4 +1,5 @@
 import {useEffect, useState, useSyncExternalStore} from 'react';
+import {dynamicCapabilities} from './dynamic-capabilities';
 import {
   createDynamicResource,
   type DynamicResource,
@@ -109,10 +110,11 @@ export function createDynamicResourceHost({
   }
   const hostSignal = controller.signal;
 
-  const hasScreen = driver.supports('screen');
-  const hasKnob = driver.supports('knob');
-  const hasRgb = driver.supports('rgb');
-  const hasRgbIndicator = driver.supports('rgbIndicator');
+  const caps = dynamicCapabilities(driver);
+  const hasScreen = caps.screen;
+  const hasKnob = caps.knob;
+  const hasRgb = caps.rgb;
+  const hasRgbIndicator = caps.rgbIndicator;
 
   const screenBase = bindResource<ScreenConfig>({
     signal: hostSignal,
