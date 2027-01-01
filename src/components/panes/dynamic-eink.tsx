@@ -1,7 +1,10 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {errorMessage} from 'src/utils/dynamic-resource';
+import {
+  useDynamicOperation,
+  useDynamicResource,
+} from 'src/utils/dynamic-resource';
 import {loadImage, monochrome} from 'src/utils/eink-image';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import type {DynamicDriver} from 'src/utils/zmkx';
@@ -79,18 +82,28 @@ type Props = {
 export function DynamicEinkTab({driver, signal, onUploadingChange}: Props) {
   const {t} = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [source, setSource] = useState<{
+  const resource = useDynamicResource<{
     name: string;
     pixels: Uint8ClampedArray;
-  }>();
-  const [reading, setReading] = useState(false);
+  }>({
+    signal,
+    deps: [driver, signal],
+    initialLoading: false,
+  });
+  const readOperation = useDynamicOperation(resource, {
+    errorMessage: 'Cannot read this image. Choose a valid PNG or JPG.',
+  });
+  const uploadOperation = useDynamicOperation(resource, {
+    errorMessage: 'Cannot upload image.',
+  });
   const [threshold, setThreshold] = useState(128);
   const [invert, setInvert] = useState(false);
   const [dither, setDither] = useState(false);
   const [progress, setProgress] = useState<number>();
   const [ack, setAck] = useState<number>();
-  const [error, setError] = useState('');
-  const uploading = progress !== undefined;
+  const {value: source, error} = resource;
+  const reading = readOperation.busy;
+  const uploading = uploadOperation.busy;
   const preview = useMemo(
     () => source && monochrome(source.pixels, threshold, invert, dither),
     [source, threshold, invert, dither],
@@ -114,34 +127,34 @@ export function DynamicEinkTab({driver, signal, onUploadingChange}: Props) {
   }, [uploading, onUploadingChange]);
 
   async function choose([file]: File[]) {
-    setSource(undefined);
-    setReading(true);
-    setError('');
-    try {
-      setSource({name: file.name, pixels: await loadImage(file)});
-    } catch {
-      setError('Cannot read this image. Choose a valid PNG or JPG.');
-    } finally {
-      setReading(false);
-    }
+    if (readOperation.busy || !resource.isActive()) return;
+    resource.setValue(() => undefined);
+    await readOperation.run(async () => {
+      try {
+        return {name: file.name, pixels: await loadImage(file)};
+      } catch {
+        // Preserve the fixed user-facing message instead of decoder details.
+        throw new TypeError('Cannot read image');
+      }
+    });
   }
 
   async function upload() {
-    if (!preview || uploading) return;
-    setError('');
+    if (!preview || uploadOperation.busy || !resource.isActive()) return;
     setAck(undefined);
     setProgress(0);
-    try {
-      const id = await driver.upload(preview.bits, setProgress);
-      if (!signal.aborted) {
-        setAck(id);
-        setProgress(undefined);
-      }
-    } catch (uploadError) {
-      if (!signal.aborted) {
-        setError(errorMessage(uploadError, 'Cannot upload image.'));
-        setProgress(undefined);
-      }
+    const id = await uploadOperation.run(
+      () =>
+        driver.upload(preview.bits, (percent) => {
+          if (resource.isActive()) setProgress(percent);
+        }),
+      {apply: (value) => value},
+    );
+    if (id !== undefined) {
+      setAck(id);
+      setProgress(undefined);
+    } else if (resource.isActive()) {
+      setProgress(undefined);
     }
   }
 

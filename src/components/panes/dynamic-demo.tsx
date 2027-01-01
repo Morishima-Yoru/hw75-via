@@ -1,7 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {errorMessage, useDynamicResource} from 'src/utils/dynamic-resource';
+import {
+  useDynamicOperation,
+  useDynamicResource,
+  type DynamicOperation,
+} from 'src/utils/dynamic-resource';
 import {
   KNOB_MODE_IDS,
   knobDemoModeOptions,
@@ -74,27 +78,38 @@ export function DynamicDemoTab({driver, signal}: Props) {
     load: () => driver.knob.getConfig(),
     loadError: 'Cannot read knob configuration.',
   });
-  const {value: config, loading, error} = resource;
-  const reportError = useCallback(
-    (message: string) => {
-      if (resource.isActive()) resource.setError(message);
-    },
-    [resource],
+  const configOperation = useDynamicOperation(resource, {
+    errorMessage: 'Cannot change knob test mode.',
+    singleFlight: false,
+  });
+  // Polling does not render busy state, so avoid subscribing on every tick.
+  const pollOperationRef = useRef<DynamicOperation<KnobConfig> | null>(null);
+  if (!pollOperationRef.current) {
+    pollOperationRef.current = resource.operation({
+      errorMessage: 'Cannot read knob motor state.',
+      clearErrorOnStart: false,
+    });
+  }
+  const pollOperation = pollOperationRef.current;
+  const readMotorState = useCallback(
+    () =>
+      pollOperation.run(() => driver.motor.getState(), {
+        apply: (value) => value,
+      }),
+    // Restart polling when the session signal changes.
+    [driver, pollOperation, signal],
   );
+  const {value: config, loading, error} = resource;
 
   async function setDemo(demo: boolean) {
     const mode = demo ? KNOB_MODE_IDS.inertia : KNOB_MODE_IDS.encoder;
-    resource.clearError();
-    await resource.run(() => driver.knob.setDemoConfig({demo, mode}), {
-      errorMessage: 'Cannot change knob test mode.',
-    });
+    await configOperation.run(() => driver.knob.setDemoConfig({demo, mode}));
   }
 
   async function changeDemoMode(mode: KnobMode) {
-    resource.clearError();
-    await resource.run(() => driver.knob.setDemoConfig({demo: true, mode}), {
-      errorMessage: 'Cannot change knob test mode.',
-    });
+    await configOperation.run(() =>
+      driver.knob.setDemoConfig({demo: true, mode}),
+    );
   }
 
   if (!config) {
@@ -117,13 +132,11 @@ export function DynamicDemoTab({driver, signal}: Props) {
   return (
     <div style={{display: 'grid', gap: '16px'}}>
       <KnobDemoPanel
-        driver={driver}
-        signal={signal}
         config={config}
         modes={demoModes}
         onToggleDemo={setDemo}
         onChangeMode={changeDemoMode}
-        onError={reportError}
+        onReadState={readMotorState}
       />
       {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
     </div>
@@ -131,23 +144,19 @@ export function DynamicDemoTab({driver, signal}: Props) {
 }
 
 type DemoProps = {
-  driver: DynamicDriver;
-  signal: AbortSignal;
   config: KnobConfig;
   modes: readonly KnobModeOption[];
   onToggleDemo: (demo: boolean) => void;
   onChangeMode: (mode: KnobMode) => void;
-  onError: (message: string) => void;
+  onReadState: () => Promise<MotorState | undefined>;
 };
 
 function KnobDemoPanel({
-  driver,
-  signal,
   config,
   modes,
   onToggleDemo,
   onChangeMode,
-  onError,
+  onReadState,
 }: DemoProps) {
   const {t} = useTranslation();
   const [motor, setMotor] = useState<MotorState>();
@@ -159,22 +168,15 @@ function KnobDemoPanel({
     let cancelled = false;
     let timer: number | undefined;
     async function poll() {
-      if (cancelled || signal.aborted) return;
-      try {
-        const state = await driver.motor.getState();
-        if (cancelled) return;
-        setMotor(state);
-        setHistory((previous) => {
-          const next = [...previous, state];
-          if (next.length > 250) next.shift();
-          return next;
-        });
-      } catch (err) {
-        if (!cancelled && !signal.aborted) {
-          onError(errorMessage(err, 'Cannot read knob motor state.'));
-        }
-        return;
-      }
+      if (cancelled) return;
+      const state = await onReadState();
+      if (cancelled || state === undefined) return;
+      setMotor(state);
+      setHistory((previous) => {
+        const next = [...previous, state];
+        if (next.length > 250) next.shift();
+        return next;
+      });
       if (!cancelled) timer = window.setTimeout(poll, 50);
     }
     poll();
@@ -182,7 +184,7 @@ function KnobDemoPanel({
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [driver, signal, onError]);
+  }, [onReadState]);
 
   useEffect(() => {
     drawAngleChart(angleCanvas.current, history);
