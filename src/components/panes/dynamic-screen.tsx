@@ -140,7 +140,7 @@ export function DynamicScreenTab({driver, host}: Props) {
   }, [driver, resource, syncOperation, layoutOperation, styleOperation]);
 
   async function applyVuStyle(id: number) {
-    const next = VU_STYLES.find((style) => style.id === id);
+    const next = findVuStyle(id);
     if (!next) return;
     await styleOperation.run(
       () => driver.screen.setVuStyle(next.id, next.program),
@@ -180,7 +180,7 @@ export function DynamicScreenTab({driver, host}: Props) {
     config?.pageDisabled,
   );
   const currentPage = resolveCurrentPage(config?.page, enabledPages);
-  const selectedStyle = findVuStyle(config?.vuStyleId) ?? VU_STYLES[0];
+  const selectedStyle = findVuStyle(config?.vuStyleId, true);
 
   return (
     <Panel>

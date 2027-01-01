@@ -106,7 +106,7 @@ function setVuStyleRequest(id: number, program: Uint8Array) {
 function readVuStyleReply(body: Uint8Array, id: number) {
   const style = replyPayload(body, 15, 12);
   if (uintField(style, 1, true) !== id) {
-    throw new Error('The VU style ID did not match.');
+    throw new DynamicFailure('invalidReply', 'The VU style ID did not match.');
   }
   return id;
 }
