@@ -1,9 +1,15 @@
 import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
+import {useAppDispatch} from 'src/store/hooks';
+import {
+  disableGlobalHotKeys,
+  enableGlobalHotKeys,
+} from 'src/store/settingsSlice';
 import {isKeybindKeycode} from 'src/utils/knob-keycode-format';
 import {KNOB_ICONS} from 'src/utils/knob-icons';
-import {KeycodePane} from './configure-panes/keycode';
+import {KeycodeChooser} from './configure-panes/keycode-chooser';
+import {useKeycodeChooserData} from './configure-panes/keycode-chooser-data';
 import {KnobIconGlyph, SmallButton} from './dynamic-ui';
 
 const PickerOverlay = styled.div`
@@ -129,6 +135,9 @@ export function KeycodePickerModal({
   onClose,
 }: KeycodePickerModalProps) {
   const {t} = useTranslation();
+  const dispatch = useAppDispatch();
+  const {catalog, basicKeyToByte, macrosSupported, keycodeLUT} =
+    useKeycodeChooserData();
   useEscapeToClose(onClose);
 
   return (
@@ -152,13 +161,18 @@ export function KeycodePickerModal({
         </PickerHeader>
         {error && <PickerNotice role="alert">{t(error)}</PickerNotice>}
         <PickerBody>
-          <KeycodePane
+          <KeycodeChooser
             key={`${target.layerId}-${target.field}`}
-            picker={{
-              selectedKeycode,
-              isKeycodeEnabled: isKeybindKeycode,
-              onSelectKeycode: onSelect,
-            }}
+            catalog={catalog}
+            basicKeyToByte={basicKeyToByte}
+            selectedKeycode={selectedKeycode}
+            isKeycodeEnabled={isKeybindKeycode}
+            onSelect={onSelect}
+            macrosSupported={macrosSupported}
+            keycodeLUT={keycodeLUT}
+            canEnterCustomKeycode
+            onCustomKeycodeModalOpen={() => dispatch(disableGlobalHotKeys())}
+            onCustomKeycodeModalClose={() => dispatch(enableGlobalHotKeys())}
           />
         </PickerBody>
       </PickerDialog>
