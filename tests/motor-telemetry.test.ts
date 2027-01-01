@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test';
 import {
   ANGLE_CONTROL_MODE,
   angleDegrees,
+  chartPoints,
   createMotorTelemetrySampler,
   currentAngleDegrees,
   currentAngleSample,
@@ -323,6 +324,16 @@ test('ignores a late in-flight failure after stop', async () => {
 
   expect(errors).toEqual([]);
   expect(fake.active()).toHaveLength(0);
+});
+
+test('maps chart samples to canvas points with consistent spacing', () => {
+  expect(chartPoints(0, 100, 50, () => 0)).toEqual([]);
+  expect(chartPoints(3, 100, 50, (index) => [0, 1, undefined][index])).toEqual([
+    {x: 0, y: 25},
+    {x: 50, y: 5},
+    undefined,
+  ]);
+  expect(chartPoints(1, 100, 50, () => -1)).toEqual([{x: 100, y: 45}]);
 });
 
 test('normalizes angles and converts radians to degrees', () => {

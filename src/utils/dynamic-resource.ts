@@ -70,6 +70,7 @@ export type ResourceWriteOptions<T, P extends object, R> = {
   send: (pending: P) => Promise<R>;
   merge?: (pending: P | undefined, next: P) => P;
   isEmpty?: (pending: P) => boolean;
+  key?: (pending: P) => unknown;
   shouldFlushBefore?: (pending: P, next: P) => boolean;
   optimistic?: (value: T | undefined, pending: P) => T | undefined;
   confirmed?: (value: T | undefined, result: R) => T | undefined;
@@ -157,6 +158,7 @@ function writeQueueOptions<T, P extends object, R>(
     send: options.send,
     merge,
     isEmpty,
+    key: options.key,
     shouldFlushBefore: options.shouldFlushBefore,
     onQueue: (pending) => {
       resource.setValue((value) => optimistic(value, pending));

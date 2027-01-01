@@ -8,7 +8,6 @@ import {
   isScreenPageLayoutValid,
   isScreenPageOrder,
   packScreenPages,
-  parseScreenPageLayout,
   parseScreenPages,
   resolveCurrentPage,
   screenPageHint,
@@ -138,28 +137,28 @@ test('schema re-exports the screen page validators', () => {
 });
 
 test('validates persisted layouts with defaults and rejects invalid rules', () => {
-  expect(parseScreenPageLayout(undefined, undefined)).toEqual({
-    pageOrder: [0, 1, 2],
-    pageDisabled: [],
+  expect(validateScreenPageLayout(undefined, undefined)).toEqual({
+    ok: true,
+    layout: {pageOrder: [0, 1, 2], pageDisabled: []},
   });
-  expect(parseScreenPageLayout([2, 0, 1], undefined)).toEqual({
-    pageOrder: [2, 0, 1],
-    pageDisabled: [],
+  expect(validateScreenPageLayout([2, 0, 1], undefined)).toEqual({
+    ok: true,
+    layout: {pageOrder: [2, 0, 1], pageDisabled: []},
   });
-  expect(parseScreenPageLayout(undefined, [1])).toEqual({
-    pageOrder: [0, 1, 2],
-    pageDisabled: [1],
+  expect(validateScreenPageLayout(undefined, [1])).toEqual({
+    ok: true,
+    layout: {pageOrder: [0, 1, 2], pageDisabled: [1]},
   });
-  expect(parseScreenPageLayout([2, 0, 1], [0])).toEqual({
-    pageOrder: [2, 0, 1],
-    pageDisabled: [0],
+  expect(validateScreenPageLayout([2, 0, 1], [0])).toEqual({
+    ok: true,
+    layout: {pageOrder: [2, 0, 1], pageDisabled: [0]},
   });
-  expect(parseScreenPageLayout([0, 1], [])).toBeUndefined();
-  expect(parseScreenPageLayout([0, 1, 1], [])).toBeUndefined();
-  expect(parseScreenPageLayout([0, 1, 3], [])).toBeUndefined();
-  expect(parseScreenPageLayout([0, 1, 2], [1, 1])).toBeUndefined();
-  expect(parseScreenPageLayout([0, 1, 2], [3])).toBeUndefined();
-  expect(parseScreenPageLayout([0, 1, 2], [0, 1, 2])).toBeUndefined();
+  expect(validateScreenPageLayout([0, 1], []).ok).toBe(false);
+  expect(validateScreenPageLayout([0, 1, 1], []).ok).toBe(false);
+  expect(validateScreenPageLayout([0, 1, 3], []).ok).toBe(false);
+  expect(validateScreenPageLayout([0, 1, 2], [1, 1]).ok).toBe(false);
+  expect(validateScreenPageLayout([0, 1, 2], [3]).ok).toBe(false);
+  expect(validateScreenPageLayout([0, 1, 2], [0, 1, 2]).ok).toBe(false);
 });
 
 test('reports why a persisted layout is rejected', () => {
@@ -187,10 +186,11 @@ test('reports why a persisted layout is rejected', () => {
 
 test('round-trips packed pages through layout validation', () => {
   const update = packScreenPages([2, 0], [1]);
-  const parsed = parseScreenPageLayout(update.pageOrder, update.pageDisabled);
+  const result = validateScreenPageLayout(update.pageOrder, update.pageDisabled);
 
-  expect(parsed).toEqual(update);
-  expect(splitScreenPages(parsed?.pageOrder, parsed?.pageDisabled)).toEqual({
+  expect(result).toEqual({ok: true, layout: update});
+  const layout = result.ok ? result.layout : undefined;
+  expect(splitScreenPages(layout?.pageOrder, layout?.pageDisabled)).toEqual({
     enabled: [2, 0],
     disabled: [1],
   });

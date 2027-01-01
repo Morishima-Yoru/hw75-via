@@ -113,14 +113,6 @@ export function validateScreenPageLayout(
   return {ok: true, layout: {pageOrder: order, pageDisabled: disabled}};
 }
 
-export function parseScreenPageLayout(
-  pageOrder: unknown,
-  pageDisabled: unknown,
-): ScreenPageLayoutUpdate | undefined {
-  const result = validateScreenPageLayout(pageOrder, pageDisabled);
-  return result.ok ? result.layout : undefined;
-}
-
 export function splitScreenPages(
   pageOrder: readonly ScreenPage[] = SCREEN_PAGES,
   pageDisabled: readonly ScreenPage[] = [],
@@ -154,5 +146,5 @@ export function resolveCurrentPage(
   enabled: readonly ScreenPage[],
 ): ScreenPage {
   if (page !== undefined && enabled.includes(page)) return page;
-  return enabled.find(isScreenPage) ?? DEFAULT_SCREEN_PAGE;
+  return enabled[0] ?? DEFAULT_SCREEN_PAGE;
 }

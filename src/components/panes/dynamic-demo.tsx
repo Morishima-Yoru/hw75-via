@@ -12,6 +12,8 @@ import {
   type KnobModeOption,
 } from 'src/utils/knob-domain';
 import {
+  ANGLE_CONTROL_MODE,
+  chartPoints,
   createMotorTelemetrySampler,
   currentAngleDegrees,
   currentAngleSample,
@@ -198,7 +200,7 @@ function KnobDemoPanel({
       ? t('Torque')
       : motor?.controlMode === 1
         ? t('Velocity')
-        : motor?.controlMode === 2
+        : motor?.controlMode === ANGLE_CONTROL_MODE
           ? t('Angle')
           : '---';
   const currentAngle = currentAngleDegrees(motor);
@@ -302,20 +304,16 @@ function pathFor(
 ) {
   context.beginPath();
   let started = false;
-  const middle = height / 2;
-  for (let index = 0; index < count; index++) {
-    const sample = value(index);
-    if (sample === undefined) {
+  for (const point of chartPoints(count, width, height, value)) {
+    if (!point) {
       started = false;
       continue;
     }
-    const x = count <= 1 ? width : (index / (count - 1)) * width;
-    const y = middle - sample * height * 0.4;
     if (!started) {
-      context.moveTo(x, y);
+      context.moveTo(point.x, point.y);
       started = true;
     } else {
-      context.lineTo(x, y);
+      context.lineTo(point.x, point.y);
     }
   }
   context.stroke();

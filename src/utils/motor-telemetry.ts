@@ -4,6 +4,31 @@ export const DEFAULT_TELEMETRY_INTERVAL_MS = 50;
 export const DEFAULT_TELEMETRY_HISTORY_LIMIT = 250;
 export const ANGLE_CONTROL_MODE = 2;
 
+export type ChartPoint = {
+  readonly x: number;
+  readonly y: number;
+};
+
+export function chartPoints(
+  count: number,
+  width: number,
+  height: number,
+  value: (index: number) => number | undefined,
+): Array<ChartPoint | undefined> {
+  const points: Array<ChartPoint | undefined> = [];
+  const middle = height / 2;
+  for (let index = 0; index < count; index++) {
+    const sample = value(index);
+    if (sample === undefined) {
+      points.push(undefined);
+      continue;
+    }
+    const x = count <= 1 ? width : (index / (count - 1)) * width;
+    points.push({x, y: middle - sample * height * 0.4});
+  }
+  return points;
+}
+
 export type MotorTelemetryScheduler = {
   setTimeout(callback: () => void, delayMs: number): unknown;
   clearTimeout(handle: unknown): void;

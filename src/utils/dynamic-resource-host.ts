@@ -131,6 +131,7 @@ export function createDynamicResourceHost({
   });
   const knobPrefUpdates = knobBase.resource.write<KnobPrefUpdate, KnobPref>({
     send: (patch) => driver.knob.updatePref(patch),
+    key: (patch) => patch.layerId,
     shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
     optimistic: (config, patch) =>
       updateKnobConfigPref(config, patch.layerId, (pref) =>

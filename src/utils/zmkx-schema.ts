@@ -1,8 +1,4 @@
-export {
-  isScreenPage,
-  isScreenPageOrder,
-  parseScreenPages,
-} from './screen-pages';
+export {isScreenPageOrder, parseScreenPages} from './screen-pages';
 
 export const KNOB_LIMITS = {
   layerNameMaxBytes: 31,
