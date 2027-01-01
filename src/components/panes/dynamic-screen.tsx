@@ -7,7 +7,14 @@ import type {
   ScreenConfigUpdate,
   ScreenPage,
 } from 'src/utils/zmkx';
-import {SCREEN_LIMITS, SCREEN_PAGES} from 'src/utils/zmkx-protocol';
+import {
+  MIN_ENABLED_SCREEN_PAGES,
+  isScreenPageLayoutValid,
+  packScreenPages,
+  resolveCurrentPage,
+  splitScreenPages,
+} from 'src/utils/screen-pages';
+import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
 import {useWriteQueue} from 'src/utils/write-queue';
 import {SplitDragHandle, SplitList} from './dynamic-split-list';
@@ -207,15 +214,14 @@ export function DynamicScreenTab({driver, signal}: Props) {
     nextDisabled: ScreenPage[],
   ) {
     if (!hasPages || !config || layoutBusyRef.current || signal.aborted) return;
+    if (!isScreenPageLayoutValid(nextEnabled)) return;
     layoutBusyRef.current = true;
     setLayoutBusy(true);
     setError('');
     try {
+      const update = packScreenPages(nextEnabled, nextDisabled);
       const updated = await updates.runExclusive(() =>
-        driver.screen.setConfig({
-          pageOrder: [...nextEnabled, ...nextDisabled],
-          pageDisabled: [...nextDisabled],
-        }),
+        driver.screen.setConfig(update),
       );
       if (alive.current && !signal.aborted && updated !== undefined) {
         setConfig(updated);
@@ -242,14 +248,11 @@ export function DynamicScreenTab({driver, signal}: Props) {
   }
 
   const supportsVuStyle = driver.supports('screenVuStyle');
-  const pageOrder = config?.pageOrder ?? SCREEN_PAGES;
-  const pageDisabled = config?.pageDisabled ?? [];
-  const enabledPages = pageOrder.filter((page) => !pageDisabled.includes(page));
-  const disabledPages = pageOrder.filter((page) => pageDisabled.includes(page));
-  const currentPage =
-    config && enabledPages.includes(config.page)
-      ? config.page
-      : (enabledPages[0] ?? 0);
+  const {enabled: enabledPages, disabled: disabledPages} = splitScreenPages(
+    config?.pageOrder,
+    config?.pageDisabled,
+  );
+  const currentPage = resolveCurrentPage(config?.page, enabledPages);
   const selectedStyle = findVuStyle(config?.vuStyleId) ?? VU_STYLES[0];
 
   return (
@@ -285,7 +288,7 @@ export function DynamicScreenTab({driver, signal}: Props) {
             getId={(page) => page}
             canDrag={canManage}
             showDisabled={hasPages}
-            minEnabled={1}
+            minEnabled={MIN_ENABLED_SCREEN_PAGES}
             labels={{
               enabled: t('Enabled pages'),
               disabled: t('Available pages'),
