@@ -1,9 +1,14 @@
 import {expect, test} from 'bun:test';
 import {
+  DYNAMIC_ERROR_MESSAGES,
   DYNAMIC_FAILURE_MESSAGES,
   DynamicFailure,
+  SESSION_ERROR_CODES,
+  classifyDynamicFailure,
+  dynamicErrorMessage,
   dynamicFailureMessage,
   isDynamicFailure,
+  type DynamicErrorCode,
 } from '../src/utils/dynamic-failure';
 import {imageCodec} from '../src/utils/zmkx-image-codec';
 import {parseFields, replyBuffer, textField} from '../src/utils/zmkx-wire';
@@ -96,6 +101,79 @@ test('product errors carry user-facing text and runtime errors use the fallback'
   ).toBe('fallback');
   expect(dynamicFailureMessage('boom', 'fallback')).toBe('fallback');
   expect(dynamicFailureMessage(undefined, 'fallback')).toBe('fallback');
+});
+
+test('classifies typed failures by code without matching messages', () => {
+  expect(
+    classifyDynamicFailure(new DOMException('cancelled', 'AbortError')),
+  ).toBeUndefined();
+  expect(
+    classifyDynamicFailure(new DOMException('missing', 'NotFoundError')),
+  ).toEqual({code: 'noDeviceSelected'});
+  expect(dynamicErrorMessage({code: 'noDeviceSelected'})).toBe(
+    'No device selected.',
+  );
+  expect(classifyDynamicFailure(new DynamicFailure('disconnected'))).toEqual({
+    code: 'disconnected',
+  });
+  expect(
+    classifyDynamicFailure(new Error('HW-75 Dynamic disconnected.')),
+  ).toEqual({message: 'HW-75 Dynamic disconnected.'});
+  expect(classifyDynamicFailure(new Error('custom failure'))).toEqual({
+    message: 'custom failure',
+  });
+  expect(
+    classifyDynamicFailure(new DOMException('denied', 'NotAllowedError')),
+  ).toEqual({code: 'webHidFailed'});
+  expect(classifyDynamicFailure({name: 'Error', message: 42})).toEqual({
+    code: 'webHidFailed',
+  });
+  expect(classifyDynamicFailure('boom')).toEqual({code: 'webHidFailed'});
+  expect(classifyDynamicFailure(undefined)).toEqual({code: 'webHidFailed'});
+});
+
+test('classifies every session failure code through the vocabulary', () => {
+  for (const code of SESSION_ERROR_CODES) {
+    const failure = new DynamicFailure(code);
+    expect(classifyDynamicFailure(failure)).toEqual({code});
+    expect(failure.message).toBe(DYNAMIC_FAILURE_MESSAGES[code]);
+    expect(dynamicErrorMessage({code})).toBe(DYNAMIC_FAILURE_MESSAGES[code]);
+  }
+});
+
+test('session failure vocabulary excludes the feature failure code', () => {
+  const sessionCodes = Object.keys(DYNAMIC_FAILURE_MESSAGES).filter(
+    (code) => code !== 'unsupportedFeature',
+  );
+  expect([...SESSION_ERROR_CODES]).toEqual(sessionCodes);
+  expect(Object.keys(DYNAMIC_ERROR_MESSAGES)).toEqual(sessionCodes);
+  for (const code of sessionCodes) {
+    const key = code as DynamicErrorCode;
+    expect(DYNAMIC_ERROR_MESSAGES[key]).toBe(DYNAMIC_FAILURE_MESSAGES[key]);
+  }
+});
+
+test('feature failures preserve custom and default messages', () => {
+  const custom = classifyDynamicFailure(
+    new DynamicFailure(
+      'unsupportedFeature',
+      'HW-75 Dynamic does not support Knob.',
+    ),
+  );
+  expect(custom).toEqual({message: 'HW-75 Dynamic does not support Knob.'});
+  expect(dynamicErrorMessage(custom!)).toBe(
+    'HW-75 Dynamic does not support Knob.',
+  );
+
+  const fallback = classifyDynamicFailure(
+    new DynamicFailure('unsupportedFeature'),
+  );
+  expect(fallback).toEqual({
+    message: DYNAMIC_FAILURE_MESSAGES.unsupportedFeature,
+  });
+  expect(dynamicErrorMessage(fallback!)).toBe(
+    DYNAMIC_FAILURE_MESSAGES.unsupportedFeature,
+  );
 });
 
 test('failure messages preserve the existing user-facing English contract', () => {

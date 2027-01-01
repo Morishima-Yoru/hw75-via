@@ -1,18 +1,15 @@
 import {expect, test} from 'bun:test';
 import {
-  DYNAMIC_FAILURE_MESSAGES,
+  DYNAMIC_ERROR_MESSAGES,
   DynamicFailure,
+  type DynamicErrorCode,
 } from '../src/utils/dynamic-failure';
 import {
-  classifyDynamicFailure,
   createDynamicSession,
   createWebHidPort,
-  DYNAMIC_ERROR_MESSAGES,
-  dynamicErrorMessage,
   dynamicTabs,
   resolveDynamicTab,
   type DynamicConnectPort,
-  type DynamicErrorCode,
 } from '../src/utils/dynamic-session';
 import type {DynamicDriver, DynamicFeature} from '../src/utils/zmkx';
 import {deferred} from './deferred';
@@ -51,60 +48,6 @@ function fakePort({
   };
   return {port, calls};
 }
-
-test('classifies typed failures by code without matching messages', () => {
-  expect(
-    classifyDynamicFailure(new DOMException('cancelled', 'AbortError')),
-  ).toBeUndefined();
-  expect(
-    classifyDynamicFailure(new DOMException('missing', 'NotFoundError')),
-  ).toEqual({code: 'noDeviceSelected'});
-  expect(dynamicErrorMessage({code: 'noDeviceSelected'})).toBe(
-    'No device selected.',
-  );
-  expect(classifyDynamicFailure(new DynamicFailure('disconnected'))).toEqual({
-    code: 'disconnected',
-  });
-  expect(
-    classifyDynamicFailure(new Error('HW-75 Dynamic disconnected.')),
-  ).toEqual({message: 'HW-75 Dynamic disconnected.'});
-  expect(classifyDynamicFailure(new Error('custom failure'))).toEqual({
-    message: 'custom failure',
-  });
-  expect(
-    classifyDynamicFailure(new DOMException('denied', 'NotAllowedError')),
-  ).toEqual({code: 'webHidFailed'});
-  expect(
-    classifyDynamicFailure(
-      new DynamicFailure(
-        'unsupportedFeature',
-        'HW-75 Dynamic does not support Knob.',
-      ),
-    ),
-  ).toEqual({message: 'HW-75 Dynamic does not support Knob.'});
-
-  for (const [code, message] of Object.entries(DYNAMIC_ERROR_MESSAGES)) {
-    const failure = new DynamicFailure(code as DynamicErrorCode);
-    expect(classifyDynamicFailure(failure)).toEqual({
-      code: code as DynamicErrorCode,
-    });
-    expect(dynamicErrorMessage({code: code as DynamicErrorCode})).toBe(message);
-    expect(failure.message).toBe(message);
-  }
-});
-
-test('session error messages match every session failure code', () => {
-  const sessionCodes = Object.keys(DYNAMIC_FAILURE_MESSAGES)
-    .filter((code) => code !== 'unsupportedFeature')
-    .sort();
-  expect(Object.keys(DYNAMIC_ERROR_MESSAGES).sort()).toEqual(sessionCodes);
-  for (const code of sessionCodes) {
-    const key = code as keyof typeof DYNAMIC_FAILURE_MESSAGES;
-    expect(DYNAMIC_ERROR_MESSAGES[key as DynamicErrorCode]).toBe(
-      DYNAMIC_FAILURE_MESSAGES[key],
-    );
-  }
-});
 
 test('auto-connect probes granted devices only once', async () => {
   const fake = fakePort({

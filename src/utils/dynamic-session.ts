@@ -1,62 +1,10 @@
 import {
-  DYNAMIC_FAILURE_MESSAGES,
+  classifyDynamicFailure,
   DynamicFailure,
-  isDynamicFailure,
-  type DynamicFailureCode,
+  dynamicErrorMessage,
 } from './dynamic-failure';
 import type {DynamicDriver} from './zmkx-driver';
 import {connectDynamic, connectGrantedDynamic} from './zmkx-webhid';
-
-const SESSION_ERROR_CODES = [
-  'noDeviceSelected',
-  'selectDevice',
-  'disconnected',
-  'timedOut',
-  'invalidInterface',
-  'invalidReply',
-  'transferStopped',
-  'webHidFailed',
-] as const satisfies readonly Exclude<
-  DynamicFailureCode,
-  'unsupportedFeature'
->[];
-
-export type DynamicErrorCode = (typeof SESSION_ERROR_CODES)[number];
-
-export const DYNAMIC_ERROR_MESSAGES = Object.fromEntries(
-  SESSION_ERROR_CODES.map((code) => [code, DYNAMIC_FAILURE_MESSAGES[code]]),
-) as Record<DynamicErrorCode, string>;
-
-export type ClassifiedFailure =
-  {readonly code: DynamicErrorCode} | {readonly message: string};
-
-function isDynamicErrorCode(code: string): code is DynamicErrorCode {
-  return Object.prototype.hasOwnProperty.call(DYNAMIC_ERROR_MESSAGES, code);
-}
-
-export function classifyDynamicFailure(
-  reason: unknown,
-): ClassifiedFailure | undefined {
-  if (isDynamicFailure(reason)) {
-    return isDynamicErrorCode(reason.code)
-      ? {code: reason.code}
-      : {message: reason.message};
-  }
-  const failure = reason as
-    {name?: unknown; message?: unknown} | null | undefined;
-  if (failure?.name === 'AbortError') return undefined;
-  if (failure?.name === 'NotFoundError') return {code: 'noDeviceSelected'};
-  if (failure?.name === 'Error' && typeof failure.message === 'string') {
-    return {message: failure.message};
-  }
-  return {code: 'webHidFailed'};
-}
-
-export function dynamicErrorMessage(failure: ClassifiedFailure): string {
-  return 'code' in failure
-    ? DYNAMIC_ERROR_MESSAGES[failure.code]
-    : failure.message;
-}
 
 export type DynamicTab =
   'eink' | 'rgb' | 'knob' | 'demo' | 'screen' | 'settings' | 'device';

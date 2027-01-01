@@ -1,7 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {errorMessage, useDynamicOperation} from 'src/utils/dynamic-resource';
+import {dynamicFailureMessage} from 'src/utils/dynamic-failure';
+import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useKnobConfig,
   type DynamicResourceHost,
@@ -91,7 +92,9 @@ export function DynamicDemoTab({driver, host}: Props) {
   const handleMotorError = useCallback(
     (error: unknown) => {
       if (resource.isActive()) {
-        setMotorError(errorMessage(error, 'Cannot read knob motor state.'));
+        setMotorError(
+          dynamicFailureMessage(error, 'Cannot read knob motor state.'),
+        );
       }
     },
     [resource],
