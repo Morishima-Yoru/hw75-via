@@ -2,11 +2,12 @@ import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useAppSelector} from 'src/store/hooks';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
-import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
 import {
-  applyKnobPrefPatch,
+  useKnobConfig,
+  type DynamicResourceHost,
+} from 'src/utils/dynamic-resource-host';
+import {
   knobModeOptions,
-  mergeKnobPref,
   packKnobLayout,
   splitKnobPrefs,
 } from 'src/utils/knob-domain';
@@ -14,12 +15,7 @@ import {
   formatKnobKeycode,
   isKeybindKeycode,
 } from 'src/utils/knob-keycode-format';
-import {
-  type DynamicDriver,
-  type KnobConfig,
-  type KnobPref,
-  type KnobPrefUpdate,
-} from 'src/utils/zmkx';
+import type {DynamicDriver, KnobPref, KnobPrefUpdate} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
 import {SplitList, type SplitListItemState} from './dynamic-split-list';
@@ -35,20 +31,15 @@ import {
 
 type ParentProps = {
   driver: DynamicDriver;
-  signal: AbortSignal;
+  host: DynamicResourceHost;
 };
 
-export function DynamicKnobTab({driver, signal}: ParentProps) {
+export function DynamicKnobTab({driver, host}: ParentProps) {
   const {t} = useTranslation();
   const {basicKeyToByte, byteToKey} = useAppSelector(getBasicKeyToByte);
   const hasPrefs = driver.supports('knobPrefs');
   const hasLayout = driver.supports('knobLayout');
-  const resource = useDynamicResource<KnobConfig>({
-    signal,
-    deps: [driver, signal],
-    load: () => driver.knob.getConfig(),
-    loadError: 'Cannot read knob configuration.',
-  });
+  const {resource, prefUpdates: prefWrites} = useKnobConfig(host);
   const [layoutBusy, setLayoutBusy] = useState(false);
   const [selectedId, setSelectedId] = useState(0);
   const [keyPicker, setKeyPicker] = useState<{
@@ -57,40 +48,6 @@ export function DynamicKnobTab({driver, signal}: ParentProps) {
   } | null>(null);
   const [keyPickerError, setKeyPickerError] = useState('');
   const layoutBusyRef = useRef(false);
-
-  function mergePref(config: KnobConfig | undefined, updated: KnobPref) {
-    if (!config) return config;
-    return {
-      ...config,
-      prefs: config.prefs.map((pref) =>
-        pref.layerId === updated.layerId ? mergeKnobPref(pref, updated) : pref,
-      ),
-    };
-  }
-
-  function applyLocalPref(
-    config: KnobConfig | undefined,
-    patch: KnobPrefUpdate,
-  ) {
-    if (!config) return config;
-    return {
-      ...config,
-      prefs: config.prefs.map((pref) =>
-        pref.layerId === patch.layerId ? applyKnobPrefPatch(pref, patch) : pref,
-      ),
-    };
-  }
-
-  const prefWrites = useResourceWrite<KnobConfig, KnobPrefUpdate, KnobPref>(
-    resource,
-    {
-      send: (patch) => driver.knob.updatePref(patch),
-      shouldFlushBefore: (pending, next) => pending.layerId !== next.layerId,
-      optimistic: applyLocalPref,
-      confirmed: mergePref,
-      errorMessage: 'Cannot update knob preferences.',
-    },
-  );
   const {value: config, loading, error} = resource;
 
   async function applyLayout(

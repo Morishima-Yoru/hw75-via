@@ -1,0 +1,571 @@
+import {expect, test} from 'bun:test';
+import {
+  createDynamicResourceHost,
+  type DynamicResourceHost,
+} from '../src/utils/dynamic-resource-host';
+import type {
+  DynamicDriver,
+  DynamicFeature,
+  KnobConfig,
+  KnobPref,
+  KnobPrefUpdate,
+  RgbIndicator,
+  RgbState,
+  ScreenConfig,
+  ScreenConfigUpdate,
+} from '../src/utils/zmkx';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return {promise, resolve, reject};
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function screenConfig(overrides: Partial<ScreenConfig> = {}): ScreenConfig {
+  return {
+    longPressMs: 500,
+    heatHalfLifeMs: 1000,
+    wpmWindowS: 5,
+    page: 0,
+    pageOrder: [0, 1, 2],
+    pageDisabled: [],
+    ...overrides,
+  };
+}
+
+function knobConfig(overrides: Partial<KnobConfig> = {}): KnobConfig {
+  return {
+    demo: false,
+    mode: 2,
+    prefs: [{layerId: 0, active: true, mode: 2, ppr: 24}],
+    ...overrides,
+  };
+}
+
+function rgbState(overrides: Partial<RgbState> = {}): RgbState {
+  return {
+    on: true,
+    color: {h: 10, s: 20, b: 30},
+    effect: 0,
+    ...overrides,
+  };
+}
+
+const indicator: RgbIndicator = {
+  enable: true,
+  brightness: 60,
+  hue: 10,
+  saturation: 20,
+};
+
+type FakeOptions = {
+  features?: DynamicFeature[];
+  screenGetConfig?: () => Promise<ScreenConfig>;
+  screenSetConfig?: (update: ScreenConfigUpdate) => Promise<ScreenConfig>;
+  knobGetConfig?: () => Promise<KnobConfig>;
+  knobUpdatePref?: (pref: KnobPrefUpdate) => Promise<KnobPref>;
+  rgbGetState?: () => Promise<RgbState>;
+  rgbSetState?: (state: RgbState) => Promise<RgbState>;
+  rgbGetIndicator?: () => Promise<RgbIndicator>;
+  rgbSetIndicator?: (indicator: RgbIndicator) => Promise<RgbIndicator>;
+};
+
+function createFakeDriver({
+  features = ['screen', 'knob', 'rgb', 'rgbIndicator'],
+  screenGetConfig,
+  screenSetConfig,
+  knobGetConfig,
+  knobUpdatePref,
+  rgbGetState,
+  rgbSetState,
+  rgbGetIndicator,
+  rgbSetIndicator,
+}: FakeOptions = {}) {
+  const supported = new Set(features);
+  const calls = {
+    screenGet: 0,
+    screenSet: [] as ScreenConfigUpdate[],
+    knobGet: 0,
+    knobUpdate: [] as KnobPrefUpdate[],
+    rgbGetState: 0,
+    rgbSetState: [] as RgbState[],
+    rgbGetIndicator: 0,
+    rgbSetIndicator: [] as RgbIndicator[],
+  };
+
+  const driver = {
+    supports: (feature: DynamicFeature) => supported.has(feature),
+    screen: {
+      getConfig: async () => {
+        calls.screenGet++;
+        return screenGetConfig ? screenGetConfig() : screenConfig();
+      },
+      setConfig: (update: ScreenConfigUpdate) => {
+        calls.screenSet.push(update);
+        return screenSetConfig
+          ? screenSetConfig(update)
+          : Promise.resolve({...screenConfig(), ...update});
+      },
+    },
+    knob: {
+      getConfig: async () => {
+        calls.knobGet++;
+        return knobGetConfig ? knobGetConfig() : knobConfig();
+      },
+      updatePref: (pref: KnobPrefUpdate) => {
+        calls.knobUpdate.push(pref);
+        return knobUpdatePref
+          ? knobUpdatePref(pref)
+          : Promise.resolve({
+              ...knobConfig().prefs[0],
+              layerId: pref.layerId,
+              active: pref.active,
+              ...pref,
+            });
+      },
+    },
+    rgb: {
+      getState: async () => {
+        calls.rgbGetState++;
+        return rgbGetState ? rgbGetState() : rgbState();
+      },
+      setState: (state: RgbState) => {
+        calls.rgbSetState.push(state);
+        return rgbSetState ? rgbSetState(state) : Promise.resolve(state);
+      },
+      getIndicator: async () => {
+        calls.rgbGetIndicator++;
+        return rgbGetIndicator ? rgbGetIndicator() : indicator;
+      },
+      setIndicator: (next: RgbIndicator) => {
+        calls.rgbSetIndicator.push(next);
+        return rgbSetIndicator ? rgbSetIndicator(next) : Promise.resolve(next);
+      },
+    },
+  } as unknown as DynamicDriver;
+
+  return {driver, calls};
+}
+
+function createHost(
+  driver: DynamicDriver,
+  signal = new AbortController().signal,
+): DynamicResourceHost {
+  return createDynamicResourceHost({driver, signal});
+}
+
+test('shares stable resources and one load across tab subscribers', async () => {
+  const {driver, calls} = createFakeDriver();
+  const host = createHost(driver);
+  expect(host.screen.resource).toBeDefined();
+  expect(host.knob.resource).toBeDefined();
+  expect(host.rgb.resource).toBeDefined();
+  expect(host.screen.resource.loading).toBe(true);
+
+  const observations: string[] = [];
+  const unsubscribeScreen = host.screen.resource.subscribe(() =>
+    observations.push('screen'),
+  );
+  const unsubscribeSettings = host.screen.resource.subscribe(() =>
+    observations.push('settings'),
+  );
+
+  host.screen.ensureLoaded();
+  host.screen.ensureLoaded();
+  expect(host.screen.resource.loading).toBe(true);
+  await sleep(0);
+
+  expect(calls.screenGet).toBe(1);
+  expect(host.screen.resource.value).toEqual(screenConfig());
+  expect(host.screen.resource.loading).toBe(false);
+  expect(host.screen.resource.error).toBe('');
+  expect(observations).toContain('screen');
+  expect(observations).toContain('settings');
+
+  unsubscribeScreen();
+  unsubscribeSettings();
+  host.dispose();
+});
+
+test('loads knob and rgb config once for repeated subscribers', async () => {
+  const {driver, calls} = createFakeDriver();
+  const host = createHost(driver);
+
+  host.knob.ensureLoaded();
+  host.knob.ensureLoaded();
+  host.rgb.ensureLoaded();
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  expect(calls.knobGet).toBe(1);
+  expect(calls.rgbGetState).toBe(1);
+  expect(calls.rgbGetIndicator).toBe(1);
+  expect(host.knob.resource.value).toEqual(knobConfig());
+  expect(host.rgb.resource.value).toEqual({
+    state: rgbState(),
+    indicator,
+  });
+  host.dispose();
+});
+
+test('skips RGB indicator read when the feature is unavailable', async () => {
+  const {driver, calls} = createFakeDriver({features: ['rgb']});
+  const host = createHost(driver);
+
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  expect(calls.rgbGetState).toBe(1);
+  expect(calls.rgbGetIndicator).toBe(0);
+  expect(host.rgb.resource.value).toEqual({state: rgbState()});
+  host.dispose();
+});
+
+test('skips resources for unsupported configs', async () => {
+  const {driver, calls} = createFakeDriver({features: []});
+  const host = createHost(driver);
+
+  expect(host.screen.resource.loading).toBe(false);
+  expect(host.knob.resource.loading).toBe(false);
+  expect(host.rgb.resource.loading).toBe(false);
+
+  host.screen.ensureLoaded();
+  host.knob.ensureLoaded();
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  expect(calls.screenGet).toBe(0);
+  expect(calls.knobGet).toBe(0);
+  expect(calls.rgbGetState).toBe(0);
+  expect(host.screen.resource.value).toBeUndefined();
+  expect(host.screen.resource.loading).toBe(false);
+  host.dispose();
+});
+
+test('shares screen and knob update wiring through the host', async () => {
+  const {driver, calls} = createFakeDriver();
+  const host = createHost(driver);
+  host.screen.ensureLoaded();
+  host.knob.ensureLoaded();
+  await sleep(0);
+
+  host.screen.updates.queue({language: 1}, true);
+  host.knob.prefUpdates.queue({layerId: 0, active: true, ppr: 36}, true);
+  await sleep(0);
+
+  expect(calls.screenSet).toEqual([{language: 1}]);
+  expect(calls.knobUpdate).toEqual([{layerId: 0, active: true, ppr: 36}]);
+  expect(host.screen.resource.value?.language).toBe(1);
+  expect(host.knob.resource.value?.prefs[0].ppr).toBe(36);
+  host.dispose();
+});
+
+test('debounced writes survive subscriber unmount and remount', async () => {
+  const {driver, calls} = createFakeDriver();
+  const host = createHost(driver);
+  host.screen.ensureLoaded();
+  host.knob.ensureLoaded();
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  let unsubscribe = host.screen.resource.subscribe(() => {});
+  host.screen.updates.queue({longPressMs: 750});
+  unsubscribe();
+
+  unsubscribe = host.knob.resource.subscribe(() => {});
+  host.knob.prefUpdates.queue({layerId: 0, active: true, ppr: 48});
+  unsubscribe();
+
+  unsubscribe = host.rgb.resource.subscribe(() => {});
+  host.rgb.stateWrites.queue({
+    ...rgbState(),
+    color: {h: 10, s: 20, b: 80},
+  });
+  unsubscribe();
+
+  expect(calls.screenSet).toEqual([]);
+  expect(calls.knobUpdate).toEqual([]);
+  expect(calls.rgbSetState).toEqual([]);
+
+  const remounted = [
+    host.screen.resource.subscribe(() => {}),
+    host.knob.resource.subscribe(() => {}),
+    host.rgb.resource.subscribe(() => {}),
+  ];
+  expect(host.screen.resource.value?.longPressMs).toBe(750);
+  expect(host.knob.resource.value?.prefs[0].ppr).toBe(48);
+  expect(host.rgb.resource.value?.state?.color?.b).toBe(80);
+
+  await sleep(150);
+  expect(calls.screenSet).toEqual([{longPressMs: 750}]);
+  expect(calls.knobUpdate).toEqual([{layerId: 0, active: true, ppr: 48}]);
+  expect(calls.rgbSetState).toEqual([
+    {...rgbState(), color: {h: 10, s: 20, b: 80}},
+  ]);
+
+  for (const stop of remounted) stop();
+  host.dispose();
+});
+
+test('shares loading and error state across subscribers', async () => {
+  const pending = deferred<ScreenConfig>();
+  const {driver} = createFakeDriver({
+    screenGetConfig: () => pending.promise,
+  });
+  const host = createHost(driver);
+  const updates: Array<{tab: string; loading: boolean; error: string}> = [];
+  const subscribe = (tab: string) =>
+    host.screen.resource.subscribe(() => {
+      const {loading, error} = host.screen.resource;
+      updates.push({tab, loading, error});
+    });
+  const unsubscribeScreen = subscribe('screen');
+  const unsubscribeSettings = subscribe('settings');
+
+  expect(host.screen.resource.getSnapshot()).toEqual({
+    value: undefined,
+    loading: true,
+    error: '',
+  });
+  host.screen.ensureLoaded();
+  expect(host.screen.resource.loading).toBe(true);
+
+  pending.reject(new Error('screen offline'));
+  await sleep(0);
+
+  expect(host.screen.resource.getSnapshot()).toEqual({
+    value: undefined,
+    loading: false,
+    error: 'screen offline',
+  });
+  expect(updates.filter((entry) => entry.tab === 'screen').slice(-1)[0]).toEqual(
+    {tab: 'screen', loading: false, error: 'screen offline'},
+  );
+  expect(
+    updates.filter((entry) => entry.tab === 'settings').slice(-1)[0],
+  ).toEqual({tab: 'settings', loading: false, error: 'screen offline'});
+
+  unsubscribeScreen();
+  unsubscribeSettings();
+  host.dispose();
+});
+
+test('dispose flushes pending writes once and stops every resource', async () => {
+  const {driver, calls} = createFakeDriver();
+  const host = createHost(driver);
+  host.screen.ensureLoaded();
+  await sleep(0);
+
+  host.screen.updates.queue({wpmWindowS: 9});
+  host.screen.updates.queue({longPressMs: 600});
+  host.dispose();
+  host.dispose();
+  await sleep(130);
+
+  expect(calls.screenSet).toEqual([{wpmWindowS: 9, longPressMs: 600}]);
+  expect(host.signal.aborted).toBe(true);
+  expect(host.screen.resource.isAlive()).toBe(false);
+  expect(host.knob.resource.isAlive()).toBe(false);
+  expect(host.rgb.resource.isAlive()).toBe(false);
+
+  host.screen.updates.queue({page: 2}, true);
+  await sleep(0);
+  expect(calls.screenSet).toHaveLength(1);
+});
+
+test('abort and dispose drop pending debounced writes', async () => {
+  const {driver, calls} = createFakeDriver();
+  const controller = new AbortController();
+  const host = createHost(driver, controller.signal);
+  host.screen.ensureLoaded();
+  await sleep(0);
+
+  expect(host.signal.aborted).toBe(false);
+  host.screen.updates.queue({longPressMs: 700});
+  expect(calls.screenSet).toEqual([]);
+  controller.abort();
+  expect(host.signal.aborted).toBe(true);
+  host.dispose();
+  host.dispose();
+  await sleep(130);
+
+  expect(calls.screenSet).toEqual([]);
+  expect(host.screen.resource.error).toBe('');
+  expect(host.screen.resource.isAlive()).toBe(false);
+  expect(host.screen.resource.isActive()).toBe(false);
+});
+
+test('abort and dispose ignore in-flight send confirmations and failures', async () => {
+  const request = deferred<ScreenConfig>();
+  const {driver, calls} = createFakeDriver({
+    screenSetConfig: () => request.promise,
+  });
+  const controller = new AbortController();
+  const host = createHost(driver, controller.signal);
+  host.screen.ensureLoaded();
+  await sleep(0);
+
+  host.screen.updates.queue({longPressMs: 700}, true);
+  expect(calls.screenSet).toHaveLength(1);
+  expect(host.screen.resource.value?.longPressMs).toBe(700);
+
+  controller.abort();
+  host.dispose();
+  request.resolve(screenConfig({longPressMs: 999}));
+  await sleep(0);
+
+  expect(host.screen.resource.value?.longPressMs).toBe(700);
+
+  const failure = deferred<ScreenConfig>();
+  const failing = createFakeDriver({
+    screenSetConfig: () => failure.promise,
+  });
+  const failingController = new AbortController();
+  const failingHost = createHost(failing.driver, failingController.signal);
+  failingHost.screen.ensureLoaded();
+  await sleep(0);
+
+  failingHost.screen.updates.queue({longPressMs: 800}, true);
+  expect(failing.calls.screenSet).toHaveLength(1);
+  failingController.abort();
+  failingHost.dispose();
+  failure.reject(new Error('late failure'));
+  await sleep(0);
+
+  expect(failingHost.screen.resource.error).toBe('');
+});
+
+test('reconnect creates fresh resources and queues', async () => {
+  const first = createFakeDriver();
+  const firstController = new AbortController();
+  const firstHost = createHost(first.driver, firstController.signal);
+  firstHost.screen.ensureLoaded();
+  await sleep(0);
+  firstHost.screen.updates.queue({page: 1}, true);
+  await sleep(0);
+  expect(firstHost.screen.resource.value?.page).toBe(1);
+  firstController.abort();
+  firstHost.dispose();
+
+  const second = createFakeDriver();
+  const secondController = new AbortController();
+  const secondHost = createHost(second.driver, secondController.signal);
+  expect(secondHost.screen.resource).not.toBe(firstHost.screen.resource);
+  expect(secondHost.screen.resource.value).toBeUndefined();
+  expect(secondHost.screen.resource.loading).toBe(true);
+
+  secondHost.screen.ensureLoaded();
+  await sleep(0);
+  expect(second.calls.screenGet).toBe(1);
+  expect(secondHost.screen.resource.value?.page).toBe(0);
+  secondHost.dispose();
+});
+
+test('retries a failed config load when a subscriber mounts again', async () => {
+  let attempts = 0;
+  const {driver} = createFakeDriver({
+    screenGetConfig: async () => {
+      attempts++;
+      if (attempts === 1) throw new Error('screen offline');
+      return screenConfig({longPressMs: 900});
+    },
+  });
+  const host = createHost(driver);
+
+  host.screen.ensureLoaded();
+  await sleep(0);
+  expect(host.screen.resource.error).toBe('screen offline');
+  expect(host.screen.resource.loading).toBe(false);
+
+  host.screen.ensureLoaded();
+  expect(host.screen.resource.loading).toBe(true);
+  expect(host.screen.resource.error).toBe('');
+  host.screen.ensureLoaded();
+  await sleep(0);
+
+  expect(attempts).toBe(2);
+  expect(host.screen.resource.error).toBe('');
+  expect(host.screen.resource.value).toEqual(
+    screenConfig({longPressMs: 900}),
+  );
+  host.dispose();
+});
+
+test('scopes knob pref updates to their layer and flushes on layer change', async () => {
+  const {driver, calls} = createFakeDriver({
+    knobGetConfig: async () =>
+      knobConfig({
+        prefs: [
+          {layerId: 0, active: true, mode: 2, ppr: 24},
+          {layerId: 1, active: true, mode: 2, ppr: 24},
+        ],
+      }),
+  });
+  const host = createHost(driver);
+  host.knob.ensureLoaded();
+  await sleep(0);
+
+  host.knob.prefUpdates.queue({layerId: 1, active: true, ppr: 48});
+  expect(host.knob.resource.value?.prefs[0].ppr).toBe(24);
+  expect(host.knob.resource.value?.prefs[1].ppr).toBe(48);
+
+  host.knob.prefUpdates.queue({layerId: 0, active: true, ppr: 36}, true);
+  await sleep(0);
+
+  expect(calls.knobUpdate).toEqual([
+    {layerId: 1, active: true, ppr: 48},
+    {layerId: 0, active: true, ppr: 36},
+  ]);
+  expect(host.knob.resource.value?.prefs[0].ppr).toBe(36);
+  expect(host.knob.resource.value?.prefs[1].ppr).toBe(48);
+  host.dispose();
+});
+
+test('applies indicator writes optimistically and confirms results', async () => {
+  const request = deferred<RgbIndicator>();
+  const {driver, calls} = createFakeDriver({
+    rgbSetIndicator: () => request.promise,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  host.rgb.indicatorWrites.queue({brightness: 90}, true);
+  expect(calls.rgbSetIndicator).toEqual([{brightness: 90}]);
+  expect(host.rgb.resource.value?.indicator).toEqual({
+    ...indicator,
+    brightness: 90,
+  });
+
+  request.resolve({...indicator, brightness: 90, enable: false});
+  await sleep(0);
+  expect(host.rgb.resource.value?.indicator).toEqual({
+    ...indicator,
+    brightness: 90,
+    enable: false,
+  });
+  host.dispose();
+});
+
+test('ignores ensureLoaded after abort or dispose', async () => {
+  const controller = new AbortController();
+  const {driver, calls} = createFakeDriver();
+  const abortedHost = createHost(driver, controller.signal);
+  controller.abort();
+  abortedHost.screen.ensureLoaded();
+  await sleep(0);
+  expect(calls.screenGet).toBe(0);
+  abortedHost.dispose();
+
+  const disposedHost = createHost(driver);
+  disposedHost.dispose();
+  disposedHost.screen.ensureLoaded();
+  await sleep(0);
+  expect(calls.screenGet).toBe(0);
+});

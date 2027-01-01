@@ -1,13 +1,11 @@
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {useDynamicResource, useResourceWrite} from 'src/utils/dynamic-resource';
-import type {
-  DynamicDriver,
-  ScreenConfig,
-  ScreenConfigUpdate,
-  ScreenPage,
-} from 'src/utils/zmkx';
+import {
+  useScreenConfig,
+  type DynamicResourceHost,
+} from 'src/utils/dynamic-resource-host';
+import type {DynamicDriver, ScreenPage} from 'src/utils/zmkx';
 import {
   MIN_ENABLED_SCREEN_PAGES,
   isScreenPageLayoutValid,
@@ -111,6 +109,7 @@ const DisabledRow = styled.div<{
 type Props = {
   driver: DynamicDriver;
   signal: AbortSignal;
+  host: DynamicResourceHost;
 };
 
 function pageLabel(page: ScreenPage) {
@@ -123,19 +122,9 @@ function pageHint(page: ScreenPage) {
   return PAGES.find((candidate) => candidate.value === page)?.hint ?? '';
 }
 
-export function DynamicScreenTab({driver, signal}: Props) {
+export function DynamicScreenTab({driver, signal, host}: Props) {
   const {t} = useTranslation();
-  const resource = useDynamicResource<ScreenConfig>({
-    signal,
-    deps: [driver, signal],
-    load: () => driver.screen.getConfig(),
-    loadError: 'Cannot read screen settings.',
-  });
-  const updates = useResourceWrite(resource, {
-    send: (update: ScreenConfigUpdate) => driver.screen.setConfig(update),
-    clearError: true,
-    errorMessage: 'Cannot update screen settings.',
-  });
+  const {resource, updates} = useScreenConfig(host);
   const {value: config, loading, error} = resource;
   const [styleBusy, setStyleBusy] = useState(false);
   const [styleError, setStyleError] = useState('');

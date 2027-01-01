@@ -7,6 +7,7 @@ import {
   resolveDynamicTab,
   type DynamicTab,
 } from 'src/utils/dynamic-session';
+import {useDynamicResourceHost} from 'src/utils/dynamic-resource-host';
 import {AccentButton} from '../inputs/accent-button';
 import {CenterPane} from './pane';
 import {DynamicDemoTab} from './dynamic-demo';
@@ -45,6 +46,7 @@ export function DynamicPane() {
   const error = status === 'error' ? state.error : undefined;
   const tabs = dynamic ? dynamicTabs(dynamic) : [];
   const activeTab = resolveDynamicTab(tabs, tab);
+  const host = useDynamicResourceHost(dynamic, signal);
 
   useEffect(() => {
     void session.autoConnect();
@@ -103,7 +105,7 @@ export function DynamicPane() {
             )}
           </Actions>
         </Header>
-        {dynamic && (
+        {dynamic && host && (
           <>
             <Tabs role="tablist">
               {tabs.map((key) => (
@@ -128,19 +130,23 @@ export function DynamicPane() {
               />
             )}
             {activeTab === 'rgb' && (
-              <DynamicRgbTab driver={dynamic} signal={signal!} />
+              <DynamicRgbTab driver={dynamic} host={host} />
             )}
             {activeTab === 'knob' && (
-              <DynamicKnobTab driver={dynamic} signal={signal!} />
+              <DynamicKnobTab driver={dynamic} host={host} />
             )}
             {activeTab === 'demo' && (
-              <DynamicDemoTab driver={dynamic} signal={signal!} />
+              <DynamicDemoTab driver={dynamic} signal={signal!} host={host} />
             )}
             {activeTab === 'screen' && (
-              <DynamicScreenTab driver={dynamic} signal={signal!} />
+              <DynamicScreenTab
+                driver={dynamic}
+                signal={signal!}
+                host={host}
+              />
             )}
             {activeTab === 'settings' && (
-              <DynamicSettingsTab driver={dynamic} signal={signal!} />
+              <DynamicSettingsTab driver={dynamic} host={host} />
             )}
             {activeTab === 'device' && <DynamicDeviceTab driver={dynamic} />}
           </>

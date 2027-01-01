@@ -1,7 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {errorMessage, useDynamicResource} from 'src/utils/dynamic-resource';
+import {errorMessage} from 'src/utils/dynamic-resource';
+import {
+  useKnobConfig,
+  type DynamicResourceHost,
+} from 'src/utils/dynamic-resource-host';
 import {
   KNOB_MODE_IDS,
   knobDemoModeOptions,
@@ -54,6 +58,7 @@ const LegendItem = styled.span<{$color: string}>`
 type Props = {
   driver: DynamicDriver;
   signal: AbortSignal;
+  host: DynamicResourceHost;
 };
 
 function radNorm(rad: number) {
@@ -66,25 +71,19 @@ function radToDeg(rad: number) {
   return (360 * rad) / (Math.PI * 2);
 }
 
-export function DynamicDemoTab({driver, signal}: Props) {
+export function DynamicDemoTab({driver, signal, host}: Props) {
   const {t} = useTranslation();
-  const resource = useDynamicResource<KnobConfig>({
-    signal,
-    deps: [driver, signal],
-    load: () => driver.knob.getConfig(),
-    loadError: 'Cannot read knob configuration.',
-  });
+  const {resource} = useKnobConfig(host);
   const {value: config, loading, error} = resource;
-  const reportError = useCallback(
-    (message: string) => {
-      if (resource.isActive()) resource.setError(message);
-    },
-    [resource],
-  );
+  const [motorError, setMotorError] = useState('');
+  const reportError = useCallback((message: string) => {
+    setMotorError(message);
+  }, []);
 
   async function setDemo(demo: boolean) {
     const mode = demo ? KNOB_MODE_IDS.inertia : KNOB_MODE_IDS.encoder;
     resource.clearError();
+    setMotorError('');
     await resource.run(() => driver.knob.setDemoConfig({demo, mode}), {
       errorMessage: 'Cannot change knob test mode.',
     });
@@ -92,6 +91,7 @@ export function DynamicDemoTab({driver, signal}: Props) {
 
   async function changeDemoMode(mode: KnobMode) {
     resource.clearError();
+    setMotorError('');
     await resource.run(() => driver.knob.setDemoConfig({demo: true, mode}), {
       errorMessage: 'Cannot change knob test mode.',
     });
@@ -113,6 +113,7 @@ export function DynamicDemoTab({driver, signal}: Props) {
   }
 
   const demoModes = knobDemoModeOptions((feature) => driver.supports(feature));
+  const displayError = error || motorError;
 
   return (
     <div style={{display: 'grid', gap: '16px'}}>
@@ -125,7 +126,9 @@ export function DynamicDemoTab({driver, signal}: Props) {
         onChangeMode={changeDemoMode}
         onError={reportError}
       />
-      {error && <ErrorMessage role="alert">{t(error)}</ErrorMessage>}
+      {displayError && (
+        <ErrorMessage role="alert">{t(displayError)}</ErrorMessage>
+      )}
     </div>
   );
 }
