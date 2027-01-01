@@ -1,13 +1,9 @@
-import {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useSyncExternalStore} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
-import {
-  useDynamicOperation,
-  useDynamicResource,
-} from 'src/utils/dynamic-resource';
 import type {DynamicActivityRelease} from 'src/utils/dynamic-session';
-import {DynamicFailure} from 'src/utils/dynamic-failure';
-import {loadImage, monochrome} from 'src/utils/eink-image';
+import {createEinkJob, type EinkJob} from 'src/utils/eink-job';
+import {loadImage} from 'src/utils/eink-image';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import type {DynamicDriver} from 'src/utils/zmkx';
 import {PrimaryAccentButton} from '../inputs/accent-button';
@@ -84,80 +80,52 @@ type Props = {
 export function DynamicEinkTab({driver, signal, beginActivity}: Props) {
   const {t} = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const resource = useDynamicResource<{
-    name: string;
-    pixels: Uint8ClampedArray;
-  }>({
-    signal,
-    deps: [driver, signal],
-    initialLoading: false,
-  });
-  const readOperation = useDynamicOperation(resource, {
-    errorMessage: 'Cannot read this image. Choose a valid PNG or JPG.',
-  });
-  const uploadOperation = useDynamicOperation(resource, {
-    errorMessage: 'Cannot upload image.',
-  });
-  const [threshold, setThreshold] = useState(128);
-  const [invert, setInvert] = useState(false);
-  const [dither, setDither] = useState(false);
-  const [progress, setProgress] = useState<number>();
-  const [ack, setAck] = useState<number>();
-  const {value: source, error} = resource;
-  const reading = readOperation.busy;
-  const uploading = uploadOperation.busy;
-  const preview = useMemo(
-    () => source && monochrome(source.pixels, threshold, invert, dither),
-    [source, threshold, invert, dither],
-  );
+  const jobRef = useRef<{
+    driver: DynamicDriver;
+    signal: AbortSignal;
+    beginActivity: () => DynamicActivityRelease;
+    job: EinkJob;
+  }>();
+  if (
+    !jobRef.current ||
+    jobRef.current.driver !== driver ||
+    jobRef.current.signal !== signal ||
+    jobRef.current.beginActivity !== beginActivity
+  ) {
+    jobRef.current = {
+      driver,
+      signal,
+      beginActivity,
+      job: createEinkJob({
+        read: loadImage,
+        upload: (bits, onProgress) => driver.upload(bits, onProgress),
+        beginActivity,
+        isActive: () => !signal.aborted,
+      }),
+    };
+  }
+  const job = jobRef.current.job;
+  useEffect(() => () => job.dispose(), [job]);
+  const {phase, source, options, frame, progress, ack, error} =
+    useSyncExternalStore(job.subscribe, job.getSnapshot);
+  const reading = phase === 'reading';
+  const uploading = phase === 'uploading';
 
   useLayoutEffect(() => {
-    setAck(undefined);
     const ctx = canvas.current?.getContext('2d');
-    if (preview) {
-      ctx?.putImageData(new ImageData(preview.pixels, WIDTH, HEIGHT), 0, 0);
+    if (frame) {
+      ctx?.putImageData(new ImageData(frame.pixels, WIDTH, HEIGHT), 0, 0);
     } else {
       ctx?.clearRect(0, 0, WIDTH, HEIGHT);
     }
-  }, [preview]);
+  }, [frame]);
 
-  async function choose([file]: File[]) {
-    if (readOperation.busy || !resource.isActive()) return;
-    resource.setValue(() => undefined);
-    await readOperation.run(async () => {
-      try {
-        return {name: file.name, pixels: await loadImage(file)};
-      } catch {
-        throw new DynamicFailure(
-          'invalidReply',
-          'Cannot read this image. Choose a valid PNG or JPG.',
-        );
-      }
-    });
+  function choose([file]: File[]) {
+    void job.chooseFile(file);
   }
 
-  async function upload() {
-    if (!preview || uploadOperation.busy || !resource.isActive()) return;
-    setAck(undefined);
-    const release = beginActivity();
-    setProgress(0);
-    try {
-      const id = await uploadOperation.run(
-        () =>
-          driver.upload(preview.bits, (percent) => {
-            if (resource.isActive()) setProgress(percent);
-          }),
-        {apply: (value) => value},
-      );
-      if (id !== undefined) {
-        setAck(id);
-        setProgress(undefined);
-      } else if (resource.isActive()) {
-        setProgress(undefined);
-      }
-    } finally {
-      release();
-    }
+  function upload() {
+    void job.upload();
   }
 
   return (
@@ -197,34 +165,40 @@ export function DynamicEinkTab({driver, signal, beginActivity}: Props) {
               <Range
                 min={0}
                 max={255}
-                value={threshold}
+                value={options.threshold}
                 disabled={!source || uploading}
-                onChange={(e) => setThreshold(e.currentTarget.valueAsNumber)}
+                onChange={(e) =>
+                  job.setOptions({threshold: e.currentTarget.valueAsNumber})
+                }
               />
-              <output>{threshold}</output>
+              <output>{options.threshold}</output>
             </FieldBody>
           </Field>
           <Checks>
             <CheckLabel>
               <Checkbox
-                checked={invert}
+                checked={options.invert}
                 disabled={!source || uploading}
-                onChange={(e) => setInvert(e.currentTarget.checked)}
+                onChange={(e) =>
+                  job.setOptions({invert: e.currentTarget.checked})
+                }
               />
               {t('Invert black and white')}
             </CheckLabel>
             <CheckLabel>
               <Checkbox
-                checked={dither}
+                checked={options.dither}
                 disabled={!source || uploading}
-                onChange={(e) => setDither(e.currentTarget.checked)}
+                onChange={(e) =>
+                  job.setOptions({dither: e.currentTarget.checked})
+                }
               />
               {t('Dither')}
             </CheckLabel>
           </Checks>
           <div>
             <PrimaryAccentButton
-              disabled={!preview || reading || uploading}
+              disabled={!frame || reading || uploading}
               onClick={upload}
             >
               {t('Upload image')}

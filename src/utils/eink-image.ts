@@ -1,5 +1,8 @@
 import {FRAME_BYTES, HEIGHT, WIDTH} from './hw75-constants';
 
+export const EINK_DECODE_ERROR =
+  'Cannot read this image. Choose a valid PNG or JPG.';
+
 export async function loadImage(file: File) {
   const header = new DataView(await file.slice(0, 8).arrayBuffer());
   const png =
@@ -10,7 +13,7 @@ export async function loadImage(file: File) {
     header.byteLength >= 3 &&
     header.getUint16(0) === 0xffd8 &&
     header.getUint8(2) === 0xff;
-  if (!png && !jpeg) throw new Error('Expected a PNG or JPEG image.');
+  if (!png && !jpeg) throw new Error(EINK_DECODE_ERROR);
 
   const bitmap = await createImageBitmap(file);
   try {
