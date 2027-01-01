@@ -64,19 +64,17 @@ export type KnobKeybindPatchResult =
   | {ok: false; reason: 'unsupportedKeycode'};
 
 export function knobKeybindPatch(
-  target: KnobPref | number,
+  target: KnobPref,
   field: KnobKeybindField,
   code: number,
 ): KnobKeybindPatchResult {
   if (!isKeybindKeycode(code)) {
     return {ok: false, reason: 'unsupportedKeycode'};
   }
-  const pref =
-    typeof target === 'number' ? {layerId: target, active: true} : target;
   return {
     ok: true,
     patch: knobPrefEditPatch(
-      pref,
+      target,
       field === 'keyUp' ? {keyUp: code} : {keyDown: code},
     ),
     immediate: true,
