@@ -9,6 +9,7 @@ import {
 } from 'src/utils/dynamic-resource-host';
 import {
   knobModeOptions,
+  knobPrefEditPatch,
   packKnobLayout,
   splitKnobPrefs,
 } from 'src/utils/knob-domain';
@@ -16,7 +17,7 @@ import {
   formatKnobKeycode,
   isKeybindKeycode,
 } from 'src/utils/knob-keycode-format';
-import type {DynamicDriver, KnobPref, KnobPrefUpdate} from 'src/utils/zmkx';
+import type {DynamicDriver, KnobPref} from 'src/utils/zmkx';
 import {KnobFunctionRow, KnobPrefsEditor} from './dynamic-knob-editor';
 import {KeycodePickerModal} from './dynamic-knob-picker';
 import {SplitList, type SplitListItemState} from './dynamic-split-list';
@@ -78,9 +79,14 @@ export function DynamicKnobTab({driver, host}: ParentProps) {
       setKeyPickerError('Unsupported keycode for knob keybind.');
       return;
     }
-    const patch: KnobPrefUpdate = {layerId: keyPicker.layerId, active: true};
-    patch[keyPicker.field] = code;
-    prefWrites.queue(patch, true);
+    if (!keyPickerPref) return;
+    prefWrites.queue(
+      knobPrefEditPatch(
+        keyPickerPref,
+        keyPicker.field === 'keyUp' ? {keyUp: code} : {keyDown: code},
+      ),
+      true,
+    );
     closeKeyPicker();
   }
 

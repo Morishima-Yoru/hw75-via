@@ -7,6 +7,8 @@ import {
   knobDemoModeOptions,
   knobModeOptions,
   knobModeUi,
+  knobPrefActivePatch,
+  knobPrefEditPatch,
   mergeKnobPref,
   packKnobLayout,
   splitKnobPrefs,
@@ -154,6 +156,58 @@ test('keeps codec request fields aligned with the shared enumeration', () => {
     29, 8, 9, 50, 25, 8, 5, 18, 1, 65, 24, 1, 32, 3, 40, 24, 53, 0, 0, 192, 63,
     64, 6, 72, 134, 2, 88, 174, 227, 3,
   ]);
+});
+
+const knobEditCases: readonly [
+  string,
+  Parameters<typeof knobPrefEditPatch>[1],
+  keyof KnobPref,
+][] = [
+  ['layerName', {layerName: 'Gaming'}, 'layerName'],
+  ['icon', {icon: 0xf101}, 'icon'],
+  ['keyUp', {keyUp: 0x10}, 'keyUp'],
+  ['keyDown', {keyDown: 0x11}, 'keyDown'],
+  ['mode', {mode: 3}, 'mode'],
+  ['ppr', {ppr: 48}, 'ppr'],
+  ['torqueLimit', {torqueLimit: 1.25}, 'torqueLimit'],
+];
+
+test('knob edit intent patches preserve customize state', () => {
+  for (const active of [false, true]) {
+    const pref: KnobPref = {...existingPref, active};
+    for (const [name, edit, field] of knobEditCases) {
+      const patch = knobPrefEditPatch(pref, edit);
+      expect(patch, `${name} active=${active}`).toEqual({
+        layerId: pref.layerId,
+        active,
+        ...edit,
+      });
+      expect(Object.keys(patch).sort(), `${name} active=${active}`).toEqual(
+        ['active', 'layerId', field].sort(),
+      );
+    }
+  }
+});
+
+test('knob active intent patches set the requested customize state', () => {
+  const pref: KnobPref = {...existingPref, active: false};
+  const enable = knobPrefActivePatch(pref, true);
+  expect(enable).toEqual({layerId: pref.layerId, active: true});
+  expect(Object.keys(enable).sort()).toEqual(['active', 'layerId']);
+
+  const enabledPref: KnobPref = {...existingPref, active: true};
+  const disable = knobPrefActivePatch(enabledPref, false);
+  expect(disable).toEqual({layerId: enabledPref.layerId, active: false});
+  expect(Object.keys(disable).sort()).toEqual(['active', 'layerId']);
+});
+
+test('knob edit intent patches apply cleanly to the local pref', () => {
+  const pref: KnobPref = {...existingPref, active: false};
+  const patch = knobPrefEditPatch(pref, {layerName: 'Gaming'});
+  expect(applyKnobPrefPatch(pref, patch)).toEqual({
+    ...pref,
+    layerName: 'Gaming',
+  });
 });
 
 test('derives knob editor mode options from capabilities', () => {

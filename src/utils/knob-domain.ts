@@ -136,6 +136,22 @@ export function applyKnobPrefPatch(
   return next;
 }
 
+export type KnobPrefEdit = Partial<Omit<KnobPrefUpdate, 'layerId' | 'active'>>;
+
+export function knobPrefEditPatch(
+  pref: KnobPref,
+  edit: KnobPrefEdit,
+): KnobPrefUpdate {
+  return {layerId: pref.layerId, active: pref.active, ...edit};
+}
+
+export function knobPrefActivePatch(
+  pref: KnobPref,
+  active: boolean,
+): KnobPrefUpdate {
+  return {layerId: pref.layerId, active};
+}
+
 export function splitKnobPrefs(prefs: readonly KnobPref[]): {
   enabled: KnobPref[];
   disabled: KnobPref[];
