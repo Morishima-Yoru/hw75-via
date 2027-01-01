@@ -1,4 +1,9 @@
 import {
+  KNOB_PREF_FIELD_IDS,
+  KNOB_PREF_PATCH_FIELDS,
+  type KnobPrefPatchField,
+} from './knob-domain';
+import {
   isKnobIcon,
   isValidKnobPpr,
   isValidKnobTorque,
@@ -33,6 +38,70 @@ import {
 } from './zmkx-wire';
 
 const encoder = new TextEncoder();
+
+type KnobPrefFieldEncoder = (payload: number[], value: unknown) => void;
+
+function appendKeycodeField(
+  payload: number[],
+  fieldId: number,
+  value: unknown,
+) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > 0xffffffff
+  ) {
+    throw new Error('Invalid knob keybind keycode.');
+  }
+  appendUintField(payload, fieldId, value);
+}
+
+const KNOB_PREF_FIELD_ENCODERS: {
+  readonly [K in KnobPrefPatchField]: KnobPrefFieldEncoder;
+} = {
+  layerName(payload, value) {
+    if (typeof value !== 'string') {
+      throw new Error('Invalid knob layer name.');
+    }
+    const bytes = encoder.encode(value);
+    if (knobLayerNameError(value, bytes.length)) {
+      throw new Error('Invalid knob layer name.');
+    }
+    appendBytesField(payload, KNOB_PREF_FIELD_IDS.layerName, bytes);
+  },
+  active(payload, value) {
+    appendBoolField(payload, KNOB_PREF_FIELD_IDS.active, value as boolean);
+  },
+  mode(payload, value) {
+    assertEnum(value, KNOB_MODES, 'knob mode');
+    appendUintField(payload, KNOB_PREF_FIELD_IDS.mode, value);
+  },
+  ppr(payload, value) {
+    if (!isValidKnobPpr(value)) {
+      throw new Error('Invalid knob PPR.');
+    }
+    appendUintField(payload, KNOB_PREF_FIELD_IDS.ppr, value);
+  },
+  torqueLimit(payload, value) {
+    if (!isValidKnobTorque(value)) {
+      throw new Error('Invalid knob torque limit.');
+    }
+    appendFloatField(payload, KNOB_PREF_FIELD_IDS.torqueLimit, value);
+  },
+  keyUp(payload, value) {
+    appendKeycodeField(payload, KNOB_PREF_FIELD_IDS.keyUp, value);
+  },
+  keyDown(payload, value) {
+    appendKeycodeField(payload, KNOB_PREF_FIELD_IDS.keyDown, value);
+  },
+  icon(payload, value) {
+    if (!isKnobIcon(value)) {
+      throw new Error('Invalid knob icon.');
+    }
+    appendUintField(payload, KNOB_PREF_FIELD_IDS.icon, value);
+  },
+};
 
 function getKnobConfigRequest() {
   return getRequest(3);
@@ -81,70 +150,41 @@ function updateKnobPrefRequest(pref: KnobPrefUpdate) {
     throw new Error('Invalid knob preference.');
   }
   const payload: number[] = [];
-  appendUintField(payload, 1, pref.layerId);
-  if (pref.layerName !== undefined) {
-    if (typeof pref.layerName !== 'string') {
-      throw new Error('Invalid knob layer name.');
-    }
-    const bytes = encoder.encode(pref.layerName);
-    if (knobLayerNameError(pref.layerName, bytes.length)) {
-      throw new Error('Invalid knob layer name.');
-    }
-    appendBytesField(payload, 2, bytes);
-  }
-  appendBoolField(payload, 3, pref.active);
-  if (pref.mode !== undefined) {
-    assertEnum(pref.mode, KNOB_MODES, 'knob mode');
-    appendUintField(payload, 4, pref.mode);
-  }
-  if (pref.ppr !== undefined) {
-    if (!isValidKnobPpr(pref.ppr)) {
-      throw new Error('Invalid knob PPR.');
-    }
-    appendUintField(payload, 5, pref.ppr);
-  }
-  if (pref.torqueLimit !== undefined) {
-    if (!isValidKnobTorque(pref.torqueLimit)) {
-      throw new Error('Invalid knob torque limit.');
-    }
-    appendFloatField(payload, 6, pref.torqueLimit);
-  }
-  for (const [field, value] of [
-    [8, pref.keyUp],
-    [9, pref.keyDown],
-  ] as const) {
-    if (value === undefined) continue;
-    if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
-      throw new Error('Invalid knob keybind keycode.');
-    }
-    appendUintField(payload, field, value);
-  }
-  if (pref.icon !== undefined) {
-    if (!isKnobIcon(pref.icon)) {
-      throw new Error('Invalid knob icon.');
-    }
-    appendUintField(payload, 11, pref.icon);
+  appendUintField(payload, KNOB_PREF_FIELD_IDS.layerId, pref.layerId);
+  for (const field of KNOB_PREF_PATCH_FIELDS) {
+    const value = pref[field];
+    if (value === undefined && field !== 'active') continue;
+    KNOB_PREF_FIELD_ENCODERS[field](payload, value);
   }
   return request(9, 6, new Uint8Array(payload));
 }
 
 function readKnobPref(fields: WireField[]): KnobPref {
-  const layerName = textField(fields, 2, false);
-  const mode = enumField(fields, 4, KNOB_MODES, false);
-  const ppr = uintField(fields, 5, false);
-  const torqueLimit = floatField(fields, 6, false);
-  const disabled = boolField(fields, 7, false);
-  const keyUp = uintField(fields, 8, false);
-  const keyDown = uintField(fields, 9, false);
-  const kind = enumField(fields, 10, KNOB_FUNCTION_KINDS, false);
-  const icon = uintField(fields, 11, false);
+  const layerName = textField(fields, KNOB_PREF_FIELD_IDS.layerName, false);
+  const mode = enumField(fields, KNOB_PREF_FIELD_IDS.mode, KNOB_MODES, false);
+  const ppr = uintField(fields, KNOB_PREF_FIELD_IDS.ppr, false);
+  const torqueLimit = floatField(
+    fields,
+    KNOB_PREF_FIELD_IDS.torqueLimit,
+    false,
+  );
+  const disabled = boolField(fields, KNOB_PREF_FIELD_IDS.disabled, false);
+  const keyUp = uintField(fields, KNOB_PREF_FIELD_IDS.keyUp, false);
+  const keyDown = uintField(fields, KNOB_PREF_FIELD_IDS.keyDown, false);
+  const kind = enumField(
+    fields,
+    KNOB_PREF_FIELD_IDS.kind,
+    KNOB_FUNCTION_KINDS,
+    false,
+  );
+  const icon = uintField(fields, KNOB_PREF_FIELD_IDS.icon, false);
   if (icon !== undefined && !isKnobIcon(icon)) {
     throw new Error(INVALID_REPLY);
   }
   return {
-    layerId: uintField(fields, 1, true)!,
+    layerId: uintField(fields, KNOB_PREF_FIELD_IDS.layerId, true)!,
     ...(layerName !== undefined ? {layerName} : {}),
-    active: boolField(fields, 3, true)!,
+    active: boolField(fields, KNOB_PREF_FIELD_IDS.active, true)!,
     ...(mode !== undefined ? {mode} : {}),
     ...(ppr !== undefined ? {ppr} : {}),
     ...(torqueLimit !== undefined ? {torqueLimit} : {}),
