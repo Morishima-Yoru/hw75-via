@@ -1,5 +1,6 @@
 import type {DynamicOperation, DynamicResource} from './dynamic-resource';
 import {isScreenPageLayoutValid, packScreenPages} from './screen-pages';
+import {createSnapshotStore} from './snapshot-store';
 import {findVuStyle} from './vu-styles';
 import type {WriteQueue} from './write-queue';
 import type {
@@ -48,27 +49,17 @@ export function createScreenControl({
     errorMessage: 'Cannot update screen pages.',
     clearError: true,
   });
-  const listeners = new Set<() => void>();
-  let snapshot: ScreenControlSnapshot = {
-    vuStyleBusy: false,
-    layoutBusy: false,
-  };
-
-  function sync() {
-    const vuStyleBusy = styleOperation.busy;
-    const layoutBusy = layoutOperation.busy;
-    if (
-      vuStyleBusy === snapshot.vuStyleBusy &&
-      layoutBusy === snapshot.layoutBusy
-    ) {
-      return;
-    }
-    snapshot = {vuStyleBusy, layoutBusy};
-    for (const listener of [...listeners]) listener();
-  }
-
-  styleOperation.subscribe(sync);
-  layoutOperation.subscribe(sync);
+  const store = createSnapshotStore(
+    (): ScreenControlSnapshot => ({
+      vuStyleBusy: styleOperation.busy,
+      layoutBusy: layoutOperation.busy,
+    }),
+    (previous, next) =>
+      previous.vuStyleBusy === next.vuStyleBusy &&
+      previous.layoutBusy === next.layoutBusy,
+  );
+  styleOperation.subscribe(store.update);
+  layoutOperation.subscribe(store.update);
 
   async function applyVuStyle(id: number) {
     const next = findVuStyle(id);
@@ -91,18 +82,13 @@ export function createScreenControl({
 
   return {
     get vuStyleBusy() {
-      return snapshot.vuStyleBusy;
+      return store.getSnapshot().vuStyleBusy;
     },
     get layoutBusy() {
-      return snapshot.layoutBusy;
+      return store.getSnapshot().layoutBusy;
     },
-    getSnapshot: () => snapshot,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
     applyVuStyle,
     applyLayout,
   };

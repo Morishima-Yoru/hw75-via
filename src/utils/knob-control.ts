@@ -1,5 +1,6 @@
 import type {DynamicResource} from './dynamic-resource';
 import {packKnobLayout} from './knob-domain';
+import {createSnapshotStore} from './snapshot-store';
 import type {WriteQueue} from './write-queue';
 import type {
   DynamicDriver,
@@ -39,15 +40,11 @@ export function createKnobControl({
     queue: prefUpdates,
     errorMessage: 'Cannot update knob layout.',
   });
-  const listeners = new Set<() => void>();
-  let snapshot: KnobControlSnapshot = {layoutBusy: false};
-
-  layoutOperation.subscribe(() => {
-    const layoutBusy = layoutOperation.busy;
-    if (layoutBusy === snapshot.layoutBusy) return;
-    snapshot = {layoutBusy};
-    for (const listener of [...listeners]) listener();
-  });
+  const store = createSnapshotStore(
+    (): KnobControlSnapshot => ({layoutBusy: layoutOperation.busy}),
+    (previous, next) => previous.layoutBusy === next.layoutBusy,
+  );
+  layoutOperation.subscribe(store.update);
 
   async function applyLayout(
     enabled: readonly KnobPref[],
@@ -61,15 +58,10 @@ export function createKnobControl({
 
   return {
     get layoutBusy() {
-      return snapshot.layoutBusy;
+      return store.getSnapshot().layoutBusy;
     },
-    getSnapshot: () => snapshot,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
     applyLayout,
   };
 }

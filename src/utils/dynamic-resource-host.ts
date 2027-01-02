@@ -136,10 +136,7 @@ export function createDynamicResourceHost({
   const screenControl = createScreenControl({
     resource: screenBase.resource,
     updates: screenUpdates,
-    screen: {
-      setConfig: (update) => driver.screen.setConfig(update),
-      setVuStyle: (id, program) => driver.screen.setVuStyle(id, program),
-    },
+    screen: driver.screen,
     hasPages: caps.screenPages,
   });
   const screenRefresh =
@@ -182,9 +179,7 @@ export function createDynamicResourceHost({
   const knobControl = createKnobControl({
     resource: knobBase.resource,
     prefUpdates: knobPrefUpdates,
-    knob: {
-      setLayout: (layout) => driver.knob.setLayout(layout),
-    },
+    knob: driver.knob,
     hasLayout: caps.knobLayout,
   });
 
@@ -338,6 +333,19 @@ export function useKnobConfig(
   return host?.knob;
 }
 
+type HostControl = {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): unknown;
+};
+
+function useHostControl<T extends HostControl>(control: T | undefined) {
+  useSyncExternalStore(
+    control ? control.subscribe : subscribeNoop,
+    control ? control.getSnapshot : getUndefinedSnapshot,
+  );
+  return control;
+}
+
 export function useScreenControl(host: DynamicResourceHost): ScreenControl;
 export function useScreenControl(
   host: DynamicResourceHost | undefined,
@@ -345,12 +353,7 @@ export function useScreenControl(
 export function useScreenControl(
   host: DynamicResourceHost | undefined,
 ): ScreenControl | undefined {
-  const control = host?.screen.control;
-  useSyncExternalStore(
-    control ? control.subscribe : subscribeNoop,
-    control ? control.getSnapshot : getUndefinedSnapshot,
-  );
-  return control;
+  return useHostControl(host?.screen.control);
 }
 
 export function useKnobControl(host: DynamicResourceHost): KnobControl;
@@ -360,12 +363,7 @@ export function useKnobControl(
 export function useKnobControl(
   host: DynamicResourceHost | undefined,
 ): KnobControl | undefined {
-  const control = host?.knob.control;
-  useSyncExternalStore(
-    control ? control.subscribe : subscribeNoop,
-    control ? control.getSnapshot : getUndefinedSnapshot,
-  );
-  return control;
+  return useHostControl(host?.knob.control);
 }
 
 export function useRgbData(host: DynamicResourceHost): RgbResource;
