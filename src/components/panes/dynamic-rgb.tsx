@@ -1,6 +1,5 @@
 import {useRef, useSyncExternalStore} from 'react';
 import {useTranslation} from 'react-i18next';
-import styled from 'styled-components';
 import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
 import {
   useRgbData,
@@ -28,7 +27,7 @@ import type {DynamicDriver, RgbColor} from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSlider} from '../inputs/accent-slider';
-import {ColorPicker} from '../inputs/color-picker';
+import {DynamicColorPicker} from './dynamic-color-picker';
 import {
   DynamicResourcePhase,
   Field,
@@ -41,11 +40,6 @@ type Props = {
   driver: DynamicDriver;
   host: DynamicResourceHost;
 };
-
-const PickerDisabled = styled.div<{$disabled: boolean}>`
-  opacity: ${({$disabled}) => ($disabled ? 0.45 : 1)};
-  pointer-events: ${({$disabled}) => ($disabled ? 'none' : 'auto')};
-`;
 
 type FallbackRowText = {
   readonly label: string;
@@ -177,16 +171,15 @@ export function DynamicRgbFields({driver, host}: Props) {
             />
           </Field>
           <Field label={t('Color')}>
-            <PickerDisabled $disabled={!gates.hueAdjustable}>
-              <ColorPicker
-                color={toPickerColor(color.h, color.s)}
-                setColor={(hue, sat) => {
-                  if (!gates.hueAdjustable) return;
-                  const next = fromPickerColor(hue, sat);
-                  updateColor({h: next.hue, s: next.saturation});
-                }}
-              />
-            </PickerDisabled>
+            <DynamicColorPicker
+              disabled={!gates.hueAdjustable}
+              color={toPickerColor(color.h, color.s)}
+              setColor={(hue, sat) => {
+                if (!gates.hueAdjustable) return;
+                const next = fromPickerColor(hue, sat);
+                updateColor({h: next.hue, s: next.saturation});
+              }}
+            />
           </Field>
           <Field label={t('Brightness')}>
             <AccentRange
@@ -255,22 +248,21 @@ export function DynamicRgbFields({driver, host}: Props) {
             </Field>
           )}
           <Field label={t('Color')}>
-            <PickerDisabled $disabled={!gates.indicatorColor}>
-              <ColorPicker
-                color={toPickerColor(
-                  indicatorView.hue,
-                  indicatorView.saturation,
-                )}
-                setColor={(hue, sat) => {
-                  if (!gates.indicatorColor) return;
-                  const next = fromPickerColor(hue, sat);
-                  applyIndicator({
-                    hue: next.hue,
-                    saturation: next.saturation,
-                  });
-                }}
-              />
-            </PickerDisabled>
+            <DynamicColorPicker
+              disabled={!gates.indicatorColor}
+              color={toPickerColor(
+                indicatorView.hue,
+                indicatorView.saturation,
+              )}
+              setColor={(hue, sat) => {
+                if (!gates.indicatorColor) return;
+                const next = fromPickerColor(hue, sat);
+                applyIndicator({
+                  hue: next.hue,
+                  saturation: next.saturation,
+                });
+              }}
+            />
           </Field>
           <Field label={t('Brightness')}>
             <AccentRange

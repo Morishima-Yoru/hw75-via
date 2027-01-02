@@ -159,7 +159,12 @@ const viteProc = spawn(
     String(devPort),
     '--strictPort',
   ],
-  {cwd: root, stdio: ['ignore', 'pipe', 'pipe']},
+  {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    // vite.config.ts enables server.open; keep automated runs browser-window-free.
+    env: {...process.env, BROWSER: 'none'},
+  },
 );
 const collectViteLog = (chunk) => {
   viteLog = (viteLog + chunk.toString()).slice(-VITE_LOG_LIMIT);
@@ -600,6 +605,109 @@ try {
     await sleep(300);
   }
   results.rgb = {originalSpeed, rgbAfterSet, rgbReload};
+
+  const splitState = await evaluate(`(() => {
+    const sep = document.querySelector('[role="separator"]');
+    const pane = sep.previousElementSibling;
+    const sepRect = sep.getBoundingClientRect();
+    const paneRect = pane.getBoundingClientRect();
+    return {
+      sepX: sepRect.left + sepRect.width / 2,
+      sepY: sepRect.top + sepRect.height / 2,
+      paneLeft: paneRect.left,
+      paneWidth: paneRect.width,
+    };
+  })()`);
+  await dragMouse(splitState.sepX, splitState.sepY, splitState.paneLeft + 363.5, splitState.sepY);
+  await sleep(500);
+  const colorThumb = await evaluate(`(() => {
+    const rows = [...document.querySelectorAll('div')].filter((el) =>
+      el.children.length >= 2 && (el.children[0]?.innerText || '').trim() === 'Color');
+    const row = rows[0];
+    const thumb = row?.querySelector('div[style*="background"]');
+    if (!row || !thumb) return null;
+    row.scrollIntoView({block: 'center'});
+    const r = thumb.getBoundingClientRect();
+    const sep = document.querySelector('[role="separator"]');
+    const pane = sep?.previousElementSibling.getBoundingClientRect();
+    const sepRect = sep?.getBoundingClientRect();
+    return {
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      paneWidth: pane?.width ?? null,
+      sepX: sepRect ? sepRect.left + sepRect.width / 2 : null,
+      sepY: sepRect ? sepRect.top + sepRect.height / 2 : null,
+    };
+  })()`);
+  if (!colorThumb) throw new Error('RGB color swatch not found');
+  await sleep(200);
+  await clickPoint(colorThumb.x, colorThumb.y);
+  await sleep(500);
+  const colorPicker = await evaluate(`(() => {
+    const hex = [...document.querySelectorAll('input[type="text"]')]
+      .find((el) => el.value.startsWith('#') && el.getBoundingClientRect().width > 100);
+    if (!hex) return {found: false};
+    const popup = hex.parentElement?.parentElement;
+    const r = popup.getBoundingClientRect();
+    const scroll = document.querySelector('[data-dynamic-controls-scroll]').getBoundingClientRect();
+    const center = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const cs = getComputedStyle(popup);
+    const withinViewport = r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+    const withinScroll =
+      r.left >= scroll.left - 1 && r.right <= scroll.right + 1 &&
+      r.top >= scroll.top - 1 && r.bottom <= scroll.bottom + 1;
+    return {
+      found: true,
+      position: cs.position,
+      visibility: cs.visibility,
+      withinViewport,
+      withinScroll,
+      hitInside: !!center && popup.contains(center),
+      popupRect: {x: r.left, y: r.top, w: r.width, h: r.height},
+      scrollRect: {x: scroll.left, y: scroll.top, w: scroll.width, h: scroll.height},
+      paneWidth: document.querySelector('[role="separator"]')?.previousElementSibling.getBoundingClientRect().width ?? null,
+    };
+  })()`);
+  check(
+    'RGB color picker opens visibly in a narrow pane',
+    colorPicker.found &&
+      colorPicker.position === 'fixed' &&
+      colorPicker.visibility === 'visible' &&
+      colorPicker.withinViewport &&
+      colorPicker.withinScroll &&
+      colorPicker.hitInside &&
+      colorThumb.paneWidth !== null &&
+      colorThumb.paneWidth <= 380 &&
+      colorThumb.paneWidth >= 340 &&
+      near(colorPicker.paneWidth, colorThumb.paneWidth, 1),
+    colorPicker,
+  );
+  results.rgb.colorPicker = colorPicker;
+  const closePoint = await evaluate(`(() => {
+    const r = document.querySelector('h2').getBoundingClientRect();
+    return {x: r.left + r.width / 2, y: r.top + r.height / 2};
+  })()`);
+  await clickPoint(closePoint.x, closePoint.y);
+  await sleep(300);
+  const pickerClosed = await evaluate(`![...document.querySelectorAll('input[type="text"]')]
+    .some((el) => el.value.startsWith('#') && el.getBoundingClientRect().width > 100)`);
+  check('RGB color picker closes on outside click', pickerClosed);
+  await sleep(100);
+  await dragMouse(
+    colorThumb.sepX,
+    colorThumb.sepY,
+    splitState.sepX,
+    splitState.sepY,
+  );
+  await sleep(400);
+  const splitRestored = await evaluate(
+    `document.querySelector('[role="separator"]').previousElementSibling.getBoundingClientRect().width`,
+  );
+  check(
+    'split width restores after narrow RGB check',
+    near(splitRestored, splitState.paneWidth, 5),
+    {splitRestored, before: splitState.paneWidth},
+  );
 
   const rowTexts = () =>
     evaluate(`(() => ({

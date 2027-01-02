@@ -34,11 +34,42 @@ const COMPACT_MENU_QUERY = '(max-width: 980px)';
 const contentIn = keyframes`
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: none;
+  }
+`;
+
+const thinScrollbar = `
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color_label) 55%, transparent) transparent;
+
+  &::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--color_label) 45%, transparent);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--color_label) 70%, transparent);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  &::-webkit-scrollbar-button,
+  &::-webkit-scrollbar-corner {
+    display: none;
+    background: transparent;
   }
 `;
 
@@ -338,6 +369,7 @@ const ContentScroll = styled.div`
   overflow-y: auto;
   padding: 4px 16px 16px;
   animation: ${contentIn} 160ms ease both;
+  ${thinScrollbar}
 `;
 
 const Blurb = styled.p`
@@ -525,7 +557,7 @@ export function DynamicLayout({
             {error && <StatusError role="alert">{t(error)}</StatusError>}
           </Head>
           {connected ? (
-            <ContentScroll key={active.key}>
+            <ContentScroll key={active.key} data-dynamic-controls-scroll="true">
               <Blurb>{t(active.blurb)}</Blurb>
               {controls}
             </ContentScroll>
