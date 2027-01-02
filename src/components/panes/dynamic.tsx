@@ -6,7 +6,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import {useTranslation} from 'react-i18next';
+import {
+  describeDynamicConnection,
+  type DynamicStatus,
+} from 'src/utils/dynamic-connection';
 import {
   useDynamicResourceHost,
   useKnobConfig,
@@ -44,7 +47,7 @@ import type {DynamicDriver} from 'src/utils/zmkx';
 import {DynamicDeviceFields} from './dynamic-device';
 import {DynamicEinkFields} from './dynamic-eink';
 import {DynamicKnobFields} from './dynamic-knob';
-import {DynamicLayout, type DynamicStatus} from './dynamic-layout';
+import {DynamicLayout} from './dynamic-layout';
 import {DynamicModuleDiagram} from './dynamic-module-diagram';
 import {DynamicRgbFields} from './dynamic-rgb';
 import {DynamicScreenFields} from './dynamic-screen';
@@ -63,7 +66,6 @@ const subscribeEmptyEink = () => () => {};
 const getEmptyEinkSnapshot = () => EMPTY_EINK_SNAPSHOT;
 
 export function DynamicPane() {
-  const {t} = useTranslation();
   const [session] = useState(() =>
     createDynamicSession(createWebHidPort(navigator.hid)),
   );
@@ -75,33 +77,23 @@ export function DynamicPane() {
     status === 'connecting' || status === 'connected'
       ? state.signal
       : undefined;
-  const activeSession = signal !== undefined;
-  const error = status === 'error' ? state.error : undefined;
   const host = useDynamicResourceHost(dynamic, signal);
-  const connected = Boolean(dynamic && signal && host);
 
   useEffect(() => {
     void session.autoConnect();
     return session.dispose;
   }, [session]);
 
-  let statusText = t('HW-75 Dynamic disconnected.');
-  if (connected && dynamic) {
-    statusText = `${t('Connected')} · ${dynamic.device.productName ?? 'HW-75 Dynamic'}`;
-  } else if (!available) {
-    statusText = t('WebHID requires Chrome or Edge on localhost or HTTPS.');
-  } else if (status === 'connecting') {
-    statusText = t('Checking Dynamic module…');
-  }
-
-  const connectionStatus: DynamicStatus = {
-    connected,
-    activeSession,
-    statusText,
-    busy,
+  const connectionStatus: DynamicStatus = describeDynamicConnection({
+    status,
     available,
-    error,
-  };
+    busy,
+    hasDriver: state.driver !== undefined,
+    hasSignal: state.signal !== undefined,
+    hostReady: host !== undefined,
+    productName: state.driver?.device.productName,
+    error: state.error,
+  });
 
   return (
     <DynamicWorkspace
