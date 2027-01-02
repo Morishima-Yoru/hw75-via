@@ -533,7 +533,7 @@ function buildOledSvg(oled: OledModel) {
   return `<g transform="translate(-6 -26)" fill="none" stroke="#eef3fb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M 558 194 L 555 182 L 567 190 Z"/><path d="M 586 194 L 589 182 L 577 190 Z"/><circle cx="572" cy="210" r="20"/><circle cx="565" cy="206" r="2.2" fill="#eef3fb" stroke="none"/><circle cx="579" cy="206" r="2.2" fill="#eef3fb" stroke="none"/><path d="M 563 216 Q 572 224 581 216"/></g>`;
 }
 
-const CAMERA_TRANSITION_MS = 750;
+const CAMERA_TRANSITION_MS = 600;
 const ANNOTATION_FADE_OUT_MS = 160;
 const ANNOTATION_FADE_IN_MS = 260;
 const ANNOTATION_FADE_IN_DELAY_MS =
