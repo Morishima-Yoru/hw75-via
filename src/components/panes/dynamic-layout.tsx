@@ -15,21 +15,17 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import {useTranslation} from 'react-i18next';
 import styled, {css, keyframes} from 'styled-components';
+import {createSplitController} from 'src/utils/dynamic-layout-controller';
 import {
   DYNAMIC_DEFAULT_SPLIT_RATIO,
   DYNAMIC_MAX_CONTROLS_WIDTH,
-  DYNAMIC_MIN_CONTROLS_WIDTH,
-  clampControlsWidth,
-  defaultControlsWidth,
-  loadControlsWidth,
-  maxControlsWidthFor,
-  saveControlsWidth,
 } from 'src/utils/dynamic-layout-prefs';
 import type {DynamicTab} from 'src/utils/dynamic-session';
 import {AccentButton, PrimaryAccentButton} from '../inputs/accent-button';
@@ -457,53 +453,30 @@ export function DynamicLayout({
   const {t} = useTranslation();
   const {connected, activeSession, statusText, busy, available, error} =
     status;
-  const [preferredWidth, setPreferredWidth] = useState<number | null>(() =>
-    loadControlsWidth(),
+  const [controller] = useState(() => createSplitController());
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
   );
-  const [splitWidth, setSplitWidth] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  const controlsWidth = snapshot.width;
+  const dragging = snapshot.dragging;
+  const ariaWidths = controller.getAriaWidths();
   const compactViewport = useMediaQuery(COMPACT_MENU_QUERY);
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
   const collapsed = userCollapsed ?? compactViewport;
   const splitRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{rect: DOMRect} | null>(null);
 
   useLayoutEffect(() => {
     const area = splitRef.current;
     if (!area) return;
     const updateWidth = () => {
-      const width = area.getBoundingClientRect().width;
-      setSplitWidth((current) =>
-        Math.abs(current - width) < 0.5 ? current : width,
-      );
+      controller.setContainerWidth(area.getBoundingClientRect().width);
     };
     updateWidth();
     const observer = new ResizeObserver(updateWidth);
     observer.observe(area);
     return () => observer.disconnect();
-  }, []);
-
-  const controlsWidth =
-    splitWidth > 0
-      ? preferredWidth === null
-        ? defaultControlsWidth(splitWidth)
-        : clampControlsWidth(preferredWidth, splitWidth)
-      : null;
-  const maxControlsWidth = maxControlsWidthFor(splitWidth);
-
-  function applyWidth(next: number, width?: number) {
-    const resolvedWidth =
-      width ?? splitRef.current?.getBoundingClientRect().width ?? 0;
-    const clamped = clampControlsWidth(next, resolvedWidth);
-    setPreferredWidth(clamped);
-    saveControlsWidth(clamped);
-  }
-
-  function resetWidth() {
-    const width = splitRef.current?.getBoundingClientRect().width ?? 0;
-    if (width <= 0) return;
-    applyWidth(defaultControlsWidth(width), width);
-  }
+  }, [controller]);
 
   const visibleSections = SECTIONS.filter((item) =>
     sections.includes(item.key),
@@ -519,38 +492,25 @@ export function DynamicLayout({
     if (!area) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = {rect: area.getBoundingClientRect()};
-    setDragging(true);
+    const rect = area.getBoundingClientRect();
+    controller.beginDrag({left: rect.left, width: rect.width});
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag) return;
-    applyWidth(event.clientX - drag.rect.left, drag.rect.width);
+    controller.dragTo(event.clientX);
   }
 
   function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    setDragging(false);
+    if (!controller.endDrag()) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
   }
 
   function handleDividerKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Home') {
+    if (controller.keyDown(event.key, {shiftKey: event.shiftKey})) {
       event.preventDefault();
-      resetWidth();
-      return;
     }
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    const width = splitRef.current?.getBoundingClientRect().width ?? 0;
-    if (width <= 0) return;
-    const current = controlsWidth ?? defaultControlsWidth(width);
-    const step = Math.max(8, width * (event.shiftKey ? 0.08 : 0.02));
-    applyWidth(current + (event.key === 'ArrowLeft' ? -step : step), width);
   }
 
   return (
@@ -650,11 +610,9 @@ export function DynamicLayout({
           role="separator"
           aria-orientation="vertical"
           aria-label={t('Resize settings panel')}
-          aria-valuemin={DYNAMIC_MIN_CONTROLS_WIDTH}
-          aria-valuemax={Math.round(maxControlsWidth)}
-          aria-valuenow={Math.round(
-            controlsWidth ?? DYNAMIC_MIN_CONTROLS_WIDTH,
-          )}
+          aria-valuemin={ariaWidths.min}
+          aria-valuemax={ariaWidths.max}
+          aria-valuenow={ariaWidths.now}
           title={t('Drag to resize · double-click to reset')}
           tabIndex={0}
           $dragging={dragging}
@@ -662,7 +620,7 @@ export function DynamicLayout({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
-          onDoubleClick={resetWidth}
+          onDoubleClick={controller.reset}
           onKeyDown={handleDividerKeyDown}
         />
         <StagePane>{controlsWidth === null ? null : diagram}</StagePane>
