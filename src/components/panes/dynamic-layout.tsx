@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from 'react';
 import {useTranslation} from 'react-i18next';
-import styled, {css} from 'styled-components';
+import styled, {css, keyframes} from 'styled-components';
 import {
   DYNAMIC_DEFAULT_SPLIT_RATIO,
   DYNAMIC_MAX_CONTROLS_WIDTH,
@@ -36,6 +36,17 @@ import {AccentButton, PrimaryAccentButton} from '../inputs/accent-button';
 import {MenuCell} from './grid';
 
 const COMPACT_MENU_QUERY = '(max-width: 980px)';
+
+const contentIn = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+`;
 
 type SectionMeta = {
   key: DynamicTab;
@@ -149,7 +160,9 @@ const MenuItem = styled.button<{$selected: boolean; $collapsed: boolean}>`
   cursor: pointer;
   transition:
     background 120ms ease,
-    color 120ms ease;
+    color 120ms ease,
+    opacity 120ms ease,
+    gap 160ms ease;
 
   &:hover {
     color: ${({$selected}) =>
@@ -196,6 +209,16 @@ const MenuIcon = styled.span`
   width: 20px;
   justify-content: center;
   font-size: 14px;
+`;
+
+const MenuLabel = styled.span<{$collapsed: boolean}>`
+  max-width: ${({$collapsed}) => ($collapsed ? '0' : '120px')};
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: ${({$collapsed}) => ($collapsed ? 0 : 1)};
+  transition:
+    opacity 120ms ease,
+    max-width 160ms ease;
 `;
 
 const SplitArea = styled.div`
@@ -350,6 +373,7 @@ const StatusDot = styled.span<{$on: boolean}>`
   flex: none;
   background: ${({$on}) =>
     $on ? 'var(--color_accent)' : 'var(--border_color_icon)'};
+  transition: background 160ms ease;
 `;
 
 const StatusError = styled.p`
@@ -357,6 +381,7 @@ const StatusError = styled.p`
   color: var(--color_error, #d15e5e);
   font-size: 13px;
   line-height: 1.4;
+  animation: ${contentIn} 160ms ease both;
 `;
 
 const ContentScroll = styled.div`
@@ -364,6 +389,7 @@ const ContentScroll = styled.div`
   min-height: 0;
   overflow-y: auto;
   padding: 4px 16px 16px;
+  animation: ${contentIn} 160ms ease both;
 `;
 
 const Blurb = styled.p`
@@ -382,6 +408,7 @@ const EmptyState = styled.div`
   gap: 10px;
   padding: 32px 24px;
   text-align: center;
+  animation: ${contentIn} 160ms ease both;
 `;
 
 const EmptyTitle = styled.div`
@@ -558,7 +585,7 @@ export function DynamicLayout({
               <MenuIcon aria-hidden="true">
                 <FontAwesomeIcon icon={item.icon} />
               </MenuIcon>
-              {!collapsed && <span>{t(item.label)}</span>}
+              <MenuLabel $collapsed={collapsed}>{t(item.label)}</MenuLabel>
             </MenuItem>
           ))}
         </MenuList>
@@ -603,12 +630,12 @@ export function DynamicLayout({
             {error && <StatusError role="alert">{t(error)}</StatusError>}
           </Head>
           {connected ? (
-            <ContentScroll>
+            <ContentScroll key={active.key}>
               <Blurb>{t(active.blurb)}</Blurb>
               {controls}
             </ContentScroll>
           ) : (
-            <EmptyState>
+            <EmptyState key={activeSession ? 'checking' : 'disconnected'}>
               <EmptyTitle>
                 {activeSession ? t('Checking Dynamic module…') : t('No device connected')}
               </EmptyTitle>

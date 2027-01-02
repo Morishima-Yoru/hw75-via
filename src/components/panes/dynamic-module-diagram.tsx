@@ -262,6 +262,10 @@ const ArtRoot = styled.div`
     stroke-width: 0.75;
     opacity: 0.28;
   }
+  svg #dynamic-oled-live,
+  svg #dynamic-eink-live {
+    transition: opacity 180ms ease;
+  }
   svg #dynamic-oled-live .dynamic-oled-content {
     filter: blur(0.55px);
     opacity: 0.82;
@@ -557,6 +561,7 @@ export function DynamicModuleDiagram({
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const liveRef = useRef<SVGGElement | null>(null);
+  const oledMarkupRef = useRef('');
   const annotationsRef = useRef<SVGGElement | null>(null);
   const glowRef = useRef<SVGGElement | null>(null);
   const renderedSectionRef = useRef<DynamicTab | null>(null);
@@ -696,10 +701,12 @@ export function DynamicModuleDiagram({
       group.setAttribute('id', 'dynamic-eink-live');
       live.appendChild(group);
     }
-    group.innerHTML =
-      connected && previewUrl
-        ? `<g clip-path="url(#eink-screen-clip)"><rect x="440" y="347" width="144" height="333" fill="#ffffff"/><image href="${previewUrl}" x="440" y="347" width="144" height="333" preserveAspectRatio="none" style="image-rendering: pixelated"/></g>`
-        : '';
+    if (connected && previewUrl) {
+      group.innerHTML = `<g clip-path="url(#eink-screen-clip)"><rect x="440" y="347" width="144" height="333" fill="#ffffff"/><image href="${previewUrl}" x="440" y="347" width="144" height="333" preserveAspectRatio="none" style="image-rendering: pixelated"/></g>`;
+      group.style.opacity = '1';
+    } else {
+      group.style.opacity = '0';
+    }
   }, [connected, previewUrl]);
 
   useLayoutEffect(() => {
@@ -711,9 +718,13 @@ export function DynamicModuleDiagram({
       group.setAttribute('id', 'dynamic-oled-live');
       live.appendChild(group);
     }
-    group.innerHTML = `<g clip-path="url(#oled-screen-clip)"><rect x="543" y="111" width="46" height="134" fill="#14161a"/><g class="dynamic-oled-content">${
-      connected ? buildOledSvg(oled) : ''
-    }</g></g>`;
+    if (connected) {
+      oledMarkupRef.current = buildOledSvg(oled);
+      group.innerHTML = `<g clip-path="url(#oled-screen-clip)"><rect x="543" y="111" width="46" height="134" fill="#14161a"/><g class="dynamic-oled-content">${oledMarkupRef.current}</g></g>`;
+    } else if (!group.firstChild) {
+      group.innerHTML = `<g clip-path="url(#oled-screen-clip)"><rect x="543" y="111" width="46" height="134" fill="#14161a"/><g class="dynamic-oled-content">${oledMarkupRef.current}</g></g>`;
+    }
+    group.style.opacity = connected ? '1' : '0';
   }, [connected, oled]);
 
   useLayoutEffect(() => {

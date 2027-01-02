@@ -25,13 +25,14 @@ import {
 import {
   buildOledModel,
   buildRgbDiagramModel,
-  type OledModel,
 } from 'src/utils/dynamic-module-view';
 import {loadImage} from 'src/utils/eink-image';
 import {
   createEinkJob,
+  EINK_DEFAULT_OPTIONS,
   type EinkFrame,
   type EinkJob,
+  type EinkJobSnapshot,
 } from 'src/utils/eink-job';
 import {loadEinkMemory} from 'src/utils/eink-memory';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
@@ -55,8 +56,17 @@ const ALL_SECTIONS: readonly DynamicTab[] = [
   'device',
 ];
 
-const OFFLINE_OLED: OledModel = {page: 0, slots: []};
-const OFFLINE_RGB = buildRgbDiagramModel({connected: false});
+const EMPTY_EINK_SNAPSHOT: EinkJobSnapshot = {
+  phase: 'idle',
+  source: undefined,
+  options: EINK_DEFAULT_OPTIONS,
+  frame: undefined,
+  progress: undefined,
+  ack: undefined,
+  error: '',
+};
+const subscribeEmptyEink = () => () => {};
+const getEmptyEinkSnapshot = () => EMPTY_EINK_SNAPSHOT;
 
 export function DynamicPane() {
   const {t} = useTranslation();
@@ -74,30 +84,17 @@ export function DynamicPane() {
   const activeSession = signal !== undefined;
   const error = status === 'error' ? state.error : undefined;
   const host = useDynamicResourceHost(dynamic, signal);
+  const connected = Boolean(dynamic && signal && host);
 
   useEffect(() => {
     void session.autoConnect();
     return session.dispose;
   }, [session]);
 
-  if (dynamic && signal && host) {
-    return (
-      <ConnectedView
-        session={session}
-        driver={dynamic}
-        signal={signal}
-        host={host}
-        busy={busy}
-        available={available}
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-        statusText={`${t('Connected')} · ${dynamic.device.productName ?? 'HW-75 Dynamic'}`}
-      />
-    );
-  }
-
   let statusText = t('HW-75 Dynamic disconnected.');
-  if (!available) {
+  if (connected && dynamic) {
+    statusText = `${t('Connected')} · ${dynamic.device.productName ?? 'HW-75 Dynamic'}`;
+  } else if (!available) {
     statusText = t('WebHID requires Chrome or Edge on localhost or HTTPS.');
   } else if (status === 'connecting') {
     statusText = t('Checking Dynamic module…');
@@ -106,36 +103,27 @@ export function DynamicPane() {
   }
 
   return (
-    <DynamicLayout
-      sections={ALL_SECTIONS}
-      activeSection={activeSection}
-      connected={false}
+    <DynamicWorkspace
+      session={session}
+      driver={dynamic}
+      signal={signal}
+      host={host}
+      connected={connected}
       activeSession={activeSession}
       statusText={statusText}
       busy={busy}
       available={available}
       error={error}
+      activeSection={activeSection}
       onSelectSection={setActiveSection}
-      onConnect={() => void session.connect()}
-      onDisconnect={() => session.disconnect()}
-      controls={null}
-      diagram={
-        <DynamicModuleDiagram
-          connected={false}
-          section="device"
-          oled={OFFLINE_OLED}
-          rgb={OFFLINE_RGB}
-          previewUrl={undefined}
-        />
-      }
     />
   );
 }
 
 function useEinkJob(
-  driver: DynamicDriver,
-  signal: AbortSignal,
-  beginActivity: () => () => void,
+  driver: DynamicDriver | undefined,
+  signal: AbortSignal | undefined,
+  beginActivity: (() => () => void) | undefined,
 ) {
   const jobRef = useRef<{
     driver: DynamicDriver;
@@ -143,7 +131,9 @@ function useEinkJob(
     beginActivity: () => () => void;
     job: EinkJob;
   }>();
-  if (
+  if (!driver || !signal || !beginActivity) {
+    jobRef.current = undefined;
+  } else if (
     !jobRef.current ||
     jobRef.current.driver !== driver ||
     jobRef.current.signal !== signal ||
@@ -169,12 +159,13 @@ function useEinkJob(
       }),
     };
   }
-  const job = jobRef.current.job;
+  const job = jobRef.current?.job;
   const pendingDispose = useRef<{
     job: EinkJob;
     timer: ReturnType<typeof setTimeout>;
   }>();
   useEffect(() => {
+    if (!job) return;
     const pending = pendingDispose.current;
     if (pending?.job === job) {
       clearTimeout(pending.timer);
@@ -206,43 +197,49 @@ function useEinkPreviewUrl(frame: EinkFrame | undefined) {
   }, [frame]);
 }
 
-type ConnectedViewProps = {
+type DynamicWorkspaceProps = {
   session: DynamicSession;
-  driver: DynamicDriver;
-  signal: AbortSignal;
-  host: DynamicResourceHost;
+  driver: DynamicDriver | undefined;
+  signal: AbortSignal | undefined;
+  host: DynamicResourceHost | undefined;
+  connected: boolean;
+  activeSession: boolean;
+  statusText: string;
   busy: boolean;
   available: boolean;
+  error: string | undefined;
   activeSection: DynamicTab;
   onSelectSection: (section: DynamicTab) => void;
-  statusText: string;
 };
 
-function ConnectedView({
+function DynamicWorkspace({
   session,
   driver,
   signal,
   host,
+  connected,
+  activeSession,
+  statusText,
   busy,
   available,
+  error,
   activeSection,
   onSelectSection,
-  statusText,
-}: ConnectedViewProps) {
+}: DynamicWorkspaceProps) {
   const rgb = useRgbData(host);
   const knob = useKnobConfig(host);
   const screen = useScreenConfig(host);
   const [selectedKnobId, setSelectedKnobId] = useState(0);
   const einkJob = useEinkJob(driver, signal, session.beginActivity);
   const einkSnapshot = useSyncExternalStore(
-    einkJob.subscribe,
-    einkJob.getSnapshot,
+    einkJob ? einkJob.subscribe : subscribeEmptyEink,
+    einkJob ? einkJob.getSnapshot : getEmptyEinkSnapshot,
   );
   const previewUrl = useEinkPreviewUrl(einkSnapshot.frame);
 
-  const rgbValue = rgb.resource.getSnapshot().value;
-  const knobValue = knob.resource.getSnapshot().value;
-  const screenValue = screen.resource.getSnapshot().value;
+  const rgbValue = rgb?.resource.getSnapshot().value;
+  const knobValue = knob?.resource.getSnapshot().value;
+  const screenValue = screen?.resource.getSnapshot().value;
   const selectedLayerId = knobValue
     ? (resolveKnobSelection(knobValue.prefs, selectedKnobId)?.layerId ??
       selectedKnobId)
@@ -251,11 +248,11 @@ function ConnectedView({
   const rgbModel = useMemo(
     () =>
       buildRgbDiagramModel({
-        connected: true,
+        connected,
         state: rgbValue?.state,
         indicator: rgbValue?.indicator,
       }),
-    [rgbValue?.state, rgbValue?.indicator],
+    [connected, rgbValue?.state, rgbValue?.indicator],
   );
   const oledModel = useMemo(
     () =>
@@ -267,54 +264,62 @@ function ConnectedView({
     [screenValue, knobValue, selectedLayerId],
   );
 
-  const tabs = dynamicTabs(driver);
-  const activeTab = resolveDynamicTab(tabs, activeSection);
+  const tabs = connected && driver ? dynamicTabs(driver) : ALL_SECTIONS;
+  const activeTab =
+    connected && driver
+      ? resolveDynamicTab(tabs, activeSection)
+      : activeSection;
 
-  let controls: ReactNode;
-  switch (activeTab) {
-    case 'eink':
-      controls = <DynamicEinkFields driver={driver} job={einkJob} />;
-      break;
-    case 'rgb':
-      controls = <DynamicRgbFields driver={driver} host={host} />;
-      break;
-    case 'knob':
-      controls = (
-        <DynamicKnobFields
-          driver={driver}
-          host={host}
-          selectedLayerId={selectedLayerId}
-          onSelectLayer={setSelectedKnobId}
-        />
-      );
-      break;
-    case 'screen':
-      controls = <DynamicScreenFields driver={driver} host={host} />;
-      break;
-    case 'settings':
-      controls = <DynamicSettingsFields driver={driver} host={host} />;
-      break;
-    case 'device':
-      controls = <DynamicDeviceFields driver={driver} />;
-      break;
+  let controls: ReactNode = null;
+  if (connected && driver && host) {
+    switch (activeTab) {
+      case 'eink':
+        if (einkJob) {
+          controls = <DynamicEinkFields driver={driver} job={einkJob} />;
+        }
+        break;
+      case 'rgb':
+        controls = <DynamicRgbFields driver={driver} host={host} />;
+        break;
+      case 'knob':
+        controls = (
+          <DynamicKnobFields
+            driver={driver}
+            host={host}
+            selectedLayerId={selectedLayerId}
+            onSelectLayer={setSelectedKnobId}
+          />
+        );
+        break;
+      case 'screen':
+        controls = <DynamicScreenFields driver={driver} host={host} />;
+        break;
+      case 'settings':
+        controls = <DynamicSettingsFields driver={driver} host={host} />;
+        break;
+      case 'device':
+        controls = <DynamicDeviceFields driver={driver} />;
+        break;
+    }
   }
 
   return (
     <DynamicLayout
       sections={tabs}
       activeSection={activeTab}
-      connected
-      activeSession
+      connected={connected}
+      activeSession={activeSession}
       statusText={statusText}
       busy={busy}
       available={available}
+      error={error}
       onSelectSection={onSelectSection}
       onConnect={() => void session.connect()}
       onDisconnect={() => session.disconnect()}
       controls={controls}
       diagram={
         <DynamicModuleDiagram
-          connected
+          connected={connected}
           section={activeTab}
           oled={oledModel}
           rgb={rgbModel}

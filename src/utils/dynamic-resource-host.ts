@@ -277,29 +277,53 @@ export function createDynamicResourceHost({
   };
 }
 
+const subscribeNoop = () => () => {};
+const getUndefinedSnapshot = () => undefined;
+
 function useHostResource<T>(
-  resource: DynamicResource<T>,
-  ensureLoaded: () => void,
+  resource: DynamicResource<T> | undefined,
+  ensureLoaded: (() => void) | undefined,
 ) {
-  useSyncExternalStore(resource.subscribe, resource.getSnapshot);
+  useSyncExternalStore(
+    resource ? resource.subscribe : subscribeNoop,
+    resource ? resource.getSnapshot : getUndefinedSnapshot,
+  );
   useEffect(() => {
-    ensureLoaded();
+    ensureLoaded?.();
   }, [ensureLoaded]);
 }
 
-export function useScreenConfig(host: DynamicResourceHost): ScreenResource {
-  useHostResource(host.screen.resource, host.screen.ensureLoaded);
-  return host.screen;
+export function useScreenConfig(host: DynamicResourceHost): ScreenResource;
+export function useScreenConfig(
+  host: DynamicResourceHost | undefined,
+): ScreenResource | undefined;
+export function useScreenConfig(
+  host: DynamicResourceHost | undefined,
+): ScreenResource | undefined {
+  useHostResource(host?.screen.resource, host?.screen.ensureLoaded);
+  return host?.screen;
 }
 
-export function useKnobConfig(host: DynamicResourceHost): KnobResource {
-  useHostResource(host.knob.resource, host.knob.ensureLoaded);
-  return host.knob;
+export function useKnobConfig(host: DynamicResourceHost): KnobResource;
+export function useKnobConfig(
+  host: DynamicResourceHost | undefined,
+): KnobResource | undefined;
+export function useKnobConfig(
+  host: DynamicResourceHost | undefined,
+): KnobResource | undefined {
+  useHostResource(host?.knob.resource, host?.knob.ensureLoaded);
+  return host?.knob;
 }
 
-export function useRgbData(host: DynamicResourceHost): RgbResource {
-  useHostResource(host.rgb.resource, host.rgb.ensureLoaded);
-  return host.rgb;
+export function useRgbData(host: DynamicResourceHost): RgbResource;
+export function useRgbData(
+  host: DynamicResourceHost | undefined,
+): RgbResource | undefined;
+export function useRgbData(
+  host: DynamicResourceHost | undefined,
+): RgbResource | undefined {
+  useHostResource(host?.rgb.resource, host?.rgb.ensureLoaded);
+  return host?.rgb;
 }
 
 type HostEntry = {
