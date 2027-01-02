@@ -153,16 +153,16 @@ export const ItemRow = styled(SubmenuRow)<RowExtraProps>`
     !$selected
       ? 'transparent'
       : $muted
-        ? 'var(--bg_icon)'
+        ? 'var(--bg_icon-highlighted)'
         : 'var(--color_accent)'};
   color: ${({$selected, $muted}) =>
     !$selected
-      ? 'var(--color_label)'
+      ? 'var(--color_label-highlighted)'
       : $muted
         ? 'var(--color_icon-highlighted)'
         : 'var(--color_inside-accent)'};
   opacity: ${({$dragging, $muted, $selected}) =>
-    $dragging ? 0.45 : $muted && !$selected ? 0.62 : 1};
+    $dragging ? 0.45 : $muted && !$selected ? 0.78 : 1};
   ${({$dropEdge}) =>
     $dropEdge === 'before' &&
     'box-shadow: inset 0 3px 0 var(--color_accent);'}
@@ -173,7 +173,7 @@ export const ItemRow = styled(SubmenuRow)<RowExtraProps>`
 
 export const Grip = styled.span`
   flex: none;
-  opacity: 0.5;
+  opacity: 0.65;
   font-size: 13px;
   line-height: 1;
   letter-spacing: -0.15em;

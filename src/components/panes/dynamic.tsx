@@ -96,9 +96,7 @@ export function DynamicPane() {
     );
   }
 
-  let statusText = t(
-    'Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.',
-  );
+  let statusText = t('HW-75 Dynamic disconnected.');
   if (!available) {
     statusText = t('WebHID requires Chrome or Edge on localhost or HTTPS.');
   } else if (status === 'connecting') {

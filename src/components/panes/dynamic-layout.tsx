@@ -586,7 +586,7 @@ export function DynamicLayout({
           <Head>
             <TitleRow>
               <Title>{t(active.label)}</Title>
-              {activeSession ? (
+              {activeSession && (
                 <HeadButton type="button" onClick={onDisconnect}>
                   {busy
                     ? t('Stop and disconnect')
@@ -594,14 +594,6 @@ export function DynamicLayout({
                       ? t('Disconnect')
                       : t('Cancel')}
                 </HeadButton>
-              ) : (
-                <HeadPrimaryButton
-                  type="button"
-                  disabled={!available}
-                  onClick={onConnect}
-                >
-                  {t('Connect')}
-                </HeadPrimaryButton>
               )}
             </TitleRow>
             <StatusRow>
