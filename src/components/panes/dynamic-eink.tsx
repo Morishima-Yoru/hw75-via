@@ -1,8 +1,6 @@
-import {useEffect, useRef, useSyncExternalStore} from 'react';
+import {useSyncExternalStore} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {EinkJob} from 'src/utils/eink-job';
-import {saveEinkMemory} from 'src/utils/eink-memory';
-import type {DynamicDriver} from 'src/utils/zmkx';
 import {PrimaryAccentButton} from '../inputs/accent-button';
 import {AccentRange} from '../inputs/accent-range';
 import {AccentSlider} from '../inputs/accent-slider';
@@ -20,44 +18,15 @@ import {
 import {ErrorMessage} from './dynamic-ui';
 
 type Props = {
-  driver: DynamicDriver;
   job: EinkJob;
 };
 
-export function DynamicEinkFields({driver, job}: Props) {
+export function DynamicEinkFields({job}: Props) {
   const {t} = useTranslation();
   const snapshot = useSyncExternalStore(job.subscribe, job.getSnapshot);
   const {phase, source, options, frame, progress, ack, error} = snapshot;
   const reading = phase === 'reading';
   const uploading = phase === 'uploading';
-  const latest = useRef(snapshot);
-  latest.current = snapshot;
-
-  useEffect(() => {
-    if (phase !== 'ready' || !source) return;
-    const timer = window.setTimeout(() => {
-      saveEinkMemory(driver.device, {
-        source,
-        options,
-        ack,
-      });
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [driver.device, phase, source, options, ack]);
-
-  useEffect(
-    () => () => {
-      const current = latest.current;
-      if (current.source) {
-        saveEinkMemory(driver.device, {
-          source: current.source,
-          options: current.options,
-          ack: current.ack,
-        });
-      }
-    },
-    [driver.device],
-  );
 
   return (
     <>

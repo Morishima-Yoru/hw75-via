@@ -7,6 +7,10 @@ import {
   createEinkJob,
   EINK_DECODE_ERROR,
   type EinkJobSnapshot,
+  type EinkMemoryAdapter,
+  type EinkMemoryScheduler,
+  type EinkMemento,
+  type EinkRestore,
 } from '../src/utils/eink-job';
 import {loadImage, monochrome} from '../src/utils/eink-image';
 import {HEIGHT, WIDTH} from '../src/utils/hw75-constants';
@@ -25,6 +29,63 @@ function solidPixels(value: number) {
 
 function imageFile(name = 'cat.png') {
   return new File([new Uint8Array([1])], name, {type: 'image/png'});
+}
+
+type ScheduledTimeout = {
+  handle: number;
+  callback: () => void;
+  delayMs: number;
+  cleared: boolean;
+  fired: boolean;
+};
+
+function createFakeTimeoutScheduler() {
+  let nextHandle = 1;
+  const timers: ScheduledTimeout[] = [];
+  const scheduler: EinkMemoryScheduler = {
+    setTimeout(callback, delayMs) {
+      const handle = nextHandle++;
+      timers.push({handle, callback, delayMs, cleared: false, fired: false});
+      return handle;
+    },
+    clearTimeout(handle) {
+      const timer = timers.find((entry) => entry.handle === handle);
+      if (timer) timer.cleared = true;
+    },
+  };
+  const active = () =>
+    timers.filter((entry) => !entry.cleared && !entry.fired);
+  function tick() {
+    for (const timer of active()) {
+      timer.fired = true;
+      timer.callback();
+    }
+  }
+  return {scheduler, timers, active, tick};
+}
+
+function createFakeMemory(initial?: EinkRestore) {
+  const scheduler = createFakeTimeoutScheduler();
+  const saved: EinkMemento[] = [];
+  let loads = 0;
+  const memory: EinkMemoryAdapter = {
+    load() {
+      loads++;
+      return initial;
+    },
+    save(memento) {
+      saved.push(memento);
+    },
+    scheduler: scheduler.scheduler,
+  };
+  return {
+    memory,
+    saved,
+    scheduler,
+    get loads() {
+      return loads;
+    },
+  };
 }
 
 test('restore exposes a ready preview with stored source, options and ack', () => {
@@ -610,6 +671,391 @@ test('aborting mid-upload drops a late rejection', async () => {
     error: '',
   });
   expect(releases).toBe(1);
+});
+
+test('memory load restores the remembered source, options and ack', () => {
+  const pixels = solidPixels(210);
+  const fake = createFakeMemory({
+    source: {name: 'remembered.png', pixels},
+    options: {threshold: 90, invert: true, dither: true},
+    ack: 9,
+  });
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  expect(fake.loads).toBe(1);
+  expect(job.getSnapshot()).toEqual({
+    phase: 'ready',
+    source: {name: 'remembered.png', pixels},
+    options: {threshold: 90, invert: true, dither: true},
+    frame: monochrome(pixels, 90, true, true),
+    progress: undefined,
+    ack: 9,
+    error: '',
+  });
+});
+
+test('ready source debounces memory save through the scheduler', async () => {
+  const pixels = solidPixels(200);
+  const fake = createFakeMemory();
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  await job.chooseFile(imageFile('cat.png'));
+  expect(fake.saved).toEqual([]);
+  expect(fake.scheduler.active()).toHaveLength(1);
+  expect(fake.scheduler.active()[0].delayMs).toBe(180);
+  fake.scheduler.tick();
+  expect(fake.saved).toHaveLength(1);
+  expect(fake.saved[0]).toEqual({
+    source: {name: 'cat.png', pixels},
+    options: {threshold: 128, invert: false, dither: false},
+    ack: undefined,
+  });
+  expect(fake.scheduler.active()).toHaveLength(0);
+});
+
+test('rapid option changes coalesce into one debounced save', async () => {
+  const pixels = solidPixels(200);
+  const fake = createFakeMemory();
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  await job.chooseFile(imageFile('cat.png'));
+  job.setOptions({threshold: 90});
+  job.setOptions({invert: true});
+  job.setOptions({dither: true});
+  expect(fake.saved).toEqual([]);
+  expect(fake.scheduler.active()).toHaveLength(1);
+  expect(
+    fake.scheduler.timers.filter((timer) => timer.cleared),
+  ).toHaveLength(3);
+  fake.scheduler.tick();
+  expect(fake.saved).toHaveLength(1);
+  expect(fake.saved[0]).toEqual({
+    source: {name: 'cat.png', pixels},
+    options: {threshold: 90, invert: true, dither: true},
+    ack: undefined,
+  });
+});
+
+test('replacing the source cancels a pending save and persists the new file', async () => {
+  const firstPixels = solidPixels(200);
+  const secondPixels = solidPixels(40);
+  const reads: Array<(pixels: Uint8ClampedArray) => void> = [];
+  const fake = createFakeMemory();
+  const job = createEinkJob({
+    read: () =>
+      new Promise<Uint8ClampedArray>((resolve) => {
+        reads.push(resolve);
+      }),
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  const firstRead = job.chooseFile(imageFile('first.png'));
+  reads[0](firstPixels);
+  await firstRead;
+  expect(fake.scheduler.active()).toHaveLength(1);
+
+  const replacementRead = job.chooseFile(imageFile('second.png'));
+  expect(fake.scheduler.active()).toHaveLength(0);
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'reading',
+    source: undefined,
+  });
+  reads[1](secondPixels);
+  await replacementRead;
+  expect(fake.scheduler.active()).toHaveLength(1);
+  fake.scheduler.tick();
+  expect(fake.saved).toEqual([
+    {
+      source: {name: 'second.png', pixels: secondPixels},
+      options: {threshold: 128, invert: false, dither: false},
+      ack: undefined,
+    },
+  ]);
+});
+
+test('upload ack is persisted after the debounce and cleared on option edits', async () => {
+  const pixels = solidPixels(200);
+  const pending = deferred<number>();
+  const fake = createFakeMemory();
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: () => pending.promise,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  await job.chooseFile(imageFile('cat.png'));
+  const uploading = job.upload();
+  expect(fake.scheduler.active()).toHaveLength(0);
+  expect(fake.saved).toEqual([]);
+  pending.resolve(42);
+  await uploading;
+  expect(fake.scheduler.active()).toHaveLength(1);
+  fake.scheduler.tick();
+  expect(fake.saved).toEqual([
+    {
+      source: {name: 'cat.png', pixels},
+      options: {threshold: 128, invert: false, dither: false},
+      ack: 42,
+    },
+  ]);
+  job.setOptions({invert: true});
+  expect(job.getSnapshot().ack).toBeUndefined();
+  expect(fake.scheduler.active()).toHaveLength(1);
+  fake.scheduler.tick();
+  expect(fake.saved).toHaveLength(2);
+  expect(fake.saved[1]).toEqual({
+    source: {name: 'cat.png', pixels},
+    options: {threshold: 128, invert: true, dither: false},
+    ack: undefined,
+  });
+});
+
+test('dispose flushes the pending memento immediately and cancels the timer', async () => {
+  const pixels = solidPixels(200);
+  const fake = createFakeMemory();
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  await job.chooseFile(imageFile('cat.png'));
+  job.setOptions({threshold: 64});
+  expect(fake.saved).toEqual([]);
+  expect(fake.scheduler.active()).toHaveLength(1);
+
+  job.dispose();
+  expect(fake.scheduler.active()).toHaveLength(0);
+  expect(fake.saved).toEqual([
+    {
+      source: {name: 'cat.png', pixels},
+      options: {threshold: 64, invert: false, dither: false},
+      ack: undefined,
+    },
+  ]);
+
+  job.dispose();
+  fake.scheduler.tick();
+  job.setOptions({threshold: 10});
+  await job.chooseFile(imageFile('late.png'));
+  await job.upload();
+  expect(fake.saved).toHaveLength(1);
+});
+
+test('dispose during upload flushes the source and never saves the late ack', async () => {
+  const pixels = solidPixels(200);
+  const pending = deferred<number>();
+  const fake = createFakeMemory();
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: () => pending.promise,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  await job.chooseFile(imageFile('cat.png'));
+  job.setOptions({threshold: 64});
+  const uploading = job.upload();
+  expect(fake.scheduler.active()).toHaveLength(0);
+  expect(fake.saved).toEqual([]);
+
+  job.dispose();
+  expect(fake.scheduler.active()).toHaveLength(0);
+  expect(fake.saved).toEqual([
+    {
+      source: {name: 'cat.png', pixels},
+      options: {threshold: 64, invert: false, dither: false},
+      ack: undefined,
+    },
+  ]);
+
+  fake.scheduler.tick();
+  pending.resolve(88);
+  await uploading;
+  expect(fake.saved).toHaveLength(1);
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'ready',
+    progress: undefined,
+    ack: undefined,
+  });
+});
+
+test('no memory adapter keeps the job idle', () => {
+  const job = createEinkJob({
+    read: async () => solidPixels(0),
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+  });
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'idle',
+    source: undefined,
+    ack: undefined,
+  });
+});
+
+test('memory without a source restores options and stays idle', () => {
+  const fake = createFakeMemory({options: {threshold: 44, invert: true}});
+  const job = createEinkJob({
+    read: async () => solidPixels(0),
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'idle',
+    source: undefined,
+    frame: undefined,
+    options: {threshold: 44, invert: true, dither: false},
+    ack: undefined,
+  });
+  expect(fake.saved).toEqual([]);
+  expect(fake.scheduler.active()).toHaveLength(0);
+});
+
+test('does not save while reading or idle without a source', async () => {
+  const pixels = solidPixels(200);
+  const pending = deferred<Uint8ClampedArray>();
+  const fake = createFakeMemory();
+  const job = createEinkJob({
+    read: () => pending.promise,
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory: fake.memory,
+  });
+  job.setOptions({invert: true});
+  fake.scheduler.tick();
+  expect(fake.scheduler.active()).toHaveLength(0);
+  expect(fake.saved).toEqual([]);
+
+  const choosing = job.chooseFile(imageFile('cat.png'));
+  expect(job.getSnapshot().phase).toBe('reading');
+  expect(fake.scheduler.active()).toHaveLength(0);
+  fake.scheduler.tick();
+  expect(fake.saved).toEqual([]);
+
+  pending.resolve(pixels);
+  await choosing;
+  expect(fake.scheduler.active()).toHaveLength(1);
+  fake.scheduler.tick();
+  expect(fake.saved).toHaveLength(1);
+  expect(fake.saved[0].options.invert).toBe(true);
+});
+
+test('explicit restore takes precedence over memory load', () => {
+  const pixels = solidPixels(210);
+  const rememberedPixels = solidPixels(80);
+  const fake = createFakeMemory({
+    source: {name: 'remembered.png', pixels: rememberedPixels},
+    options: {threshold: 90, invert: false, dither: false},
+    ack: 9,
+  });
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    restore: {
+      source: {name: 'explicit.png', pixels},
+      options: {threshold: 200, invert: true, dither: false},
+      ack: 3,
+    },
+    memory: fake.memory,
+  });
+  expect(fake.loads).toBe(0);
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'ready',
+    source: {name: 'explicit.png', pixels},
+    options: {threshold: 200, invert: true, dither: false},
+    ack: 3,
+  });
+});
+
+test('explicit restore without a source does not fall back to memory', () => {
+  const rememberedPixels = solidPixels(80);
+  const fake = createFakeMemory({
+    source: {name: 'remembered.png', pixels: rememberedPixels},
+    options: {threshold: 90, invert: false, dither: false},
+    ack: 9,
+  });
+  const job = createEinkJob({
+    read: async () => solidPixels(0),
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    restore: {options: {threshold: 44}},
+    memory: fake.memory,
+  });
+  expect(fake.loads).toBe(0);
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'idle',
+    source: undefined,
+    frame: undefined,
+    options: {threshold: 44, invert: false, dither: false},
+    ack: undefined,
+  });
+});
+
+test('adapter save failures do not break the job', async () => {
+  const pixels = solidPixels(200);
+  const scheduler = createFakeTimeoutScheduler();
+  let attempts = 0;
+  const memory: EinkMemoryAdapter = {
+    load: () => undefined,
+    save: () => {
+      attempts++;
+      throw new Error('storage full');
+    },
+    scheduler: scheduler.scheduler,
+  };
+  const job = createEinkJob({
+    read: async () => pixels,
+    upload: async () => 5,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    memory,
+  });
+  await job.chooseFile(imageFile('cat.png'));
+  expect(() => scheduler.tick()).not.toThrow();
+  expect(attempts).toBe(1);
+  expect(job.getSnapshot()).toMatchObject({phase: 'ready', error: ''});
+
+  job.setOptions({invert: true});
+  expect(() => scheduler.tick()).not.toThrow();
+  expect(attempts).toBe(2);
+
+  await job.upload();
+  expect(() => scheduler.tick()).not.toThrow();
+  expect(attempts).toBe(3);
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'ready',
+    ack: 5,
+    error: '',
+  });
+
+  expect(() => job.dispose()).not.toThrow();
+  expect(attempts).toBe(4);
 });
 
 test('disposing mid-upload releases activity immediately and drops late results', async () => {
