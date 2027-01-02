@@ -15,12 +15,15 @@ import {
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
 import {
-  createDynamicSession,
-  createWebHidPort,
+  DYNAMIC_SECTION_KEYS,
   dynamicTabs,
   resolveDynamicTab,
-  type DynamicSession,
   type DynamicTab,
+} from 'src/utils/dynamic-sections';
+import {
+  createDynamicSession,
+  createWebHidPort,
+  type DynamicSession,
 } from 'src/utils/dynamic-session';
 import {
   buildOledModel,
@@ -46,15 +49,6 @@ import {DynamicModuleDiagram} from './dynamic-module-diagram';
 import {DynamicRgbFields} from './dynamic-rgb';
 import {DynamicScreenFields} from './dynamic-screen';
 import {DynamicSettingsFields} from './dynamic-settings';
-
-const ALL_SECTIONS: readonly DynamicTab[] = [
-  'eink',
-  'rgb',
-  'knob',
-  'screen',
-  'settings',
-  'device',
-];
 
 const EMPTY_EINK_SNAPSHOT: EinkJobSnapshot = {
   phase: 'idle',
@@ -257,7 +251,8 @@ function DynamicWorkspace({
     [screenValue, knobValue, selectedLayerId],
   );
 
-  const tabs = connected && driver ? dynamicTabs(driver) : ALL_SECTIONS;
+  const tabs =
+    connected && driver ? dynamicTabs(driver) : DYNAMIC_SECTION_KEYS;
   const activeTab =
     connected && driver
       ? resolveDynamicTab(tabs, activeSection)
