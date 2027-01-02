@@ -6,6 +6,7 @@ import {
   type ResourceLoader,
 } from './dynamic-resource';
 import {applyKnobPrefUpdate, mergeKnobPrefUpdate} from './knob-domain';
+import {createKnobControl, type KnobControl} from './knob-control';
 import {
   applyRgbIndicatorToData,
   applyRgbStatePatch,
@@ -16,6 +17,7 @@ import {
   type RgbData,
   type RgbStatePatch,
 } from './rgb-domain';
+import {createScreenControl, type ScreenControl} from './screen-control';
 import {createScreenSync, type ScreenSyncOptions} from './screen-sync';
 import type {
   DynamicDriver,
@@ -39,10 +41,12 @@ export type HostResource<T> = {
 
 export type ScreenResource = HostResource<ScreenConfig> & {
   readonly updates: WriteQueue<ScreenConfigUpdate, ScreenConfig>;
+  readonly control: ScreenControl;
 };
 
 export type KnobResource = HostResource<KnobConfig> & {
   readonly prefUpdates: WriteQueue<KnobPrefUpdate, KnobPref>;
+  readonly control: KnobControl;
 };
 
 export type RgbResource = HostResource<RgbData> & {
@@ -129,6 +133,15 @@ export function createDynamicResourceHost({
     clearError: true,
     errorMessage: 'Cannot update screen settings.',
   });
+  const screenControl = createScreenControl({
+    resource: screenBase.resource,
+    updates: screenUpdates,
+    screen: {
+      setConfig: (update) => driver.screen.setConfig(update),
+      setVuStyle: (id, program) => driver.screen.setVuStyle(id, program),
+    },
+    hasPages: caps.screenPages,
+  });
   const screenRefresh =
     hasScreen && !hostSignal.aborted
       ? createScreenSync({
@@ -165,6 +178,14 @@ export function createDynamicResourceHost({
     optimistic: (config, patch) => applyKnobPrefUpdate(config, patch),
     confirmed: (config, updated) => mergeKnobPrefUpdate(config, updated),
     errorMessage: 'Cannot update knob preferences.',
+  });
+  const knobControl = createKnobControl({
+    resource: knobBase.resource,
+    prefUpdates: knobPrefUpdates,
+    knob: {
+      setLayout: (layout) => driver.knob.setLayout(layout),
+    },
+    hasLayout: caps.knobLayout,
   });
 
   const rgbBase = bindResource<RgbData>({
@@ -237,10 +258,12 @@ export function createDynamicResourceHost({
   const screen: ScreenResource = {
     ...screenBase,
     updates: screenUpdates,
+    control: screenControl,
   };
   const knob: KnobResource = {
     ...knobBase,
     prefUpdates: knobPrefUpdates,
+    control: knobControl,
   };
   const rgb: RgbResource = {
     ...rgbBase,
@@ -313,6 +336,36 @@ export function useKnobConfig(
 ): KnobResource | undefined {
   useHostResource(host?.knob.resource, host?.knob.ensureLoaded);
   return host?.knob;
+}
+
+export function useScreenControl(host: DynamicResourceHost): ScreenControl;
+export function useScreenControl(
+  host: DynamicResourceHost | undefined,
+): ScreenControl | undefined;
+export function useScreenControl(
+  host: DynamicResourceHost | undefined,
+): ScreenControl | undefined {
+  const control = host?.screen.control;
+  useSyncExternalStore(
+    control ? control.subscribe : subscribeNoop,
+    control ? control.getSnapshot : getUndefinedSnapshot,
+  );
+  return control;
+}
+
+export function useKnobControl(host: DynamicResourceHost): KnobControl;
+export function useKnobControl(
+  host: DynamicResourceHost | undefined,
+): KnobControl | undefined;
+export function useKnobControl(
+  host: DynamicResourceHost | undefined,
+): KnobControl | undefined {
+  const control = host?.knob.control;
+  useSyncExternalStore(
+    control ? control.subscribe : subscribeNoop,
+    control ? control.getSnapshot : getUndefinedSnapshot,
+  );
+  return control;
 }
 
 export function useRgbData(host: DynamicResourceHost): RgbResource;

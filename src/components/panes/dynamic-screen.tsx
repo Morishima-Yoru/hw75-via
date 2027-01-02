@@ -1,20 +1,18 @@
 import {useTranslation} from 'react-i18next';
 import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
-import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useScreenConfig,
+  useScreenControl,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
 import {resourceView} from 'src/utils/resource-view';
 import {
   MIN_ENABLED_SCREEN_PAGES,
   PAGE_VU,
-  isScreenPageLayoutValid,
-  packScreenPages,
   screenPageLabel,
 } from 'src/utils/screen-pages';
 import {screenView} from 'src/utils/screen-view';
-import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
+import {VU_STYLES} from 'src/utils/vu-styles';
 import type {DynamicDriver, ScreenPage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
@@ -40,15 +38,7 @@ export function DynamicScreenFields({driver, host}: Props) {
   const {t} = useTranslation();
   const caps = dynamicCapabilities(driver);
   const {resource, updates} = useScreenConfig(host);
-  const styleOperation = useDynamicOperation(resource, {
-    queue: updates,
-    errorMessage: 'Cannot apply VU style.',
-  });
-  const layoutOperation = useDynamicOperation(resource, {
-    queue: updates,
-    errorMessage: 'Cannot update screen pages.',
-    clearError: true,
-  });
+  const control = useScreenControl(host);
   const view = resourceView(resource);
 
   if (view.phase !== 'ready') {
@@ -63,7 +53,7 @@ export function DynamicScreenFields({driver, host}: Props) {
 
   const config = view.value;
   const hasPages = caps.screenPages;
-  const canManage = hasPages && !layoutOperation.busy;
+  const canManage = hasPages && !control.layoutBusy;
   const supportsVuStyle = caps.screenVuStyle;
   const {
     enabledPages,
@@ -73,28 +63,6 @@ export function DynamicScreenFields({driver, host}: Props) {
     heatHalfLifeMs,
     wpmWindowS,
   } = screenView(config);
-
-  async function applyVuStyle(id: number) {
-    const next = findVuStyle(id);
-    if (!next) return;
-    await styleOperation.run(
-      () => driver.screen.setVuStyle(next.id, next.program),
-      {
-        apply: (value) => (value ? {...value, vuStyleId: next.id} : value),
-      },
-    );
-  }
-
-  async function applyLayout(
-    nextEnabled: ScreenPage[],
-    nextDisabled: ScreenPage[],
-  ) {
-    if (!hasPages) return;
-    if (!isScreenPageLayoutValid(nextEnabled)) return;
-    await layoutOperation.run(() =>
-      driver.screen.setConfig(packScreenPages(nextEnabled, nextDisabled)),
-    );
-  }
 
   const styleOptions = VU_STYLES.map((style) => ({
     value: style.id,
@@ -141,7 +109,7 @@ export function DynamicScreenFields({driver, host}: Props) {
           emptyDisabled: t('All pages enabled'),
         }}
         onCommit={(nextEnabled, nextDisabled) => {
-          void applyLayout(nextEnabled, nextDisabled);
+          void control.applyLayout(nextEnabled, nextDisabled);
         }}
         renderEnabled={(page, state) => renderPage(page, state, true)}
         renderDisabled={(page, state) => renderPage(page, state, false)}
@@ -153,10 +121,10 @@ export function DynamicScreenFields({driver, host}: Props) {
           {supportsVuStyle && (
             <Field label={t('VU Style')}>
               <NumericSelect
-                disabled={styleOperation.busy}
+                disabled={control.vuStyleBusy}
                 options={styleOptions}
                 value={selectedStyle.id}
-                onChange={(style) => void applyVuStyle(style)}
+                onChange={(style) => void control.applyVuStyle(style)}
               />
             </Field>
           )}
@@ -180,7 +148,7 @@ export function DynamicScreenFields({driver, host}: Props) {
               onChange={(wpmWindowS) => updates.queue({wpmWindowS})}
             />
           </Field>
-          {styleOperation.busy && (
+          {control.vuStyleBusy && (
             <HintText>{t('Applying VU style…')}</HintText>
           )}
         </div>

@@ -12,6 +12,7 @@ import type {
   DynamicDriver,
   DynamicFeature,
   KnobConfig,
+  KnobLayout,
   KnobPref,
   KnobPrefUpdate,
   RgbCommand,
@@ -65,8 +66,10 @@ type FakeOptions = {
   features?: DynamicFeature[];
   screenGetConfig?: () => Promise<ScreenConfig>;
   screenSetConfig?: (update: ScreenConfigUpdate) => Promise<ScreenConfig>;
+  screenSetVuStyle?: (id: number, program: Uint8Array) => Promise<number>;
   knobGetConfig?: () => Promise<KnobConfig>;
   knobUpdatePref?: (pref: KnobPrefUpdate) => Promise<KnobPref>;
+  knobSetLayout?: (layout: KnobLayout) => Promise<KnobConfig>;
   rgbGetState?: () => Promise<RgbState>;
   rgbSetState?: (state: RgbState) => Promise<RgbState>;
   rgbControl?: (command: RgbCommand) => Promise<RgbState>;
@@ -78,8 +81,10 @@ function createFakeDriver({
   features = ['screen', 'knob', 'rgb', 'rgbIndicator'],
   screenGetConfig,
   screenSetConfig,
+  screenSetVuStyle,
   knobGetConfig,
   knobUpdatePref,
+  knobSetLayout,
   rgbGetState,
   rgbSetState,
   rgbControl,
@@ -90,8 +95,10 @@ function createFakeDriver({
   const calls = {
     screenGet: 0,
     screenSet: [] as ScreenConfigUpdate[],
+    screenVuStyle: [] as Array<{id: number; program: Uint8Array}>,
     knobGet: 0,
     knobUpdate: [] as KnobPrefUpdate[],
+    knobLayout: [] as KnobLayout[],
     rgbGetState: 0,
     rgbSetState: [] as RgbState[],
     rgbControl: [] as RgbCommand[],
@@ -113,6 +120,12 @@ function createFakeDriver({
           ? screenSetConfig(update)
           : Promise.resolve({...screenConfig(), ...update});
       },
+      setVuStyle: (id: number, program: Uint8Array) => {
+        calls.screenVuStyle.push({id, program});
+        return screenSetVuStyle
+          ? screenSetVuStyle(id, program)
+          : Promise.resolve(id);
+      },
     },
     knob: {
       getConfig: async () => {
@@ -129,6 +142,12 @@ function createFakeDriver({
               active: pref.active,
               ...pref,
             });
+      },
+      setLayout: (layout: KnobLayout) => {
+        calls.knobLayout.push(layout);
+        return knobSetLayout
+          ? knobSetLayout(layout)
+          : Promise.resolve(knobConfig());
       },
     },
     rgb: {
@@ -1192,4 +1211,109 @@ test('refresh failures stay non-intrusive and keep the resource error unchanged'
   expect(host.screen.resource.value?.longPressMs).toBe(700);
 
   host.dispose();
+});
+
+test('host exposes stable screen and knob structural controls bound to their resources', async () => {
+  const {driver, calls} = createFakeDriver({
+    features: ['screen', 'screenPages', 'knob', 'knobLayout'],
+  });
+  const host = createHost(driver);
+  host.screen.ensureLoaded();
+  host.knob.ensureLoaded();
+  await sleep(0);
+
+  expect(host.screen.control).toBe(host.screen.control);
+  expect(host.knob.control).toBe(host.knob.control);
+
+  expect(await host.screen.control.applyVuStyle(2)).toBe(2);
+  expect(calls.screenVuStyle).toHaveLength(1);
+  expect(calls.screenVuStyle[0].id).toBe(2);
+  expect(host.screen.resource.value?.vuStyleId).toBe(2);
+  expect(host.screen.control.vuStyleBusy).toBe(false);
+
+  host.screen.updates.queue({longPressMs: 750});
+  expect(calls.screenSet).toEqual([]);
+  expect(
+    await host.screen.control.applyLayout([0, 2], [1]),
+  ).toEqual(screenConfig({pageOrder: [0, 2, 1], pageDisabled: [1]}));
+  expect(calls.screenSet).toEqual([
+    {longPressMs: 750},
+    {pageOrder: [0, 2, 1], pageDisabled: [1]},
+  ]);
+
+  host.knob.prefUpdates.queue({layerId: 0, active: true, ppr: 36});
+  expect(calls.knobUpdate).toEqual([]);
+  expect(
+    await host.knob.control.applyLayout(
+      [{layerId: 0, active: true, mode: 2, ppr: 24}],
+      [{layerId: 1, active: true, mode: 2, ppr: 24, disabled: true}],
+    ),
+  ).toEqual(knobConfig());
+  expect(calls.knobUpdate).toEqual([{layerId: 0, active: true, ppr: 36}]);
+  expect(calls.knobLayout).toEqual([{order: [0, 1], disabled: [1]}]);
+  expect(host.knob.control.layoutBusy).toBe(false);
+  host.dispose();
+});
+
+test('host structural controls remain busy across subscriber churn and reset on reconnect', async () => {
+  const styleRequest = deferred<number>();
+  const {driver, calls} = createFakeDriver({
+    screenSetVuStyle: () => styleRequest.promise,
+  });
+  const host = createHost(driver);
+  host.screen.ensureLoaded();
+  await sleep(0);
+
+  const running = host.screen.control.applyVuStyle(3);
+  expect(host.screen.control.vuStyleBusy).toBe(true);
+  const unsubscribe = host.screen.resource.subscribe(() => {});
+  unsubscribe();
+  expect(host.screen.control.vuStyleBusy).toBe(true);
+
+  styleRequest.resolve(3);
+  expect(await running).toBe(3);
+  expect(calls.screenVuStyle.map((call) => call.id)).toEqual([3]);
+  expect(host.screen.control.vuStyleBusy).toBe(false);
+  expect(host.screen.resource.value?.vuStyleId).toBe(3);
+  host.dispose();
+
+  const second = createFakeDriver();
+  const secondHost = createHost(second.driver);
+  expect(secondHost.screen.control).not.toBe(host.screen.control);
+  expect(secondHost.knob.control).not.toBe(host.knob.control);
+  expect(secondHost.screen.resource.value).toBeUndefined();
+  expect(secondHost.screen.control.vuStyleBusy).toBe(false);
+  secondHost.dispose();
+});
+
+test('host structural controls respect capability gates and route errors through the resource', async () => {
+  const {driver, calls} = createFakeDriver({features: ['screen', 'knob']});
+  const host = createHost(driver);
+
+  expect(await host.screen.control.applyLayout([0, 2], [1])).toBeUndefined();
+  expect(calls.screenSet).toEqual([]);
+  expect(
+    await host.knob.control.applyLayout(
+      [{layerId: 0, active: true}],
+      [{layerId: 1, active: true, disabled: true}],
+    ),
+  ).toBeUndefined();
+  expect(calls.knobLayout).toEqual([]);
+  host.dispose();
+
+  const failing = createFakeDriver({
+    features: ['screen', 'screenPages'],
+    screenSetConfig: async () => {
+      throw new Error('layout rejected');
+    },
+  });
+  const failingHost = createHost(failing.driver);
+  failingHost.screen.ensureLoaded();
+  await sleep(0);
+
+  expect(
+    await failingHost.screen.control.applyLayout([0, 2], [1]),
+  ).toBeUndefined();
+  expect(failingHost.screen.resource.error).toBe('layout rejected');
+  failingHost.dispose();
 });
