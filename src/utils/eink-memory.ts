@@ -1,4 +1,11 @@
 import {
+  defaultDeviceStorage,
+  deviceStorageKey,
+  deviceStorageName,
+  type DeviceIdentity,
+  type RemovableDeviceStorage,
+} from './device-storage';
+import {
   EINK_DEFAULT_OPTIONS,
   type EinkOptions,
   type EinkSource,
@@ -10,11 +17,7 @@ export const EINK_STORAGE_PREFIX = 'hw75-dynamic:eink';
 export const EINK_LEGACY_PREFIX = 'hw75-dynamic-prototype:eink';
 export const EINK_LEGACY_GLOBAL_KEY = EINK_LEGACY_PREFIX;
 
-export type EinkDeviceIdentity = {
-  readonly productName?: string;
-  readonly vendorId: number;
-  readonly productId: number;
-};
+export type EinkDeviceIdentity = DeviceIdentity;
 
 export type EinkMemory = {
   readonly deviceName: string;
@@ -30,30 +33,14 @@ export type EinkMemorySave = {
   readonly ack?: number;
 };
 
-export type EinkStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-function defaultStorage(): EinkStorage | undefined {
-  if (typeof window === 'undefined') return undefined;
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-function hex4(value: number) {
-  return (value & 0xffff).toString(16).padStart(4, '0');
-}
+export type EinkStorage = RemovableDeviceStorage;
 
 export function einkDeviceName(identity: EinkDeviceIdentity) {
-  const name = identity.productName?.trim();
-  return name || `Device ${hex4(identity.vendorId)}:${hex4(identity.productId)}`;
+  return deviceStorageName(identity);
 }
 
 export function einkStorageKey(identity: EinkDeviceIdentity) {
-  return `${EINK_STORAGE_PREFIX}:${hex4(identity.vendorId)}:${hex4(
-    identity.productId,
-  )}:${encodeURIComponent(einkDeviceName(identity))}`;
+  return deviceStorageKey(EINK_STORAGE_PREFIX, identity);
 }
 
 function bytesToBase64(bytes: Uint8Array | Uint8ClampedArray) {
@@ -158,7 +145,7 @@ function serializeMemory(deviceName: string, memory: Omit<EinkMemory, 'deviceNam
 
 export function loadEinkMemory(
   identity: EinkDeviceIdentity,
-  storage: EinkStorage | undefined = defaultStorage(),
+  storage: EinkStorage | undefined = defaultDeviceStorage(),
 ): EinkMemory | undefined {
   if (!storage) return undefined;
   const deviceName = einkDeviceName(identity);
@@ -196,7 +183,7 @@ export function loadEinkMemory(
 export function saveEinkMemory(
   identity: EinkDeviceIdentity,
   memory: EinkMemorySave,
-  storage: EinkStorage | undefined = defaultStorage(),
+  storage: EinkStorage | undefined = defaultDeviceStorage(),
 ) {
   if (!storage) return false;
   if (memory.source.pixels.length !== WIDTH * HEIGHT * 4) return false;

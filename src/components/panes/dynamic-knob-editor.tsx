@@ -20,11 +20,10 @@ import {
   revertKnobLayerName,
   type KnobLayerNameDraft,
 } from 'src/utils/knob-naming';
-import type {KnobMode, KnobPref, KnobPrefUpdate} from 'src/utils/zmkx';
+import type {KnobPref, KnobPrefUpdate} from 'src/utils/zmkx';
 import {KNOB_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentButton} from '../inputs/accent-button';
 import {AccentRange} from '../inputs/accent-range';
-import {AccentSelect} from '../inputs/accent-select';
 import {AccentSlider} from '../inputs/accent-slider';
 import {
   Field,
@@ -33,9 +32,11 @@ import {
   ItemName,
   ItemRow,
   NameInput,
+  NumericSelect,
 } from './dynamic-fields-ui';
 import {IconPickerModal} from './dynamic-knob-picker';
 import type {SplitListDragProps} from './dynamic-split-list';
+import {Notice} from './dynamic-ui';
 
 const NameError = styled.span`
   color: var(--color_error, #d15e5e);
@@ -147,6 +148,11 @@ export function KnobPrefsEditor({
 
   return (
     <>
+      {!pref.active && (
+        <Notice role="status">
+          {t('Editing this function turns Customize on.')}
+        </Notice>
+      )}
       <Field label={t('Name')}>
         <NameInput
           type="text"
@@ -186,19 +192,11 @@ export function KnobPrefsEditor({
         />
       </Field>
       <Field label={t('Mode')}>
-        <AccentSelect
-          isDisabled={disabled}
+        <NumericSelect
+          disabled={disabled}
           options={modeOptions}
-          value={modeOptions.find((item) => item.value === mode) ?? null}
-          onChange={(option: any) => {
-            if (option) {
-              onQueue(
-                knobPrefEditPatch(pref, {
-                  mode: Number(option.value) as KnobMode,
-                }),
-              );
-            }
-          }}
+          value={mode}
+          onChange={(mode) => onQueue(knobPrefEditPatch(pref, {mode}))}
         />
       </Field>
       <Field label={t('Key Up')}>

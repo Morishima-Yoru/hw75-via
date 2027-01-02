@@ -20,13 +20,17 @@ import {
   toPickerColor,
 } from 'src/utils/rgb-domain';
 import {loadRgbSpeed, saveRgbSpeed} from 'src/utils/rgb-speed-memory';
-import type {DynamicDriver, RgbColor, RgbEffect} from 'src/utils/zmkx';
+import type {DynamicDriver, RgbColor} from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
-import {AccentSelect} from '../inputs/accent-select';
 import {AccentSlider} from '../inputs/accent-slider';
 import {ColorPicker} from '../inputs/color-picker';
-import {DynamicResourcePhase, Field, GroupHeading} from './dynamic-fields-ui';
+import {
+  DynamicResourcePhase,
+  Field,
+  GroupHeading,
+  NumericSelect,
+} from './dynamic-fields-ui';
 import {ErrorMessage, SmallButton} from './dynamic-ui';
 
 type Props = {
@@ -38,31 +42,6 @@ const PickerDisabled = styled.div<{$disabled: boolean}>`
   opacity: ${({$disabled}) => ($disabled ? 0.45 : 1)};
   pointer-events: ${({$disabled}) => ($disabled ? 'none' : 'auto')};
 `;
-
-type RgbEffectSelectProps = {
-  disabled: boolean;
-  options: readonly {value: RgbEffect; label: string}[];
-  value: RgbEffect | undefined;
-  onChange: (effect: RgbEffect) => void;
-};
-
-function RgbEffectSelect({
-  disabled,
-  options,
-  value,
-  onChange,
-}: RgbEffectSelectProps) {
-  return (
-    <AccentSelect
-      isDisabled={disabled}
-      options={options}
-      value={options.find((item) => item.value === value) ?? null}
-      onChange={(option: any) => {
-        if (option) onChange(Number(option.value) as RgbEffect);
-      }}
-    />
-  );
-}
 
 export function DynamicRgbFields({driver, host}: Props) {
   const {t} = useTranslation();
@@ -129,7 +108,7 @@ export function DynamicRgbFields({driver, host}: Props) {
       {fullControl ? (
         <>
           <Field label={t('Effect')}>
-            <RgbEffectSelect
+            <NumericSelect
               disabled={!rgbOn}
               options={effectOptions}
               value={effect}
@@ -257,7 +236,7 @@ export function DynamicRgbFields({driver, host}: Props) {
           </Field>
           {hasIndicatorEffect && (
             <Field label={t('Effect')}>
-              <RgbEffectSelect
+              <NumericSelect
                 disabled={!indicatorOn}
                 options={effectOptions}
                 value={indicatorView.effect}

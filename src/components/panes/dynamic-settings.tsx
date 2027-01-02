@@ -6,14 +6,14 @@ import {
 } from 'src/utils/dynamic-resource-host';
 import {resourceView} from 'src/utils/resource-view';
 import {SCREEN_LANGUAGE_METADATA, screenView} from 'src/utils/screen-view';
-import type {DynamicDriver, ScreenLanguage} from 'src/utils/zmkx';
+import type {DynamicDriver} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
-import {AccentSelect} from '../inputs/accent-select';
 import {
   DynamicResourcePhase,
   Field,
   GroupHeading,
+  NumericSelect,
 } from './dynamic-fields-ui';
 import {ErrorMessage} from './dynamic-ui';
 
@@ -51,22 +51,10 @@ export function DynamicSettingsFields({driver, host}: Props) {
       <GroupHeading>{t('OLED')}</GroupHeading>
       {supportsLanguage && (
         <Field label={t('Language')}>
-          <AccentSelect
+          <NumericSelect
             options={languageOptions}
-            value={
-              languageOptions.find((option) => option.value === language) ??
-              null
-            }
-            onChange={(option: any) => {
-              if (option) {
-                updates.queue(
-                  {
-                    language: Number(option.value) as ScreenLanguage,
-                  },
-                  true,
-                );
-              }
-            }}
+            value={language}
+            onChange={(language) => updates.queue({language}, true)}
           />
         </Field>
       )}

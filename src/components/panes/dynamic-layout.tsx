@@ -25,10 +25,10 @@ import {
   DYNAMIC_DEFAULT_SPLIT_RATIO,
   DYNAMIC_MAX_CONTROLS_WIDTH,
   DYNAMIC_MIN_CONTROLS_WIDTH,
-  DYNAMIC_MIN_STAGE_WIDTH,
   clampControlsWidth,
   defaultControlsWidth,
   loadControlsWidth,
+  maxControlsWidthFor,
   saveControlsWidth,
 } from 'src/utils/dynamic-layout-prefs';
 import type {DynamicTab} from 'src/utils/dynamic-session';
@@ -424,15 +424,19 @@ const EmptyText = styled.p`
   opacity: 0.7;
 `;
 
+export type DynamicStatus = {
+  readonly connected: boolean;
+  readonly activeSession: boolean;
+  readonly statusText: string;
+  readonly busy: boolean;
+  readonly available: boolean;
+  readonly error?: string;
+};
+
 type Props = {
   sections: readonly DynamicTab[];
   activeSection: DynamicTab;
-  connected: boolean;
-  activeSession: boolean;
-  statusText: string;
-  busy: boolean;
-  available: boolean;
-  error?: string;
+  status: DynamicStatus;
   onSelectSection: (section: DynamicTab) => void;
   onConnect: () => void;
   onDisconnect: () => void;
@@ -443,12 +447,7 @@ type Props = {
 export function DynamicLayout({
   sections,
   activeSection,
-  connected,
-  activeSession,
-  statusText,
-  busy,
-  available,
-  error,
+  status,
   onSelectSection,
   onConnect,
   onDisconnect,
@@ -456,6 +455,8 @@ export function DynamicLayout({
   diagram,
 }: Props) {
   const {t} = useTranslation();
+  const {connected, activeSession, statusText, busy, available, error} =
+    status;
   const [preferredWidth, setPreferredWidth] = useState<number | null>(() =>
     loadControlsWidth(),
   );
@@ -488,16 +489,7 @@ export function DynamicLayout({
         ? defaultControlsWidth(splitWidth)
         : clampControlsWidth(preferredWidth, splitWidth)
       : null;
-  const maxControlsWidth =
-    splitWidth > 0
-      ? Math.max(
-          DYNAMIC_MIN_CONTROLS_WIDTH,
-          Math.min(
-            DYNAMIC_MAX_CONTROLS_WIDTH,
-            splitWidth - DYNAMIC_MIN_STAGE_WIDTH,
-          ),
-        )
-      : DYNAMIC_MAX_CONTROLS_WIDTH;
+  const maxControlsWidth = maxControlsWidthFor(splitWidth);
 
   function applyWidth(next: number, width?: number) {
     const resolvedWidth =

@@ -18,7 +18,6 @@ import {findVuStyle, VU_STYLES} from 'src/utils/vu-styles';
 import type {DynamicDriver, ScreenPage} from 'src/utils/zmkx';
 import {SCREEN_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
-import {AccentSelect} from '../inputs/accent-select';
 import {
   DynamicResourcePhase,
   Field,
@@ -27,6 +26,7 @@ import {
   HintText,
   ItemName,
   ItemRow,
+  NumericSelect,
 } from './dynamic-fields-ui';
 import {SplitList, type SplitListItemState} from './dynamic-split-list';
 import {ErrorMessage} from './dynamic-ui';
@@ -147,22 +147,16 @@ export function DynamicScreenFields({driver, host}: Props) {
         renderDisabled={(page, state) => renderPage(page, state, false)}
       />
       <HintText>{t('Drag to reorder · click to preview.')}</HintText>
-      {currentPage === PAGE_VU && (
+      {enabledPages.includes(PAGE_VU) && (
         <div>
           <GroupHeading>{t('VU Meter')}</GroupHeading>
           {supportsVuStyle && (
             <Field label={t('VU Style')}>
-              <AccentSelect
-                isDisabled={styleOperation.busy}
+              <NumericSelect
+                disabled={styleOperation.busy}
                 options={styleOptions}
-                value={
-                  styleOptions.find(
-                    (option) => option.value === selectedStyle.id,
-                  ) ?? null
-                }
-                onChange={(option: any) => {
-                  if (option) void applyVuStyle(Number(option.value));
-                }}
+                value={selectedStyle.id}
+                onChange={(style) => void applyVuStyle(style)}
               />
             </Field>
           )}

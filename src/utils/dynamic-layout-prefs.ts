@@ -1,19 +1,15 @@
+import {
+  defaultDeviceStorage,
+  type DeviceStorage,
+} from './device-storage';
+
 export const DYNAMIC_DEFAULT_SPLIT_RATIO = 0.52;
 export const DYNAMIC_MIN_CONTROLS_WIDTH = 340;
 export const DYNAMIC_MAX_CONTROLS_WIDTH = 992;
 export const DYNAMIC_MIN_STAGE_WIDTH = 340;
 export const DYNAMIC_SPLIT_WIDTH_KEY = 'hw75-dynamic:split-width';
 
-export type LayoutPrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;
-
-function defaultStorage(): LayoutPrefsStorage | undefined {
-  if (typeof window === 'undefined') return undefined;
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
+export type LayoutPrefsStorage = DeviceStorage;
 
 function clampStoredWidth(value: number) {
   return Math.min(
@@ -22,16 +18,20 @@ function clampStoredWidth(value: number) {
   );
 }
 
-export function clampControlsWidth(value: number, containerWidth: number) {
-  if (!Number.isFinite(value)) return DYNAMIC_MIN_CONTROLS_WIDTH;
+export function maxControlsWidthFor(containerWidth: number) {
   const maxAvailable =
     containerWidth > 0
       ? containerWidth - DYNAMIC_MIN_STAGE_WIDTH
       : DYNAMIC_MAX_CONTROLS_WIDTH;
-  const max = Math.max(
+  return Math.max(
     DYNAMIC_MIN_CONTROLS_WIDTH,
     Math.min(DYNAMIC_MAX_CONTROLS_WIDTH, maxAvailable),
   );
+}
+
+export function clampControlsWidth(value: number, containerWidth: number) {
+  if (!Number.isFinite(value)) return DYNAMIC_MIN_CONTROLS_WIDTH;
+  const max = maxControlsWidthFor(containerWidth);
   return Math.min(max, Math.max(DYNAMIC_MIN_CONTROLS_WIDTH, value));
 }
 
@@ -43,7 +43,7 @@ export function defaultControlsWidth(containerWidth: number) {
 }
 
 export function loadControlsWidth(
-  storage: LayoutPrefsStorage | undefined = defaultStorage(),
+  storage: LayoutPrefsStorage | undefined = defaultDeviceStorage(),
 ): number | null {
   if (!storage) return null;
   try {
@@ -59,7 +59,7 @@ export function loadControlsWidth(
 
 export function saveControlsWidth(
   width: number,
-  storage: LayoutPrefsStorage | undefined = defaultStorage(),
+  storage: LayoutPrefsStorage | undefined = defaultDeviceStorage(),
 ): void {
   if (!Number.isFinite(width) || !storage) return;
   try {

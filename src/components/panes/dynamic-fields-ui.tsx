@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import type {ResourceView} from 'src/utils/resource-view';
+import {AccentSelect} from '../inputs/accent-select';
 import TextInput from '../inputs/text-input';
 import {ControlRow, Detail, Label, SubmenuRow} from './grid';
 import {ErrorMessage} from './dynamic-ui';
@@ -48,6 +49,31 @@ export function Field(props: {label: string; children: ReactNode}) {
       <FieldLabel>{props.label}</FieldLabel>
       <FieldDetail>{props.children}</FieldDetail>
     </FieldRow>
+  );
+}
+
+type NumericSelectProps<T extends number> = {
+  disabled?: boolean;
+  options: readonly {value: T; label: string}[];
+  value: T | undefined;
+  onChange: (value: T) => void;
+};
+
+export function NumericSelect<T extends number>({
+  disabled = false,
+  options,
+  value,
+  onChange,
+}: NumericSelectProps<T>) {
+  return (
+    <AccentSelect
+      isDisabled={disabled}
+      options={options}
+      value={options.find((option) => option.value === value) ?? null}
+      onChange={(option: any) => {
+        if (option) onChange(Number(option.value) as T);
+      }}
+    />
   );
 }
 

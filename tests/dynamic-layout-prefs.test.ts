@@ -7,6 +7,7 @@ import {
   clampControlsWidth,
   defaultControlsWidth,
   loadControlsWidth,
+  maxControlsWidthFor,
   saveControlsWidth,
   type LayoutPrefsStorage,
 } from '../src/utils/dynamic-layout-prefs';
@@ -66,6 +67,10 @@ test('keeps widths readable and the diagram pane usable', () => {
   expect(clampControlsWidth(900, 1000)).toBe(660);
   expect(clampControlsWidth(100, 1000)).toBe(DYNAMIC_MIN_CONTROLS_WIDTH);
   expect(clampControlsWidth(664, 0)).toBe(664);
+  expect(maxControlsWidthFor(0)).toBe(DYNAMIC_MAX_CONTROLS_WIDTH);
+  expect(maxControlsWidthFor(2602)).toBe(DYNAMIC_MAX_CONTROLS_WIDTH);
+  expect(maxControlsWidthFor(1000)).toBe(660);
+  expect(maxControlsWidthFor(500)).toBe(DYNAMIC_MIN_CONTROLS_WIDTH);
   expect(defaultControlsWidth(1267)).toBeCloseTo(1267 * DYNAMIC_DEFAULT_SPLIT_RATIO);
   expect(defaultControlsWidth(2602)).toBe(DYNAMIC_MAX_CONTROLS_WIDTH);
 });

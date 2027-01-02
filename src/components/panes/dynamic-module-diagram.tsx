@@ -718,11 +718,10 @@ export function DynamicModuleDiagram({
       group.setAttribute('id', 'dynamic-oled-live');
       live.appendChild(group);
     }
-    if (connected) {
-      oledMarkupRef.current = buildOledSvg(oled);
-      group.innerHTML = `<g clip-path="url(#oled-screen-clip)"><rect x="543" y="111" width="46" height="134" fill="#14161a"/><g class="dynamic-oled-content">${oledMarkupRef.current}</g></g>`;
-    } else if (!group.firstChild) {
-      group.innerHTML = `<g clip-path="url(#oled-screen-clip)"><rect x="543" y="111" width="46" height="134" fill="#14161a"/><g class="dynamic-oled-content">${oledMarkupRef.current}</g></g>`;
+    const content = connected ? buildOledSvg(oled) : oledMarkupRef.current;
+    if (connected) oledMarkupRef.current = content;
+    if (connected || !group.firstChild) {
+      group.innerHTML = `<g clip-path="url(#oled-screen-clip)"><rect x="543" y="111" width="46" height="134" fill="#14161a"/><g class="dynamic-oled-content">${content}</g></g>`;
     }
     group.style.opacity = connected ? '1' : '0';
   }, [connected, oled]);

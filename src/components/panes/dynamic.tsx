@@ -41,7 +41,7 @@ import type {DynamicDriver} from 'src/utils/zmkx';
 import {DynamicDeviceFields} from './dynamic-device';
 import {DynamicEinkFields} from './dynamic-eink';
 import {DynamicKnobFields} from './dynamic-knob';
-import {DynamicLayout} from './dynamic-layout';
+import {DynamicLayout, type DynamicStatus} from './dynamic-layout';
 import {DynamicModuleDiagram} from './dynamic-module-diagram';
 import {DynamicRgbFields} from './dynamic-rgb';
 import {DynamicScreenFields} from './dynamic-screen';
@@ -98,9 +98,16 @@ export function DynamicPane() {
     statusText = t('WebHID requires Chrome or Edge on localhost or HTTPS.');
   } else if (status === 'connecting') {
     statusText = t('Checking Dynamic module…');
-  } else if (status === 'error') {
-    statusText = t('Disconnected');
   }
+
+  const connectionStatus: DynamicStatus = {
+    connected,
+    activeSession,
+    statusText,
+    busy,
+    available,
+    error,
+  };
 
   return (
     <DynamicWorkspace
@@ -108,12 +115,7 @@ export function DynamicPane() {
       driver={dynamic}
       signal={signal}
       host={host}
-      connected={connected}
-      activeSession={activeSession}
-      statusText={statusText}
-      busy={busy}
-      available={available}
-      error={error}
+      status={connectionStatus}
       activeSection={activeSection}
       onSelectSection={setActiveSection}
     />
@@ -202,12 +204,7 @@ type DynamicWorkspaceProps = {
   driver: DynamicDriver | undefined;
   signal: AbortSignal | undefined;
   host: DynamicResourceHost | undefined;
-  connected: boolean;
-  activeSession: boolean;
-  statusText: string;
-  busy: boolean;
-  available: boolean;
-  error: string | undefined;
+  status: DynamicStatus;
   activeSection: DynamicTab;
   onSelectSection: (section: DynamicTab) => void;
 };
@@ -217,15 +214,11 @@ function DynamicWorkspace({
   driver,
   signal,
   host,
-  connected,
-  activeSession,
-  statusText,
-  busy,
-  available,
-  error,
+  status,
   activeSection,
   onSelectSection,
 }: DynamicWorkspaceProps) {
+  const {connected} = status;
   const rgb = useRgbData(host);
   const knob = useKnobConfig(host);
   const screen = useScreenConfig(host);
@@ -307,12 +300,7 @@ function DynamicWorkspace({
     <DynamicLayout
       sections={tabs}
       activeSection={activeTab}
-      connected={connected}
-      activeSession={activeSession}
-      statusText={statusText}
-      busy={busy}
-      available={available}
-      error={error}
+      status={status}
       onSelectSection={onSelectSection}
       onConnect={() => void session.connect()}
       onDisconnect={() => session.disconnect()}
