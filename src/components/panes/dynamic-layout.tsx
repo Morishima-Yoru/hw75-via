@@ -15,6 +15,7 @@ import {
 } from 'react';
 import {useTranslation} from 'react-i18next';
 import styled, {css, keyframes} from 'styled-components';
+import type {DynamicStatus} from 'src/utils/dynamic-connection';
 import {createSplitController} from 'src/utils/dynamic-layout-controller';
 import {
   DYNAMIC_DEFAULT_SPLIT_RATIO,
@@ -371,15 +372,6 @@ const EmptyText = styled.p`
   opacity: 0.7;
 `;
 
-export type DynamicStatus = {
-  readonly connected: boolean;
-  readonly activeSession: boolean;
-  readonly statusText: string;
-  readonly busy: boolean;
-  readonly available: boolean;
-  readonly error?: string;
-};
-
 type Props = {
   sections: readonly DynamicTab[];
   activeSection: DynamicTab;
@@ -402,8 +394,13 @@ export function DynamicLayout({
   diagram,
 }: Props) {
   const {t} = useTranslation();
-  const {connected, activeSession, statusText, busy, available, error} =
-    status;
+  const {
+    connected,
+    status: statusDescriptor,
+    headAction,
+    emptyState,
+    error,
+  } = status;
   const [controller] = useState(() => createSplitController());
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -513,19 +510,17 @@ export function DynamicLayout({
           <Head>
             <TitleRow>
               <Title>{t(active.label)}</Title>
-              {activeSession && (
+              {headAction && (
                 <HeadButton type="button" onClick={onDisconnect}>
-                  {busy
-                    ? t('Stop and disconnect')
-                    : connected
-                      ? t('Disconnect')
-                      : t('Cancel')}
+                  {t(headAction.label)}
                 </HeadButton>
               )}
             </TitleRow>
             <StatusRow>
               <StatusDot $on={connected} />
-              {statusText}
+              {statusDescriptor.kind === 'connected'
+                ? `${t(statusDescriptor.message)} · ${statusDescriptor.productName}`
+                : t(statusDescriptor.message)}
             </StatusRow>
             {error && <StatusError role="alert">{t(error)}</StatusError>}
           </Head>
@@ -535,23 +530,17 @@ export function DynamicLayout({
               {controls}
             </ContentScroll>
           ) : (
-            <EmptyState key={activeSession ? 'checking' : 'disconnected'}>
-              <EmptyTitle>
-                {activeSession ? t('Checking Dynamic module…') : t('No device connected')}
-              </EmptyTitle>
-              <EmptyText>
-                {activeSession
-                  ? t('Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.')
-                  : t(
-                      'Connect the HW-75 Dynamic to edit its E-Ink, RGB, knob and screen settings.',
-                    )}
-              </EmptyText>
-              {!activeSession && available && (
-                <HeadPrimaryButton type="button" onClick={onConnect}>
-                  {t('Connect')}
-                </HeadPrimaryButton>
-              )}
-            </EmptyState>
+            emptyState && (
+              <EmptyState key={emptyState.variant}>
+                <EmptyTitle>{t(emptyState.title)}</EmptyTitle>
+                <EmptyText>{t(emptyState.body)}</EmptyText>
+                {emptyState.canConnect && (
+                  <HeadPrimaryButton type="button" onClick={onConnect}>
+                    {t(emptyState.connectLabel)}
+                  </HeadPrimaryButton>
+                )}
+              </EmptyState>
+            )
           )}
         </ControlsPane>
         <Divider
