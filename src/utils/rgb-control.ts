@@ -6,6 +6,7 @@ import {
   type RgbSpeedStorage,
 } from './rgb-speed-memory';
 import type {RgbCommand} from './zmkx';
+import {createSnapshotStore} from './snapshot-store';
 
 export type RgbSpeedControlOptions = {
   readonly identity: RgbSpeedDeviceIdentity;
@@ -24,23 +25,21 @@ export function createRgbSpeedControl({
   control,
   storage,
 }: RgbSpeedControlOptions): RgbSpeedControl {
-  const listeners = new Set<() => void>();
   let speed = loadRgbSpeed(identity, storage);
+  const store = createSnapshotStore(
+    () => speed,
+    (previous, next) => previous === next,
+  );
 
   return {
-    getSnapshot: () => speed,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
     set(next) {
       const target = clampRgbSpeed(next);
       if (target === speed) return;
       const previous = speed;
       speed = target;
-      for (const listener of listeners) listener();
+      store.update();
       saveRgbSpeed(identity, target, storage);
       for (const command of rgbSpeedCommands(previous, target)) {
         void control(command);

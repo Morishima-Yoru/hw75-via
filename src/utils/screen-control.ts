@@ -1,6 +1,6 @@
 import type {DynamicOperation, DynamicResource} from './dynamic-resource';
 import {isScreenPageLayoutValid, packScreenPages} from './screen-pages';
-import {createSnapshotStore} from './snapshot-store';
+import {createBusySnapshotStore} from './snapshot-store';
 import {findVuStyle} from './vu-styles';
 import type {WriteQueue} from './write-queue';
 import type {
@@ -49,17 +49,10 @@ export function createScreenControl({
     errorMessage: 'Cannot update screen pages.',
     clearError: true,
   });
-  const store = createSnapshotStore(
-    (): ScreenControlSnapshot => ({
-      vuStyleBusy: styleOperation.busy,
-      layoutBusy: layoutOperation.busy,
-    }),
-    (previous, next) =>
-      previous.vuStyleBusy === next.vuStyleBusy &&
-      previous.layoutBusy === next.layoutBusy,
-  );
-  styleOperation.subscribe(store.update);
-  layoutOperation.subscribe(store.update);
+  const store = createBusySnapshotStore<keyof ScreenControlSnapshot>({
+    vuStyleBusy: styleOperation,
+    layoutBusy: layoutOperation,
+  });
 
   async function applyVuStyle(id: number) {
     const next = findVuStyle(id);

@@ -11,6 +11,7 @@ import {buildGlowLayer, prepareModuleArt} from 'src/utils/dynamic-stage';
 import {
   createStageController,
   type StageController,
+  type StageLayerFrame,
   type StageSurface,
 } from 'src/utils/dynamic-stage-controller';
 import moduleArt from './hw75-dynamic-module.svg?raw';
@@ -274,6 +275,13 @@ function createDomSurface({
   live,
   glow,
 }: SurfaceElements): StageSurface {
+  function setLayer(id: string, {markup, visible}: StageLayerFrame) {
+    if (!live) return;
+    const group = liveGroup(live, id);
+    if (markup !== undefined) group.innerHTML = markup;
+    group.style.opacity = visible ? '1' : '0';
+  }
+
   return {
     showRoot() {
       root.style.visibility = 'visible';
@@ -302,17 +310,11 @@ function createDomSurface({
       if (!annotations) return;
       void annotations.getBoundingClientRect();
     },
-    setOled({markup, visible}) {
-      if (!live) return;
-      const group = liveGroup(live, 'dynamic-oled-live');
-      if (markup !== undefined) group.innerHTML = markup;
-      group.style.opacity = visible ? '1' : '0';
+    setOled(frame) {
+      setLayer('dynamic-oled-live', frame);
     },
-    setEink({markup, visible}) {
-      if (!live) return;
-      const group = liveGroup(live, 'dynamic-eink-live');
-      if (markup !== undefined) group.innerHTML = markup;
-      group.style.opacity = visible ? '1' : '0';
+    setEink(frame) {
+      setLayer('dynamic-eink-live', frame);
     },
     setGlow({opacity, layerClass, duration}) {
       if (!glow) return;

@@ -536,7 +536,7 @@ export function DynamicLayout({
                 <EmptyText>{t(emptyState.body)}</EmptyText>
                 {emptyState.canConnect && (
                   <HeadPrimaryButton type="button" onClick={onConnect}>
-                    {t(emptyState.connectLabel)}
+                    {t('Connect')}
                   </HeadPrimaryButton>
                 )}
               </EmptyState>

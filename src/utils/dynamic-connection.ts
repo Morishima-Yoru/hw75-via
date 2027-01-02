@@ -35,7 +35,6 @@ export type DynamicEmptyState = {
     | 'Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.'
     | 'Connect the HW-75 Dynamic to edit its E-Ink, RGB, knob and screen settings.';
   readonly canConnect: boolean;
-  readonly connectLabel: 'Connect';
 };
 
 export type DynamicStatus = {
@@ -96,14 +95,12 @@ export function describeDynamicConnection(
             title: 'Checking Dynamic module…',
             body: 'Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.',
             canConnect: false,
-            connectLabel: 'Connect',
           }
         : {
             variant: 'disconnected',
             title: 'No device connected',
             body: 'Connect the HW-75 Dynamic to edit its E-Ink, RGB, knob and screen settings.',
             canConnect: available,
-            connectLabel: 'Connect',
           },
     error: facts.status === 'error' ? facts.error : undefined,
   };

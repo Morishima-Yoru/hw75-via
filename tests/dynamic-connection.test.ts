@@ -23,7 +23,6 @@ test('reports an idle available session as disconnected with a connect prompt', 
       title: 'No device connected',
       body: 'Connect the HW-75 Dynamic to edit its E-Ink, RGB, knob and screen settings.',
       canConnect: true,
-      connectLabel: 'Connect',
     },
     error: undefined,
   });
@@ -68,7 +67,6 @@ test('reports an active connecting session with cancel action and checking copy'
       title: 'Checking Dynamic module…',
       body: 'Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.',
       canConnect: false,
-      connectLabel: 'Connect',
     },
     error: undefined,
   });
@@ -90,7 +88,6 @@ test('surfaces an error session as disconnected with the error and connect promp
       title: 'No device connected',
       body: 'Connect the HW-75 Dynamic to edit its E-Ink, RGB, knob and screen settings.',
       canConnect: true,
-      connectLabel: 'Connect',
     },
     error: 'WebHID permission was denied.',
   });
@@ -115,7 +112,6 @@ test('falls back to checking copy when the resource host is not ready', () => {
       title: 'Checking Dynamic module…',
       body: 'Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.',
       canConnect: false,
-      connectLabel: 'Connect',
     },
     error: undefined,
   });
@@ -178,7 +174,6 @@ test('hides the head action and connect button when unavailable while idle', () 
       title: 'No device connected',
       body: 'Connect the HW-75 Dynamic to edit its E-Ink, RGB, knob and screen settings.',
       canConnect: false,
-      connectLabel: 'Connect',
     },
     error: undefined,
   });
@@ -204,7 +199,6 @@ test('prefers the WebHID requirement over checking while connecting unavailable'
       title: 'Checking Dynamic module…',
       body: 'Select HW-75 Dynamic in normal USB mode. No VIA keyboard is needed.',
       canConnect: false,
-      connectLabel: 'Connect',
     },
     error: undefined,
   });

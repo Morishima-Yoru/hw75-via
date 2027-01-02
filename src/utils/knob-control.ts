@@ -1,6 +1,6 @@
 import type {DynamicResource} from './dynamic-resource';
 import {packKnobLayout} from './knob-domain';
-import {createSnapshotStore} from './snapshot-store';
+import {createBusySnapshotStore} from './snapshot-store';
 import type {WriteQueue} from './write-queue';
 import type {
   DynamicDriver,
@@ -40,11 +40,9 @@ export function createKnobControl({
     queue: prefUpdates,
     errorMessage: 'Cannot update knob layout.',
   });
-  const store = createSnapshotStore(
-    (): KnobControlSnapshot => ({layoutBusy: layoutOperation.busy}),
-    (previous, next) => previous.layoutBusy === next.layoutBusy,
-  );
-  layoutOperation.subscribe(store.update);
+  const store = createBusySnapshotStore<keyof KnobControlSnapshot>({
+    layoutBusy: layoutOperation,
+  });
 
   async function applyLayout(
     enabled: readonly KnobPref[],
