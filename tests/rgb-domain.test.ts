@@ -13,8 +13,10 @@ import {
   RGB_COMMAND_IDS,
   RGB_EFFECT_IDS,
   RGB_SPEED_LIMITS,
+  rgbEditGates,
   rgbEffectCapabilities,
   rgbEffectOptions,
+  rgbFallbackControls,
   rgbIndicatorView,
   rgbSpeedCommands,
   toPickerColor,
@@ -23,7 +25,7 @@ import {
   type RgbData,
   type RgbStatePatch,
 } from '../src/utils/rgb-domain';
-import type {RgbEffect, RgbState} from '../src/utils/zmkx';
+import type {RgbEffect, RgbIndicator, RgbState} from '../src/utils/zmkx';
 
 test('converts protocol hue and saturation to picker values with clamping', () => {
   expect(toPickerColor(0, 0)).toEqual({hue: 0, sat: 0});
@@ -353,6 +355,187 @@ test('clamps RGB speed and maps deltas to relative commands', () => {
     RGB_COMMAND_IDS.speedIncrease,
     RGB_COMMAND_IDS.speedIncrease,
   ]);
+});
+
+test('derives RGB edit gates for missing, off, and lit states per effect capability', () => {
+  const allOff = {
+    stateReady: false,
+    enabled: false,
+    hue: false,
+    saturation: false,
+    brightness: false,
+    effect: false,
+    speed: false,
+    indicatorReady: false,
+    indicatorEnabled: false,
+    indicatorEffect: false,
+    indicatorColor: false,
+    indicatorBrightness: false,
+  };
+  expect(rgbEditGates(undefined, undefined)).toEqual(allOff);
+
+  const off = rgbEditGates(
+    {on: false, effect: RGB_EFFECT_IDS.solid},
+    undefined,
+  );
+  expect(off).toEqual({...allOff, stateReady: true});
+
+  const lit = rgbEditGates(
+    {on: true, effect: RGB_EFFECT_IDS.solid},
+    undefined,
+  );
+  expect(lit).toEqual({
+    ...allOff,
+    stateReady: true,
+    enabled: true,
+    hue: true,
+    saturation: true,
+    brightness: true,
+    effect: true,
+    speed: true,
+  });
+
+  const breathe = rgbEditGates(
+    {on: true, effect: RGB_EFFECT_IDS.breathe},
+    undefined,
+  );
+  expect({
+    hue: breathe.hue,
+    saturation: breathe.saturation,
+    brightness: breathe.brightness,
+    effect: breathe.effect,
+  }).toEqual({
+    hue: true,
+    saturation: true,
+    brightness: false,
+    effect: true,
+  });
+
+  for (const effect of [RGB_EFFECT_IDS.spectrum, RGB_EFFECT_IDS.swirl]) {
+    const gated = rgbEditGates({on: true, effect}, undefined);
+    expect({
+      hue: gated.hue,
+      saturation: gated.saturation,
+      brightness: gated.brightness,
+      effect: gated.effect,
+    }).toEqual({
+      hue: false,
+      saturation: false,
+      brightness: true,
+      effect: true,
+    });
+  }
+
+  const unknown = rgbEditGates({on: true, effect: 99 as RgbEffect}, undefined);
+  expect(unknown.hue).toBe(true);
+  expect(unknown.saturation).toBe(true);
+  expect(unknown.brightness).toBe(true);
+});
+
+test('derives RGB indicator edit gates from the indicator state', () => {
+  const indicatorGates = (indicator: RgbIndicator | undefined) => {
+    const {
+      indicatorReady,
+      indicatorEnabled,
+      indicatorEffect,
+      indicatorColor,
+      indicatorBrightness,
+    } = rgbEditGates({on: true}, indicator);
+    return {
+      indicatorReady,
+      indicatorEnabled,
+      indicatorEffect,
+      indicatorColor,
+      indicatorBrightness,
+    };
+  };
+
+  expect(indicatorGates(undefined)).toEqual({
+    indicatorReady: false,
+    indicatorEnabled: false,
+    indicatorEffect: false,
+    indicatorColor: false,
+    indicatorBrightness: false,
+  });
+  expect(indicatorGates({enable: false, brightness: 50})).toEqual({
+    indicatorReady: true,
+    indicatorEnabled: false,
+    indicatorEffect: false,
+    indicatorColor: false,
+    indicatorBrightness: false,
+  });
+  expect(indicatorGates({enable: true, brightness: 50})).toEqual({
+    indicatorReady: true,
+    indicatorEnabled: true,
+    indicatorEffect: true,
+    indicatorColor: true,
+    indicatorBrightness: true,
+  });
+});
+
+test('maps fallback RGB rows to relative commands gated by effect capabilities', () => {
+  const commands = rgbFallbackControls(
+    rgbEditGates(undefined, undefined),
+  ).map(({id, decrease, increase}) => ({id, decrease, increase}));
+  expect(commands).toEqual([
+    {
+      id: 'hue',
+      decrease: RGB_COMMAND_IDS.hueDecrease,
+      increase: RGB_COMMAND_IDS.hueIncrease,
+    },
+    {
+      id: 'saturation',
+      decrease: RGB_COMMAND_IDS.saturationDecrease,
+      increase: RGB_COMMAND_IDS.saturationIncrease,
+    },
+    {
+      id: 'brightness',
+      decrease: RGB_COMMAND_IDS.brightnessDecrease,
+      increase: RGB_COMMAND_IDS.brightnessIncrease,
+    },
+    {
+      id: 'effect',
+      decrease: RGB_COMMAND_IDS.effectPrevious,
+      increase: RGB_COMMAND_IDS.effectNext,
+    },
+  ]);
+
+  const enabledRows = (effect: RgbEffect, on = true) =>
+    rgbFallbackControls(rgbEditGates({on, effect}, undefined)).map(
+      ({id, enabled}) => [id, enabled],
+    );
+
+  expect(enabledRows(RGB_EFFECT_IDS.solid)).toEqual([
+    ['hue', true],
+    ['saturation', true],
+    ['brightness', true],
+    ['effect', true],
+  ]);
+  expect(enabledRows(RGB_EFFECT_IDS.breathe)).toEqual([
+    ['hue', true],
+    ['saturation', true],
+    ['brightness', false],
+    ['effect', true],
+  ]);
+  for (const effect of [RGB_EFFECT_IDS.spectrum, RGB_EFFECT_IDS.swirl]) {
+    expect(enabledRows(effect)).toEqual([
+      ['hue', false],
+      ['saturation', false],
+      ['brightness', true],
+      ['effect', true],
+    ]);
+  }
+  expect(enabledRows(RGB_EFFECT_IDS.solid, false)).toEqual([
+    ['hue', false],
+    ['saturation', false],
+    ['brightness', false],
+    ['effect', false],
+  ]);
+  expect(
+    rgbFallbackControls(rgbEditGates(undefined, undefined)).map(
+      (row) => row.enabled,
+    ),
+  ).toEqual([false, false, false, false]);
 });
 
 test('validates RGB color channels', () => {

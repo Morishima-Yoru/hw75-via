@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useRef, useSyncExternalStore} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
@@ -8,18 +8,21 @@ import {
 } from 'src/utils/dynamic-resource-host';
 import {resourceView} from 'src/utils/resource-view';
 import {
-  clampRgbSpeed,
+  createRgbSpeedControl,
+  type RgbSpeedControl,
+} from 'src/utils/rgb-control';
+import {
   DEFAULT_RGB_COLOR,
   fromPickerColor,
   RGB_COMMAND_IDS,
   RGB_SPEED_LIMITS,
-  rgbEffectCapabilities,
+  rgbEditGates,
+  rgbFallbackControls,
   rgbEffectOptions,
   rgbIndicatorView,
-  rgbSpeedCommands,
   toPickerColor,
+  type RgbFallbackRowId,
 } from 'src/utils/rgb-domain';
-import {loadRgbSpeed, saveRgbSpeed} from 'src/utils/rgb-speed-memory';
 import type {DynamicDriver, RgbColor} from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
@@ -43,6 +46,45 @@ const PickerDisabled = styled.div<{$disabled: boolean}>`
   pointer-events: ${({$disabled}) => ($disabled ? 'none' : 'auto')};
 `;
 
+type FallbackRowText = {
+  readonly label: string;
+  readonly decrease: string;
+  readonly increase: string;
+  readonly decreaseGlyph: string;
+  readonly increaseGlyph: string;
+};
+
+const FALLBACK_ROW_TEXT: Record<RgbFallbackRowId, FallbackRowText> = {
+  hue: {
+    label: 'Hue',
+    decrease: 'Decrease hue',
+    increase: 'Increase hue',
+    decreaseGlyph: '−',
+    increaseGlyph: '+',
+  },
+  saturation: {
+    label: 'Saturation',
+    decrease: 'Decrease saturation',
+    increase: 'Increase saturation',
+    decreaseGlyph: '−',
+    increaseGlyph: '+',
+  },
+  brightness: {
+    label: 'Brightness',
+    decrease: 'Decrease brightness',
+    increase: 'Increase brightness',
+    decreaseGlyph: '−',
+    increaseGlyph: '+',
+  },
+  effect: {
+    label: 'Effect',
+    decrease: 'Previous effect',
+    increase: 'Next effect',
+    decreaseGlyph: '‹',
+    increaseGlyph: '›',
+  },
+};
+
 export function DynamicRgbFields({driver, host}: Props) {
   const {t} = useTranslation();
   const caps = dynamicCapabilities(driver);
@@ -50,8 +92,28 @@ export function DynamicRgbFields({driver, host}: Props) {
   const hasIndicator = caps.rgbIndicator;
   const {resource, applyState, applyIndicator, control} = useRgbData(host);
   const view = resourceView(resource);
-  const [speed, setSpeed] = useState(() => loadRgbSpeed(driver.device));
-  const speedRef = useRef(speed);
+  const speedControlRef = useRef<{
+    identity: DynamicDriver['device'];
+    control: typeof control;
+    store: RgbSpeedControl;
+  } | null>(null);
+  if (
+    !speedControlRef.current ||
+    speedControlRef.current.identity !== driver.device ||
+    speedControlRef.current.control !== control
+  ) {
+    speedControlRef.current = {
+      identity: driver.device,
+      control,
+      store: createRgbSpeedControl({identity: driver.device, control}),
+    };
+  }
+  const speedControl = speedControlRef.current.store;
+  const speed = useSyncExternalStore(
+    speedControl.subscribe,
+    speedControl.getSnapshot,
+  );
+  const setSpeed = speedControl.set;
 
   if (view.phase !== 'ready') {
     return (
@@ -64,10 +126,9 @@ export function DynamicRgbFields({driver, host}: Props) {
   }
 
   const {state, indicator} = view.value;
-  const rgbOn = !!state?.on;
+  const gates = rgbEditGates(state, indicator);
   const color = state?.color ?? DEFAULT_RGB_COLOR;
   const effect = state?.effect;
-  const {hueAdjustable, brightnessAdjustable} = rgbEffectCapabilities(effect);
   const hasIndicatorEffect = caps.rgbIndicatorEffect;
   const indicatorView = rgbIndicatorView(indicator);
   const indicatorOn = indicatorView.on;
@@ -81,25 +142,13 @@ export function DynamicRgbFields({driver, host}: Props) {
     applyState({color: patch});
   }
 
-  function updateSpeed(next: number) {
-    const target = clampRgbSpeed(next);
-    const previous = speedRef.current;
-    if (target === previous) return;
-    speedRef.current = target;
-    setSpeed(target);
-    saveRgbSpeed(driver.device, target);
-    for (const command of rgbSpeedCommands(previous, target)) {
-      void control(command);
-    }
-  }
-
   return (
     <>
       <GroupHeading>{t('Underglow')}</GroupHeading>
       <Field label={t('Enable')}>
         <AccentSlider
-          isChecked={rgbOn}
-          disabled={!state}
+          isChecked={gates.enabled}
+          disabled={!gates.stateReady}
           onChange={(on) =>
             void control(on ? RGB_COMMAND_IDS.on : RGB_COMMAND_IDS.off)
           }
@@ -109,18 +158,18 @@ export function DynamicRgbFields({driver, host}: Props) {
         <>
           <Field label={t('Effect')}>
             <NumericSelect
-              disabled={!rgbOn}
+              disabled={!gates.effect}
               options={effectOptions}
               value={effect}
               onChange={(effect) => applyState({effect})}
             />
           </Field>
           <Field label={t('Color')}>
-            <PickerDisabled $disabled={!rgbOn || !hueAdjustable}>
+            <PickerDisabled $disabled={!gates.hue}>
               <ColorPicker
                 color={toPickerColor(color.h, color.s)}
                 setColor={(hue, sat) => {
-                  if (!rgbOn || !hueAdjustable) return;
+                  if (!gates.hue) return;
                   const next = fromPickerColor(hue, sat);
                   updateColor({h: next.hue, s: next.saturation});
                 }}
@@ -133,86 +182,35 @@ export function DynamicRgbFields({driver, host}: Props) {
               max={100}
               step={1}
               value={color.b}
-              disabled={!rgbOn || !brightnessAdjustable}
+              disabled={!gates.brightness}
               onChange={(b) => updateColor({b})}
             />
           </Field>
         </>
       ) : (
-        <>
-          <Field label={t('Hue')}>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn || !hueAdjustable}
-              onClick={() => void control(RGB_COMMAND_IDS.hueDecrease)}
-              aria-label={t('Decrease hue')}
-            >
-              −
-            </SmallButton>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn || !hueAdjustable}
-              onClick={() => void control(RGB_COMMAND_IDS.hueIncrease)}
-              aria-label={t('Increase hue')}
-            >
-              +
-            </SmallButton>
-          </Field>
-          <Field label={t('Saturation')}>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn || !hueAdjustable}
-              onClick={() => void control(RGB_COMMAND_IDS.saturationDecrease)}
-              aria-label={t('Decrease saturation')}
-            >
-              −
-            </SmallButton>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn || !hueAdjustable}
-              onClick={() => void control(RGB_COMMAND_IDS.saturationIncrease)}
-              aria-label={t('Increase saturation')}
-            >
-              +
-            </SmallButton>
-          </Field>
-          <Field label={t('Brightness')}>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn || !brightnessAdjustable}
-              onClick={() => void control(RGB_COMMAND_IDS.brightnessDecrease)}
-              aria-label={t('Decrease brightness')}
-            >
-              −
-            </SmallButton>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn || !brightnessAdjustable}
-              onClick={() => void control(RGB_COMMAND_IDS.brightnessIncrease)}
-              aria-label={t('Increase brightness')}
-            >
-              +
-            </SmallButton>
-          </Field>
-          <Field label={t('Effect')}>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn}
-              onClick={() => void control(RGB_COMMAND_IDS.effectPrevious)}
-              aria-label={t('Previous effect')}
-            >
-              ‹
-            </SmallButton>
-            <SmallButton
-              type="button"
-              disabled={!rgbOn}
-              onClick={() => void control(RGB_COMMAND_IDS.effectNext)}
-              aria-label={t('Next effect')}
-            >
-              ›
-            </SmallButton>
-          </Field>
-        </>
+        rgbFallbackControls(gates).map((row) => {
+          const text = FALLBACK_ROW_TEXT[row.id];
+          return (
+            <Field key={row.id} label={t(text.label)}>
+              <SmallButton
+                type="button"
+                disabled={!row.enabled}
+                onClick={() => void control(row.decrease)}
+                aria-label={t(text.decrease)}
+              >
+                {text.decreaseGlyph}
+              </SmallButton>
+              <SmallButton
+                type="button"
+                disabled={!row.enabled}
+                onClick={() => void control(row.increase)}
+                aria-label={t(text.increase)}
+              >
+                {text.increaseGlyph}
+              </SmallButton>
+            </Field>
+          );
+        })
       )}
       <Field label={t('Speed')}>
         <AccentRange
@@ -220,8 +218,8 @@ export function DynamicRgbFields({driver, host}: Props) {
           max={RGB_SPEED_LIMITS.max}
           step={1}
           value={speed}
-          disabled={!rgbOn}
-          onChange={updateSpeed}
+          disabled={!gates.speed}
+          onChange={setSpeed}
         />
       </Field>
       {hasIndicator && (
@@ -230,14 +228,14 @@ export function DynamicRgbFields({driver, host}: Props) {
           <Field label={t('Enable')}>
             <AccentSlider
               isChecked={indicatorOn}
-              disabled={!indicator}
+              disabled={!gates.indicatorReady}
               onChange={(enable) => applyIndicator({enable}, true)}
             />
           </Field>
           {hasIndicatorEffect && (
             <Field label={t('Effect')}>
               <NumericSelect
-                disabled={!indicatorOn}
+                disabled={!gates.indicatorEffect}
                 options={effectOptions}
                 value={indicatorView.effect}
                 onChange={(effect) => applyIndicator({effect})}
@@ -245,14 +243,14 @@ export function DynamicRgbFields({driver, host}: Props) {
             </Field>
           )}
           <Field label={t('Color')}>
-            <PickerDisabled $disabled={!indicatorOn}>
+            <PickerDisabled $disabled={!gates.indicatorColor}>
               <ColorPicker
                 color={toPickerColor(
                   indicatorView.hue,
                   indicatorView.saturation,
                 )}
                 setColor={(hue, sat) => {
-                  if (!indicatorOn) return;
+                  if (!gates.indicatorColor) return;
                   const next = fromPickerColor(hue, sat);
                   applyIndicator({
                     hue: next.hue,
@@ -268,9 +266,9 @@ export function DynamicRgbFields({driver, host}: Props) {
               max={RGB_INDICATOR_LIMITS.brightness.max}
               step={1}
               value={indicatorView.brightness}
-              disabled={!indicatorOn}
+              disabled={!gates.indicatorBrightness}
               onChange={(brightness) => {
-                if (indicatorOn) applyIndicator({brightness});
+                if (gates.indicatorBrightness) applyIndicator({brightness});
               }}
             />
           </Field>
