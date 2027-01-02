@@ -5,15 +5,18 @@ import {
   applyRgbIndicatorToData,
   applyRgbStatePatch,
   applyRgbStateToData,
+  clampRgbSpeed,
   fromPickerColor,
   isValidRgbColor,
   mergeRgbStatePatches,
   PICKER_CHANNEL_MAX,
   RGB_COMMAND_IDS,
   RGB_EFFECT_IDS,
+  RGB_SPEED_LIMITS,
   rgbEffectCapabilities,
   rgbEffectOptions,
   rgbIndicatorView,
+  rgbSpeedCommands,
   toPickerColor,
   withRgbIndicator,
   withRgbState,
@@ -323,6 +326,33 @@ test('maps RGB command ids to the protocol commands', () => {
     effectNext: 11,
     effectPrevious: 12,
   });
+});
+
+test('clamps RGB speed and maps deltas to relative commands', () => {
+  expect(RGB_SPEED_LIMITS).toEqual({min: 1, max: 5, default: 3});
+  expect(clampRgbSpeed(0)).toBe(1);
+  expect(clampRgbSpeed(3)).toBe(3);
+  expect(clampRgbSpeed(9)).toBe(5);
+  expect(clampRgbSpeed(2.6)).toBe(3);
+  expect(clampRgbSpeed(Number.NaN)).toBe(3);
+  expect(clampRgbSpeed(Number.POSITIVE_INFINITY)).toBe(3);
+
+  expect(rgbSpeedCommands(3, 5)).toEqual([
+    RGB_COMMAND_IDS.speedIncrease,
+    RGB_COMMAND_IDS.speedIncrease,
+  ]);
+  expect(rgbSpeedCommands(5, 2)).toEqual([
+    RGB_COMMAND_IDS.speedDecrease,
+    RGB_COMMAND_IDS.speedDecrease,
+    RGB_COMMAND_IDS.speedDecrease,
+  ]);
+  expect(rgbSpeedCommands(3, 3)).toEqual([]);
+  expect(rgbSpeedCommands(0, 10)).toEqual([
+    RGB_COMMAND_IDS.speedIncrease,
+    RGB_COMMAND_IDS.speedIncrease,
+    RGB_COMMAND_IDS.speedIncrease,
+    RGB_COMMAND_IDS.speedIncrease,
+  ]);
 });
 
 test('validates RGB color channels', () => {

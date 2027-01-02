@@ -753,7 +753,9 @@ export function DynamicModuleDiagram({
     };
 
     if (previousSection === null) {
-      fadeIn();
+      group.innerHTML = markup;
+      group.style.transition = 'none';
+      group.style.opacity = '1';
     } else if (previousSection !== effectiveSection) {
       group.style.transition = `opacity ${ANNOTATION_FADE_OUT_MS}ms ease`;
       group.style.opacity = '0';

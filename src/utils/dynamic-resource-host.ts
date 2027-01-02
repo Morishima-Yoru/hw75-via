@@ -211,13 +211,27 @@ export function createDynamicResourceHost({
   function applyIndicator(patch: RgbIndicator, immediate = false) {
     rgbIndicatorWrites.queue(patch, immediate);
   }
+  let controlTail: Promise<void> | undefined;
   function control(command: RgbCommand) {
-    return rgbControlOperation.run(() => driver.rgb.control(command), {
-      apply: (value, updated) => {
-        rgbStateWrites.invalidate();
-        return withRgbState(value, updated);
+    const run = () =>
+      rgbControlOperation.run(() => driver.rgb.control(command), {
+        apply: (value, updated) => {
+          rgbStateWrites.invalidate();
+          return withRgbState(value, updated);
+        },
+      });
+    const previous = controlTail;
+    const result = previous ? previous.then(run, run) : run();
+    const tail = result.then(
+      () => {
+        if (controlTail === tail) controlTail = undefined;
       },
-    });
+      () => {
+        if (controlTail === tail) controlTail = undefined;
+      },
+    );
+    controlTail = tail;
+    return result;
   }
 
   const screen: ScreenResource = {

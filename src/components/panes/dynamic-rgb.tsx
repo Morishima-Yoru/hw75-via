@@ -1,3 +1,4 @@
+import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import styled from 'styled-components';
 import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
@@ -7,14 +8,18 @@ import {
 } from 'src/utils/dynamic-resource-host';
 import {resourceView} from 'src/utils/resource-view';
 import {
+  clampRgbSpeed,
   DEFAULT_RGB_COLOR,
   fromPickerColor,
   RGB_COMMAND_IDS,
+  RGB_SPEED_LIMITS,
   rgbEffectCapabilities,
   rgbEffectOptions,
   rgbIndicatorView,
+  rgbSpeedCommands,
   toPickerColor,
 } from 'src/utils/rgb-domain';
+import {loadRgbSpeed, saveRgbSpeed} from 'src/utils/rgb-speed-memory';
 import type {DynamicDriver, RgbColor, RgbEffect} from 'src/utils/zmkx';
 import {RGB_INDICATOR_LIMITS} from 'src/utils/zmkx-protocol';
 import {AccentRange} from '../inputs/accent-range';
@@ -66,6 +71,8 @@ export function DynamicRgbFields({driver, host}: Props) {
   const hasIndicator = caps.rgbIndicator;
   const {resource, applyState, applyIndicator, control} = useRgbData(host);
   const view = resourceView(resource);
+  const [speed, setSpeed] = useState(() => loadRgbSpeed(driver.device));
+  const speedRef = useRef(speed);
 
   if (view.phase !== 'ready') {
     return (
@@ -93,6 +100,18 @@ export function DynamicRgbFields({driver, host}: Props) {
   function updateColor(patch: Partial<RgbColor>) {
     if (!state) return;
     applyState({color: patch});
+  }
+
+  function updateSpeed(next: number) {
+    const target = clampRgbSpeed(next);
+    const previous = speedRef.current;
+    if (target === previous) return;
+    speedRef.current = target;
+    setSpeed(target);
+    saveRgbSpeed(driver.device, target);
+    for (const command of rgbSpeedCommands(previous, target)) {
+      void control(command);
+    }
   }
 
   return (
@@ -217,22 +236,14 @@ export function DynamicRgbFields({driver, host}: Props) {
         </>
       )}
       <Field label={t('Speed')}>
-        <SmallButton
-          type="button"
+        <AccentRange
+          min={RGB_SPEED_LIMITS.min}
+          max={RGB_SPEED_LIMITS.max}
+          step={1}
+          value={speed}
           disabled={!rgbOn}
-          onClick={() => void control(RGB_COMMAND_IDS.speedDecrease)}
-          aria-label={t('Decrease speed')}
-        >
-          −
-        </SmallButton>
-        <SmallButton
-          type="button"
-          disabled={!rgbOn}
-          onClick={() => void control(RGB_COMMAND_IDS.speedIncrease)}
-          aria-label={t('Increase speed')}
-        >
-          +
-        </SmallButton>
+          onChange={updateSpeed}
+        />
       </Field>
       {hasIndicator && (
         <>

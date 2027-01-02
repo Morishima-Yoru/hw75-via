@@ -776,6 +776,33 @@ test('control failures surface through the resource error sink', async () => {
   host.dispose();
 });
 
+test('queues overlapping control commands in order', async () => {
+  const first = deferred<RgbState>();
+  const second = deferred<RgbState>();
+  const replies = [first, second];
+  let index = 0;
+  const {driver, calls} = createFakeDriver({
+    rgbControl: () => replies[index++].promise,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+
+  const running = host.rgb.control(9);
+  expect(calls.rgbControl).toEqual([9]);
+  const queued = host.rgb.control(9);
+  expect(calls.rgbControl).toEqual([9]);
+
+  first.resolve(rgbState());
+  expect(await running).toEqual(rgbState());
+  await sleep(0);
+  expect(calls.rgbControl).toEqual([9, 9]);
+
+  second.resolve({...rgbState(), on: false});
+  expect(await queued).toEqual({...rgbState(), on: false});
+  host.dispose();
+});
+
 test('applyIndicator queues optimistic patches through the indicator writes', async () => {
   const request = deferred<RgbIndicator>();
   const {driver, calls} = createFakeDriver({

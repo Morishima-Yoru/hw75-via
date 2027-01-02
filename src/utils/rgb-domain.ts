@@ -149,6 +149,28 @@ export const RGB_COMMAND_IDS = {
   effectPrevious: 12,
 } as const satisfies Record<string, RgbCommand>;
 
+// The firmware stores animation speed as 1..5 and only exposes relative
+// speed commands, not an absolute setter.
+export const RGB_SPEED_LIMITS = {min: 1, max: 5, default: 3} as const;
+
+export function clampRgbSpeed(value: number): number {
+  if (!Number.isFinite(value)) return RGB_SPEED_LIMITS.default;
+  return Math.min(
+    RGB_SPEED_LIMITS.max,
+    Math.max(RGB_SPEED_LIMITS.min, Math.round(value)),
+  );
+}
+
+export function rgbSpeedCommands(from: number, to: number): RgbCommand[] {
+  const start = clampRgbSpeed(from);
+  const target = clampRgbSpeed(to);
+  const command =
+    target >= start
+      ? RGB_COMMAND_IDS.speedIncrease
+      : RGB_COMMAND_IDS.speedDecrease;
+  return Array.from({length: Math.abs(target - start)}, () => command);
+}
+
 export const DEFAULT_RGB_COLOR: RgbColor = {h: 0, s: 0, b: 0};
 
 export const RGB_COLOR_LIMITS = {
