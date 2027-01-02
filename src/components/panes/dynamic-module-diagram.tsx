@@ -90,6 +90,7 @@ const ArtRoot = styled.div`
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  visibility: hidden;
   container-type: inline-size;
 
   svg {
@@ -653,10 +654,9 @@ export function DynamicModuleDiagram({
   }, [size.w, size.h]);
 
   useLayoutEffect(() => {
-    const module = containerRef.current?.querySelector(
-      '#module',
-    ) as SVGGElement | null;
-    if (!module || !size.w || !size.h) return;
+    const root = containerRef.current;
+    const module = root?.querySelector('#module') as SVGGElement | null;
+    if (!root || !module || !size.w || !size.h) return;
     const zoom = computeZoom(camera, size.w, size.h);
     const target = `translate(${(size.w / 2 - camera.x * zoom).toFixed(
       2,
@@ -673,6 +673,7 @@ export function DynamicModuleDiagram({
       module.style.transform = `translate(${(size.w / 2 - origin.x * originZoom).toFixed(
         2,
       )}px, ${(size.h / 2 - origin.y * originZoom).toFixed(2)}px) scale(${originZoom.toFixed(4)})`;
+      root.style.visibility = 'visible';
       void module.getBoundingClientRect();
       module.style.transition = transition;
       module.style.transform = target;
@@ -681,6 +682,7 @@ export function DynamicModuleDiagram({
         previousSection !== null && previousSection !== effectiveSection;
       module.style.transition = cameraChanged ? transition : 'none';
       module.style.transform = target;
+      root.style.visibility = 'visible';
     }
     renderedCameraRef.current = effectiveSection;
   }, [camera, connected, effectiveSection, size.w, size.h]);

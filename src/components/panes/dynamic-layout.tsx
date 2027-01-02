@@ -654,7 +654,7 @@ export function DynamicLayout({
           onDoubleClick={resetWidth}
           onKeyDown={handleDividerKeyDown}
         />
-        <StagePane>{diagram}</StagePane>
+        <StagePane>{controlsWidth === null ? null : diagram}</StagePane>
       </SplitArea>
     </Layout>
   );
