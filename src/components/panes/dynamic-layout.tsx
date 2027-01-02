@@ -1,14 +1,7 @@
-import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
   faChevronLeft,
   faChevronRight,
-  faGear,
-  faImage,
-  faLightbulb,
-  faMicrochip,
-  faSliders,
-  faTv,
 } from '@fortawesome/free-solid-svg-icons';
 import {
   useEffect,
@@ -31,7 +24,11 @@ import {
   maxControlsWidthFor,
   saveControlsWidth,
 } from 'src/utils/dynamic-layout-prefs';
-import type {DynamicTab} from 'src/utils/dynamic-session';
+import {
+  dynamicSection,
+  dynamicVisibleSections,
+  type DynamicTab,
+} from 'src/utils/dynamic-sections';
 import {AccentButton, PrimaryAccentButton} from '../inputs/accent-button';
 import {MenuCell} from './grid';
 
@@ -47,52 +44,6 @@ const contentIn = keyframes`
     transform: none;
   }
 `;
-
-type SectionMeta = {
-  key: DynamicTab;
-  label: string;
-  blurb: string;
-  icon: IconDefinition;
-};
-
-const SECTIONS: readonly SectionMeta[] = [
-  {
-    key: 'eink',
-    label: 'E-Ink',
-    blurb: 'Preview and upload a monochrome image to the panel.',
-    icon: faImage,
-  },
-  {
-    key: 'rgb',
-    label: 'RGB',
-    blurb: 'Underglow and status indicator lighting.',
-    icon: faLightbulb,
-  },
-  {
-    key: 'knob',
-    label: 'Knob',
-    blurb: 'FOC knob functions, modes and keybinds.',
-    icon: faSliders,
-  },
-  {
-    key: 'screen',
-    label: 'Screen',
-    blurb: 'OLED pages, VU meter and page order.',
-    icon: faTv,
-  },
-  {
-    key: 'settings',
-    label: 'Settings',
-    blurb: 'OLED language and gesture timing.',
-    icon: faGear,
-  },
-  {
-    key: 'device',
-    label: 'Device',
-    blurb: 'Firmware versions and identifiers.',
-    icon: faMicrochip,
-  },
-];
 
 function useMediaQuery(query: string) {
   const [matches, setMatches] = useState(() =>
@@ -505,13 +456,11 @@ export function DynamicLayout({
     applyWidth(defaultControlsWidth(width), width);
   }
 
-  const visibleSections = SECTIONS.filter((item) =>
-    sections.includes(item.key),
-  );
+  const visibleSections = dynamicVisibleSections(sections);
   const active =
     visibleSections.find((item) => item.key === activeSection) ??
     visibleSections[0] ??
-    SECTIONS[SECTIONS.length - 1];
+    dynamicSection('device');
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
