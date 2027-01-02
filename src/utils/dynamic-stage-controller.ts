@@ -233,7 +233,7 @@ export function createStageController(
       applied.width !== width ||
       applied.height !== height;
     const cameraChanged =
-      stageChanged || applied === null || applied.connected !== connected;
+      stageChanged || (applied !== null && applied.connected !== connected);
     const viewBoxChanged =
       applied === null ||
       applied.width !== width ||

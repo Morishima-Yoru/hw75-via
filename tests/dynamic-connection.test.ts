@@ -16,7 +16,6 @@ const baseFacts: DynamicConnectionFacts = {
 test('reports an idle available session as disconnected with a connect prompt', () => {
   expect(describeDynamicConnection(baseFacts)).toEqual({
     connected: false,
-    activeSession: false,
     status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
     headAction: undefined,
     emptyState: {
@@ -42,13 +41,12 @@ test('reports a fully ready session as connected with a disconnect action', () =
     }),
   ).toEqual({
     connected: true,
-    activeSession: true,
     status: {
       kind: 'connected',
       message: 'Connected',
       productName: 'HW-75 Dynamic Pro',
     },
-    headAction: {kind: 'disconnect', label: 'Disconnect'},
+    headAction: {label: 'Disconnect'},
     emptyState: undefined,
     error: undefined,
   });
@@ -63,9 +61,8 @@ test('reports an active connecting session with cancel action and checking copy'
     }),
   ).toEqual({
     connected: false,
-    activeSession: true,
     status: {kind: 'message', message: 'Checking Dynamic module…'},
-    headAction: {kind: 'cancel', label: 'Cancel'},
+    headAction: {label: 'Cancel'},
     emptyState: {
       variant: 'checking',
       title: 'Checking Dynamic module…',
@@ -86,7 +83,6 @@ test('surfaces an error session as disconnected with the error and connect promp
     }),
   ).toEqual({
     connected: false,
-    activeSession: false,
     status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
     headAction: undefined,
     emptyState: {
@@ -112,9 +108,8 @@ test('falls back to checking copy when the resource host is not ready', () => {
     }),
   ).toEqual({
     connected: false,
-    activeSession: true,
     status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
-    headAction: {kind: 'cancel', label: 'Cancel'},
+    headAction: {label: 'Cancel'},
     emptyState: {
       variant: 'checking',
       title: 'Checking Dynamic module…',
@@ -160,12 +155,10 @@ test('lets busy override the head action for connected and connecting sessions',
 
   expect(connectedBusy.connected).toBe(true);
   expect(connectedBusy.headAction).toEqual({
-    kind: 'stop',
     label: 'Stop and disconnect',
   });
   expect(connectingBusy.connected).toBe(false);
   expect(connectingBusy.headAction).toEqual({
-    kind: 'stop',
     label: 'Stop and disconnect',
   });
 });
@@ -175,7 +168,6 @@ test('hides the head action and connect button when unavailable while idle', () 
     describeDynamicConnection({...baseFacts, available: false}),
   ).toEqual({
     connected: false,
-    activeSession: false,
     status: {
       kind: 'message',
       message: 'WebHID requires Chrome or Edge on localhost or HTTPS.',
@@ -202,12 +194,11 @@ test('prefers the WebHID requirement over checking while connecting unavailable'
     }),
   ).toEqual({
     connected: false,
-    activeSession: true,
     status: {
       kind: 'message',
       message: 'WebHID requires Chrome or Edge on localhost or HTTPS.',
     },
-    headAction: {kind: 'cancel', label: 'Cancel'},
+    headAction: {label: 'Cancel'},
     emptyState: {
       variant: 'checking',
       title: 'Checking Dynamic module…',
@@ -249,8 +240,7 @@ test('encodes driver and signal gating from raw facts', () => {
     }),
   ).toMatchObject({
     connected: false,
-    activeSession: true,
-    headAction: {kind: 'cancel', label: 'Cancel'},
+    headAction: {label: 'Cancel'},
     emptyState: {variant: 'checking'},
   });
 
@@ -264,7 +254,6 @@ test('encodes driver and signal gating from raw facts', () => {
     }),
   ).toMatchObject({
     connected: false,
-    activeSession: false,
     status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
     headAction: undefined,
     emptyState: {variant: 'disconnected', canConnect: true},
@@ -280,7 +269,6 @@ test('encodes driver and signal gating from raw facts', () => {
     }),
   ).toMatchObject({
     connected: false,
-    activeSession: false,
     headAction: undefined,
   });
 
@@ -295,7 +283,6 @@ test('encodes driver and signal gating from raw facts', () => {
     }),
   ).toMatchObject({
     connected: false,
-    activeSession: false,
     status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
     headAction: undefined,
     emptyState: {variant: 'disconnected', canConnect: true},
@@ -312,7 +299,6 @@ test('keeps checking status without an active session when connecting lacks a si
 
   expect(view).toMatchObject({
     connected: false,
-    activeSession: false,
     status: {kind: 'message', message: 'Checking Dynamic module…'},
     headAction: undefined,
     emptyState: {variant: 'disconnected', canConnect: true},
@@ -345,7 +331,6 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       facts: {...baseFacts},
       expected: {
         connected: false,
-        activeSession: false,
         status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
         headAction: undefined,
         emptyVariant: 'disconnected',
@@ -356,7 +341,6 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       facts: {...baseFacts, available: false, busy: true},
       expected: {
         connected: false,
-        activeSession: false,
         status: {
           kind: 'message',
           message: 'WebHID requires Chrome or Edge on localhost or HTTPS.',
@@ -370,9 +354,8 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       facts: {...baseFacts, status: 'connecting' as const, hasSignal: true},
       expected: {
         connected: false,
-        activeSession: true,
         status: {kind: 'message', message: 'Checking Dynamic module…'},
-        headAction: {kind: 'cancel', label: 'Cancel'},
+        headAction: {label: 'Cancel'},
         emptyVariant: 'checking',
         canConnect: false,
       },
@@ -386,9 +369,8 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       },
       expected: {
         connected: false,
-        activeSession: true,
         status: {kind: 'message', message: 'Checking Dynamic module…'},
-        headAction: {kind: 'stop', label: 'Stop and disconnect'},
+        headAction: {label: 'Stop and disconnect'},
         emptyVariant: 'checking',
         canConnect: false,
       },
@@ -403,9 +385,8 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       },
       expected: {
         connected: true,
-        activeSession: true,
         status: {kind: 'connected', message: 'Connected', productName: 'HW-75 Dynamic'},
-        headAction: {kind: 'disconnect', label: 'Disconnect'},
+        headAction: {label: 'Disconnect'},
         emptyVariant: undefined,
         canConnect: false,
       },
@@ -421,9 +402,8 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       },
       expected: {
         connected: true,
-        activeSession: true,
         status: {kind: 'connected', message: 'Connected', productName: 'HW-75 Dynamic'},
-        headAction: {kind: 'stop', label: 'Stop and disconnect'},
+        headAction: {label: 'Stop and disconnect'},
         emptyVariant: undefined,
         canConnect: false,
       },
@@ -438,9 +418,8 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       },
       expected: {
         connected: false,
-        activeSession: true,
         status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
-        headAction: {kind: 'cancel', label: 'Cancel'},
+        headAction: {label: 'Cancel'},
         emptyVariant: 'checking',
         canConnect: false,
       },
@@ -449,7 +428,6 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       facts: {...baseFacts, status: 'error' as const, error: 'Denied.'},
       expected: {
         connected: false,
-        activeSession: false,
         status: {kind: 'message', message: 'HW-75 Dynamic disconnected.'},
         headAction: undefined,
         emptyVariant: 'disconnected',
@@ -465,7 +443,6 @@ test('maps status, availability, busy and host readiness across the matrix', () 
       },
       expected: {
         connected: false,
-        activeSession: false,
         status: {
           kind: 'message',
           message: 'WebHID requires Chrome or Edge on localhost or HTTPS.',
@@ -481,7 +458,6 @@ test('maps status, availability, busy and host readiness across the matrix', () 
     const view = describeDynamicConnection(facts);
     expect({
       connected: view.connected,
-      activeSession: view.activeSession,
       status: view.status,
       headAction: view.headAction,
       emptyVariant: view.emptyState?.variant,

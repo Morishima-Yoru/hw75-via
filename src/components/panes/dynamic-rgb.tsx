@@ -158,18 +158,18 @@ export function DynamicRgbFields({driver, host}: Props) {
         <>
           <Field label={t('Effect')}>
             <NumericSelect
-              disabled={!gates.effect}
+              disabled={!gates.effectEnabled}
               options={effectOptions}
               value={effect}
               onChange={(effect) => applyState({effect})}
             />
           </Field>
           <Field label={t('Color')}>
-            <PickerDisabled $disabled={!gates.hue}>
+            <PickerDisabled $disabled={!gates.hueAdjustable}>
               <ColorPicker
                 color={toPickerColor(color.h, color.s)}
                 setColor={(hue, sat) => {
-                  if (!gates.hue) return;
+                  if (!gates.hueAdjustable) return;
                   const next = fromPickerColor(hue, sat);
                   updateColor({h: next.hue, s: next.saturation});
                 }}
@@ -182,7 +182,7 @@ export function DynamicRgbFields({driver, host}: Props) {
               max={100}
               step={1}
               value={color.b}
-              disabled={!gates.brightness}
+              disabled={!gates.brightnessAdjustable}
               onChange={(b) => updateColor({b})}
             />
           </Field>

@@ -308,13 +308,11 @@ export function rgbIndicatorView(
 export type RgbEditGates = {
   readonly stateReady: boolean;
   readonly enabled: boolean;
-  readonly hue: boolean;
-  readonly saturation: boolean;
-  readonly brightness: boolean;
-  readonly effect: boolean;
+  readonly hueAdjustable: boolean;
+  readonly brightnessAdjustable: boolean;
+  readonly effectEnabled: boolean;
   readonly speed: boolean;
   readonly indicatorReady: boolean;
-  readonly indicatorEnabled: boolean;
   readonly indicatorEffect: boolean;
   readonly indicatorColor: boolean;
   readonly indicatorBrightness: boolean;
@@ -329,18 +327,15 @@ export function rgbEditGates(
   const {hueAdjustable, brightnessAdjustable} = rgbEffectCapabilities(
     state?.effect,
   );
-  const hue = enabled && hueAdjustable;
   const indicatorEnabled = rgbIndicatorView(indicator).on;
   return {
     stateReady,
     enabled,
-    hue,
-    saturation: hue,
-    brightness: enabled && brightnessAdjustable,
-    effect: enabled,
+    hueAdjustable: enabled && hueAdjustable,
+    brightnessAdjustable: enabled && brightnessAdjustable,
+    effectEnabled: enabled,
     speed: enabled,
     indicatorReady: !!indicator,
-    indicatorEnabled,
     indicatorEffect: indicatorEnabled,
     indicatorColor: indicatorEnabled,
     indicatorBrightness: indicatorEnabled,
@@ -349,7 +344,10 @@ export function rgbEditGates(
 
 export type RgbFallbackRowId = 'hue' | 'saturation' | 'brightness' | 'effect';
 
-type RgbFallbackGate = 'hue' | 'brightness' | 'effect';
+type RgbFallbackGate =
+  | 'hueAdjustable'
+  | 'brightnessAdjustable'
+  | 'effectEnabled';
 
 export type RgbFallbackControl = {
   readonly id: RgbFallbackRowId;
@@ -368,25 +366,25 @@ type RgbFallbackSpec = {
 const RGB_FALLBACK_SPECS: readonly RgbFallbackSpec[] = [
   {
     id: 'hue',
-    gate: 'hue',
+    gate: 'hueAdjustable',
     decrease: RGB_COMMAND_IDS.hueDecrease,
     increase: RGB_COMMAND_IDS.hueIncrease,
   },
   {
     id: 'saturation',
-    gate: 'hue',
+    gate: 'hueAdjustable',
     decrease: RGB_COMMAND_IDS.saturationDecrease,
     increase: RGB_COMMAND_IDS.saturationIncrease,
   },
   {
     id: 'brightness',
-    gate: 'brightness',
+    gate: 'brightnessAdjustable',
     decrease: RGB_COMMAND_IDS.brightnessDecrease,
     increase: RGB_COMMAND_IDS.brightnessIncrease,
   },
   {
     id: 'effect',
-    gate: 'effect',
+    gate: 'effectEnabled',
     decrease: RGB_COMMAND_IDS.effectPrevious,
     increase: RGB_COMMAND_IDS.effectNext,
   },

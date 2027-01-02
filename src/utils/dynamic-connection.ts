@@ -25,7 +25,6 @@ export type DynamicStatusDescriptor =
   | {readonly kind: 'message'; readonly message: DynamicStatusMessage};
 
 export type DynamicHeadAction = {
-  readonly kind: 'disconnect' | 'stop' | 'cancel';
   readonly label: 'Disconnect' | 'Stop and disconnect' | 'Cancel';
 };
 
@@ -41,7 +40,6 @@ export type DynamicEmptyState = {
 
 export type DynamicStatus = {
   readonly connected: boolean;
-  readonly activeSession: boolean;
   readonly status: DynamicStatusDescriptor;
   readonly headAction?: DynamicHeadAction;
   readonly emptyState?: DynamicEmptyState;
@@ -77,16 +75,17 @@ export function describeDynamicConnection(
         : {kind: 'message', message: 'HW-75 Dynamic disconnected.'};
 
   const headAction: DynamicHeadAction | undefined = activeSession
-    ? busy
-      ? {kind: 'stop', label: 'Stop and disconnect'}
-      : connected
-        ? {kind: 'disconnect', label: 'Disconnect'}
-        : {kind: 'cancel', label: 'Cancel'}
+    ? {
+        label: busy
+          ? 'Stop and disconnect'
+          : connected
+            ? 'Disconnect'
+            : 'Cancel',
+      }
     : undefined;
 
   return {
     connected,
-    activeSession,
     status,
     headAction,
     emptyState: connected

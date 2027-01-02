@@ -361,13 +361,11 @@ test('derives RGB edit gates for missing, off, and lit states per effect capabil
   const allOff = {
     stateReady: false,
     enabled: false,
-    hue: false,
-    saturation: false,
-    brightness: false,
-    effect: false,
+    hueAdjustable: false,
+    brightnessAdjustable: false,
+    effectEnabled: false,
     speed: false,
     indicatorReady: false,
-    indicatorEnabled: false,
     indicatorEffect: false,
     indicatorColor: false,
     indicatorBrightness: false,
@@ -388,10 +386,9 @@ test('derives RGB edit gates for missing, off, and lit states per effect capabil
     ...allOff,
     stateReady: true,
     enabled: true,
-    hue: true,
-    saturation: true,
-    brightness: true,
-    effect: true,
+    hueAdjustable: true,
+    brightnessAdjustable: true,
+    effectEnabled: true,
     speed: true,
   });
 
@@ -400,73 +397,54 @@ test('derives RGB edit gates for missing, off, and lit states per effect capabil
     undefined,
   );
   expect({
-    hue: breathe.hue,
-    saturation: breathe.saturation,
-    brightness: breathe.brightness,
-    effect: breathe.effect,
+    hueAdjustable: breathe.hueAdjustable,
+    brightnessAdjustable: breathe.brightnessAdjustable,
+    effectEnabled: breathe.effectEnabled,
   }).toEqual({
-    hue: true,
-    saturation: true,
-    brightness: false,
-    effect: true,
+    hueAdjustable: true,
+    brightnessAdjustable: false,
+    effectEnabled: true,
   });
 
   for (const effect of [RGB_EFFECT_IDS.spectrum, RGB_EFFECT_IDS.swirl]) {
     const gated = rgbEditGates({on: true, effect}, undefined);
     expect({
-      hue: gated.hue,
-      saturation: gated.saturation,
-      brightness: gated.brightness,
-      effect: gated.effect,
+      hueAdjustable: gated.hueAdjustable,
+      brightnessAdjustable: gated.brightnessAdjustable,
+      effectEnabled: gated.effectEnabled,
     }).toEqual({
-      hue: false,
-      saturation: false,
-      brightness: true,
-      effect: true,
+      hueAdjustable: false,
+      brightnessAdjustable: true,
+      effectEnabled: true,
     });
   }
 
   const unknown = rgbEditGates({on: true, effect: 99 as RgbEffect}, undefined);
-  expect(unknown.hue).toBe(true);
-  expect(unknown.saturation).toBe(true);
-  expect(unknown.brightness).toBe(true);
+  expect(unknown.hueAdjustable).toBe(true);
+  expect(unknown.brightnessAdjustable).toBe(true);
 });
 
 test('derives RGB indicator edit gates from the indicator state', () => {
   const indicatorGates = (indicator: RgbIndicator | undefined) => {
-    const {
-      indicatorReady,
-      indicatorEnabled,
-      indicatorEffect,
-      indicatorColor,
-      indicatorBrightness,
-    } = rgbEditGates({on: true}, indicator);
-    return {
-      indicatorReady,
-      indicatorEnabled,
-      indicatorEffect,
-      indicatorColor,
-      indicatorBrightness,
-    };
+    const {indicatorReady, indicatorEffect, indicatorColor, indicatorBrightness} =
+      rgbEditGates({on: true}, indicator);
+    return {indicatorReady, indicatorEffect, indicatorColor, indicatorBrightness};
   };
 
   expect(indicatorGates(undefined)).toEqual({
     indicatorReady: false,
-    indicatorEnabled: false,
     indicatorEffect: false,
     indicatorColor: false,
     indicatorBrightness: false,
   });
   expect(indicatorGates({enable: false, brightness: 50})).toEqual({
     indicatorReady: true,
-    indicatorEnabled: false,
     indicatorEffect: false,
     indicatorColor: false,
     indicatorBrightness: false,
   });
   expect(indicatorGates({enable: true, brightness: 50})).toEqual({
     indicatorReady: true,
-    indicatorEnabled: true,
     indicatorEffect: true,
     indicatorColor: true,
     indicatorBrightness: true,
