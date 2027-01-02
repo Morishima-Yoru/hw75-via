@@ -46,8 +46,9 @@ export function commitKnobPicker(
   prefs: readonly KnobPref[],
   target: KnobPickerTarget,
   code: number,
+  preserveActive = false,
 ): KnobPickerCommit {
   const pref = resolveKnobPickerPref(prefs, target);
   if (!pref) return {ok: false, reason: 'missingLayer'};
-  return knobKeybindPatch(pref, target.field, code);
+  return knobKeybindPatch(pref, target.field, code, preserveActive);
 }

@@ -1,5 +1,6 @@
 import {dynamicFailureMessage} from './dynamic-failure';
 import {EINK_DECODE_ERROR, monochrome} from './eink-image';
+import {FRAME_BYTES, HEIGHT, WIDTH} from './hw75-constants';
 
 export {EINK_DECODE_ERROR};
 export const EINK_UPLOAD_ERROR = 'Cannot upload image.';
@@ -41,6 +42,7 @@ export type EinkJobSnapshot = {
 
 export type EinkRestore = {
   readonly source?: EinkSource;
+  readonly frame?: EinkFrame;
   readonly options?: Partial<EinkOptions>;
   readonly ack?: number;
 };
@@ -67,18 +69,22 @@ export type EinkJobOptions = {
   upload: (
     bits: Uint8Array,
     onProgress: (percent: number) => void,
+    options: EinkOptions,
   ) => Promise<number>;
   beginActivity: () => () => void;
   isActive: () => boolean;
   initialOptions?: Partial<EinkOptions>;
-  // Explicit restore takes precedence over memory.load().
+  // Explicit restore takes precedence over memory.load() and readback.
   restore?: EinkRestore;
+  // Device readback resolves after creation and replaces memory restore.
+  readback?: () => Promise<EinkRestore | undefined>;
   memory?: EinkMemoryAdapter;
 };
 
 export type EinkJob = {
   getSnapshot(): EinkJobSnapshot;
   subscribe(listener: () => void): () => void;
+  hydrate(): void;
   chooseFile(file: File): Promise<void>;
   setOptions(patch: Partial<EinkOptions>): void;
   upload(): Promise<void>;
@@ -98,53 +104,83 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
   let disposed = false;
   let readToken = 0;
   let uploadToken = 0;
+  let interaction = 0;
+  let hydrateStarted = false;
   let releaseLease: (() => void) | undefined;
   let saveTimer: {handle: unknown} | undefined;
-  const restore = options.restore ?? options.memory?.load();
-  const restoredOptions: EinkOptions = {
-    ...EINK_DEFAULT_OPTIONS,
-    ...options.initialOptions,
-    ...restore?.options,
-  };
-  let restoredSource: EinkSource | undefined;
-  let restoredFrame: EinkFrame | undefined;
-  if (restore?.source) {
-    try {
-      restoredFrame = monochrome(
-        restore.source.pixels,
-        restoredOptions.threshold,
-        restoredOptions.invert,
-        restoredOptions.dither,
-      );
-      restoredSource = restore.source;
-    } catch {
-      restoredSource = undefined;
-      restoredFrame = undefined;
-    }
+
+  function validFrame(frame: EinkFrame | undefined): frame is EinkFrame {
+    return (
+      frame !== undefined &&
+      frame.pixels.length === WIDTH * HEIGHT * 4 &&
+      frame.bits.length === FRAME_BYTES
+    );
   }
-  let snapshot: EinkJobSnapshot = {
-    phase: restoredSource ? 'ready' : 'idle',
-    source: restoredSource,
-    options: restoredOptions,
-    frame: restoredFrame,
-    progress: undefined,
-    ack: restoredSource ? restore?.ack : undefined,
-    error: '',
-  };
+
+  function buildSnapshot(restore: EinkRestore | undefined): EinkJobSnapshot {
+    const restoredOptions: EinkOptions = {
+      ...EINK_DEFAULT_OPTIONS,
+      ...options.initialOptions,
+      ...restore?.options,
+    };
+    let restoredSource: EinkSource | undefined;
+    let restoredFrame: EinkFrame | undefined;
+    if (restore?.source) {
+      try {
+        restoredFrame = monochrome(
+          restore.source.pixels,
+          restoredOptions.threshold,
+          restoredOptions.invert,
+          restoredOptions.dither,
+        );
+        restoredSource = restore.source;
+      } catch {
+        restoredSource = undefined;
+        restoredFrame = undefined;
+      }
+    }
+    if (!restoredFrame && validFrame(restore?.frame)) {
+      restoredFrame = restore.frame;
+    }
+    const hasImage = restoredSource !== undefined || restoredFrame !== undefined;
+    return {
+      phase: restoredSource ? 'ready' : 'idle',
+      source: restoredSource,
+      options: restoredOptions,
+      frame: restoredFrame,
+      progress: undefined,
+      ack: hasImage ? restore?.ack : undefined,
+      error: '',
+    };
+  }
+
+  function sameOptions(a: EinkOptions, b: EinkOptions) {
+    return (
+      a.threshold === b.threshold &&
+      a.invert === b.invert &&
+      a.dither === b.dither
+    );
+  }
+
+  function sameSnapshot(a: EinkJobSnapshot, b: EinkJobSnapshot) {
+    return (
+      a.phase === b.phase &&
+      a.source === b.source &&
+      (a.options === b.options || sameOptions(a.options, b.options)) &&
+      a.frame === b.frame &&
+      a.progress === b.progress &&
+      a.ack === b.ack &&
+      a.error === b.error
+    );
+  }
+
+  const restore =
+    options.restore ?? (options.readback ? undefined : options.memory?.load());
+  let snapshot = buildSnapshot(restore);
 
   function update(patch: Partial<EinkJobSnapshot>) {
     const next = {...snapshot, ...patch};
-    if (
-      next.phase === snapshot.phase &&
-      next.source === snapshot.source &&
-      next.options === snapshot.options &&
-      next.frame === snapshot.frame &&
-      next.progress === snapshot.progress &&
-      next.ack === snapshot.ack &&
-      next.error === snapshot.error
-    ) {
-      return;
-    }
+    if (sameSnapshot(snapshot, next)) return;
     const previous = snapshot;
     snapshot = next;
     syncPersistence(previous);
@@ -218,6 +254,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
     ) {
       return;
     }
+    interaction++;
     const token = ++readToken;
     update({
       phase: 'reading',
@@ -268,6 +305,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
     ) {
       return;
     }
+    interaction++;
     const frame = snapshot.source
       ? monochrome(
           snapshot.source.pixels,
@@ -289,6 +327,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
     ) {
       return;
     }
+    interaction++;
     const token = ++uploadToken;
     const lease = options.beginActivity();
     let released = false;
@@ -305,11 +344,15 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
       error: '',
     });
     try {
-      const id = await options.upload(frame.bits, (percent) => {
-        if (disposed || token !== uploadToken || !options.isActive()) return;
-        if (snapshot.phase !== 'uploading') return;
-        update({progress: percent});
-      });
+      const id = await options.upload(
+        frame.bits,
+        (percent) => {
+          if (disposed || token !== uploadToken || !options.isActive()) return;
+          if (snapshot.phase !== 'uploading') return;
+          update({progress: percent});
+        },
+        snapshot.options,
+      );
       if (disposed || token !== uploadToken) return;
       if (!options.isActive()) {
         update({phase: 'ready', progress: undefined});
@@ -331,6 +374,33 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
       if (releaseLease === release) releaseLease = undefined;
       release();
     }
+  }
+
+  function hydrate() {
+    if (
+      !options.readback ||
+      options.restore !== undefined ||
+      hydrateStarted ||
+      disposed
+    ) {
+      return;
+    }
+    hydrateStarted = true;
+    if (interaction !== 0) return;
+    const startedAt = interaction;
+    void (async () => {
+      let restoreResult: EinkRestore | undefined;
+      try {
+        restoreResult = await options.readback!();
+      } catch {
+        return;
+      }
+      if (disposed || interaction !== startedAt) return;
+      const next = buildSnapshot(restoreResult);
+      if (sameSnapshot(snapshot, next)) return;
+      snapshot = next;
+      for (const listener of [...listeners]) listener();
+    })();
   }
 
   function dispose() {
@@ -357,6 +427,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
         listeners.delete(listener);
       };
     },
+    hydrate,
     chooseFile,
     setOptions,
     upload,

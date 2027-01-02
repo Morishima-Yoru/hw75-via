@@ -67,6 +67,7 @@ export function knobKeybindPatch(
   target: KnobPref,
   field: KnobKeybindField,
   code: number,
+  preserveActive = false,
 ): KnobKeybindPatchResult {
   if (!isKeybindKeycode(code)) {
     return {ok: false, reason: 'unsupportedKeycode'};
@@ -76,6 +77,7 @@ export function knobKeybindPatch(
     patch: knobPrefEditPatch(
       target,
       field === 'keyUp' ? {keyUp: code} : {keyDown: code},
+      preserveActive,
     ),
     immediate: true,
   };

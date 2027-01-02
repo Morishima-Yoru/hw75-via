@@ -3,6 +3,7 @@ import {
   isValidIndicatorBrightness,
   isValidIndicatorHue,
   isValidIndicatorSaturation,
+  isValidRgbSpeed,
 } from './zmkx-schema';
 import {
   RGB_COMMANDS,
@@ -59,6 +60,12 @@ function setRgbStateRequest(state: RgbState) {
     assertEnum(state.effect, RGB_EFFECTS, 'RGB effect');
     appendUintField(payload, 3, state.effect);
   }
+  if (state.speed !== undefined) {
+    if (!isValidRgbSpeed(state.speed)) {
+      throw new Error('Invalid RGB speed.');
+    }
+    appendUintField(payload, 4, state.speed);
+  }
   return request(8, 7, new Uint8Array(payload));
 }
 
@@ -112,10 +119,15 @@ function readRgbState(fields: WireField[]): RgbState {
     };
   }
   const effect = enumField(fields, 3, RGB_EFFECTS, false);
+  const speed = uintField(fields, 4, false);
+  if (speed !== undefined && !isValidRgbSpeed(speed)) {
+    throw new DynamicFailure('invalidReply');
+  }
   return {
     on: boolField(fields, 1, true)!,
     ...(color !== undefined ? {color} : {}),
     ...(effect !== undefined ? {effect} : {}),
+    ...(speed !== undefined ? {speed} : {}),
   };
 }
 

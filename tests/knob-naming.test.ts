@@ -130,6 +130,20 @@ test('committing a changed valid name emits an immediate active layer patch', ()
   expect(result.state).toEqual({draft: 'Gaming', bytes: 6, error: null});
 });
 
+test('committing a name on an inactive pref can preserve Customize off', () => {
+  const result = commitKnobLayerName(
+    editKnobLayerName('Gaming'),
+    fullPref,
+    true,
+  );
+  expect(result.status).toBe('saved');
+  expect(result.patch).toEqual({
+    layerId: 7,
+    active: false,
+    layerName: 'Gaming',
+  });
+});
+
 test('committing the unchanged or whitespace-padded name is a no-op', () => {
   for (const value of ['Media', '  Media  ']) {
     const draft = editKnobLayerName(value);

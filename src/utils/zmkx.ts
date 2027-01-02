@@ -2,6 +2,8 @@ export type {
   ControlMode,
   DynamicFeature,
   DynamicVersion,
+  EinkImageOptions,
+  EinkState,
   KnobConfig,
   KnobDemoConfig,
   KnobFunctionKind,

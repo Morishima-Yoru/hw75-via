@@ -42,8 +42,9 @@ function readUint(data: Uint8Array, start: number): [number, number] {
 }
 
 export function replyBuffer() {
-  // Firmware TX is limited to 4096 bytes and does not append an empty EOF.
-  const data = new Uint8Array(4096);
+  // E-Ink state readback exceeds 4 KiB; firmware TX is capped at 8192 bytes and
+  // does not append an empty EOF.
+  const data = new Uint8Array(8192);
   let used = 0;
   return (report: DataView) => {
     if (report.byteLength !== REPORT_BYTES)

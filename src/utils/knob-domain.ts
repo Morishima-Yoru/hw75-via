@@ -142,9 +142,15 @@ export type KnobPrefEdit = Partial<Omit<KnobPrefUpdate, 'layerId' | 'active'>>;
 export function knobPrefEditPatch(
   pref: KnobPref,
   edit: KnobPrefEdit,
+  preserveActive = false,
 ): KnobPrefUpdate {
-  // Firmware treats active:false as resetting a pref, so applying edits activates it.
-  return {...edit, layerId: pref.layerId, active: true};
+  // Legacy firmware resets a pref on active:false; newer firmware can patch
+  // inactive prefs when active keeps its current value.
+  return {
+    ...edit,
+    layerId: pref.layerId,
+    active: preserveActive ? pref.active : true,
+  };
 }
 
 export function knobPrefActivePatch(

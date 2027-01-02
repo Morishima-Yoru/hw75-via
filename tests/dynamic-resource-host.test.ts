@@ -776,6 +776,24 @@ test('applyState patches the latest optimistic state and confirms the queued sta
   host.dispose();
 });
 
+test('RGB readback speed flows through state patches and absolute setState', async () => {
+  const initial = rgbState({speed: 3});
+  const {driver, calls} = createFakeDriver({
+    features: ['rgb', 'rgbSpeed'],
+    rgbGetState: async () => initial,
+  });
+  const host = createHost(driver);
+  host.rgb.ensureLoaded();
+  await sleep(0);
+  expect(host.rgb.resource.value?.state).toEqual(initial);
+
+  host.rgb.applyState({speed: 5});
+  expect(host.rgb.resource.value?.state).toEqual({...initial, speed: 5});
+  await sleep(150);
+  expect(calls.rgbSetState).toEqual([{...initial, speed: 5}]);
+  host.dispose();
+});
+
 test('control failures surface through the resource error sink', async () => {
   const {driver, calls} = createFakeDriver({
     rgbControl: async () => {

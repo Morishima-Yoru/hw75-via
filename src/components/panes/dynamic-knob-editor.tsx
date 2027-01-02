@@ -93,6 +93,7 @@ type KnobPrefsEditorProps = {
   pref: KnobPref;
   modes: readonly KnobModeOption[];
   disabled?: boolean;
+  preserveActive?: boolean;
   formatKeycode: (code?: number) => string;
   onPickKey: (field: 'keyUp' | 'keyDown') => void;
   onQueue: (patch: KnobPrefUpdate, immediate?: boolean) => void;
@@ -102,6 +103,7 @@ export function KnobPrefsEditor({
   pref,
   modes,
   disabled = false,
+  preserveActive = false,
   formatKeycode,
   onPickKey,
   onQueue,
@@ -141,14 +143,14 @@ export function KnobPrefsEditor({
   }
 
   function commitName() {
-    const result = commitKnobLayerName(nameState, pref);
+    const result = commitKnobLayerName(nameState, pref, preserveActive);
     setNameState(result.state);
     if (result.status === 'saved') onQueue(result.patch, result.immediate);
   }
 
   return (
     <>
-      {!pref.active && (
+      {!pref.active && !preserveActive && (
         <Notice role="status">
           {t('Editing this function turns Customize on.')}
         </Notice>
@@ -196,7 +198,9 @@ export function KnobPrefsEditor({
           disabled={disabled}
           options={modeOptions}
           value={mode}
-          onChange={(mode) => onQueue(knobPrefEditPatch(pref, {mode}))}
+          onChange={(mode) =>
+            onQueue(knobPrefEditPatch(pref, {mode}, preserveActive))
+          }
         />
       </Field>
       <Field label={t('Key Up')}>
@@ -225,7 +229,9 @@ export function KnobPrefsEditor({
             step={1}
             value={pref.ppr ?? KNOB_LIMITS.ppr.default}
             disabled={disabled}
-            onChange={(ppr) => onQueue(knobPrefEditPatch(pref, {ppr}))}
+            onChange={(ppr) =>
+              onQueue(knobPrefEditPatch(pref, {ppr}, preserveActive))
+            }
           />
         </Field>
       )}
@@ -238,7 +244,9 @@ export function KnobPrefsEditor({
             value={pref.torqueLimit ?? KNOB_LIMITS.torqueLimit.default}
             disabled={disabled}
             onChange={(torqueLimit) =>
-              onQueue(knobPrefEditPatch(pref, {torqueLimit}))
+              onQueue(
+                knobPrefEditPatch(pref, {torqueLimit}, preserveActive),
+              )
             }
           />
         </Field>
@@ -248,7 +256,10 @@ export function KnobPrefsEditor({
           selectedIcon={pref.icon}
           onClose={() => setIconPickerOpen(false)}
           onSelect={(codepoint) => {
-            onQueue(knobPrefEditPatch(pref, {icon: codepoint}), true);
+            onQueue(
+              knobPrefEditPatch(pref, {icon: codepoint}, preserveActive),
+              true,
+            );
             setIconPickerOpen(false);
           }}
         />

@@ -12,6 +12,7 @@ import {
   type RgbSpeedControl,
 } from 'src/utils/rgb-control';
 import {
+  clampRgbSpeed,
   DEFAULT_RGB_COLOR,
   fromPickerColor,
   RGB_COMMAND_IDS,
@@ -109,11 +110,11 @@ export function DynamicRgbFields({driver, host}: Props) {
     };
   }
   const speedControl = speedControlRef.current.store;
-  const speed = useSyncExternalStore(
+  const legacySpeed = useSyncExternalStore(
     speedControl.subscribe,
     speedControl.getSnapshot,
   );
-  const setSpeed = speedControl.set;
+  const legacySetSpeed = speedControl.set;
 
   if (view.phase !== 'ready') {
     return (
@@ -127,6 +128,17 @@ export function DynamicRgbFields({driver, host}: Props) {
 
   const {state, indicator} = view.value;
   const gates = rgbEditGates(state, indicator);
+  const speed = caps.rgbSpeed
+    ? (state?.speed ?? RGB_SPEED_LIMITS.default)
+    : legacySpeed;
+  const setSpeed = caps.rgbSpeed
+    ? (next: number) => {
+        if (!state) return;
+        const target = clampRgbSpeed(next);
+        if (state.speed === target) return;
+        applyState({speed: target});
+      }
+    : legacySetSpeed;
   const color = state?.color ?? DEFAULT_RGB_COLOR;
   const effect = state?.effect;
   const hasIndicatorEffect = caps.rgbIndicatorEffect;

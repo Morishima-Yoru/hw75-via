@@ -204,6 +204,25 @@ test('merges RGB state patches keeping pending values as the base', () => {
   expect('color' in withoutColor).toBe(false);
 });
 
+test('applies RGB speed patches without dropping existing fields', () => {
+  const initial: RgbState = {on: true, effect: 1, speed: 3};
+  expect(applyRgbStatePatch(initial, {speed: 5})).toEqual({
+    on: true,
+    effect: 1,
+    speed: 5,
+  });
+  expect(applyRgbStatePatch(initial, {speed: undefined})).toEqual(initial);
+  expect(applyRgbStatePatch(initial, {effect: 2})).toEqual({
+    on: true,
+    effect: 2,
+    speed: 3,
+  });
+  expect(mergeRgbStatePatches({speed: 2, on: true}, {speed: 4})).toEqual({
+    speed: 4,
+    on: true,
+  });
+});
+
 test('composes RGB data containers through domain helpers', () => {
   const state: RgbState = {on: true, color: {h: 10, s: 20, b: 30}, effect: 1};
   const indicator = {
@@ -252,6 +271,8 @@ test('merged RGB state patches compose like sequential apply calls', () => {
     {color: {s: 50, b: 80}},
     {color: {h: 200, s: 10}},
     {on: true, effect: 3, color: {b: 60}},
+    {speed: 2},
+    {speed: 5},
   ];
   for (const previous of previousStates) {
     for (const first of patches) {

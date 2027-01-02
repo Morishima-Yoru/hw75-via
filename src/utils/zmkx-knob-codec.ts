@@ -205,10 +205,12 @@ function readKnobConfig(fields: WireField[]): KnobConfig {
       }
       return readKnobPref(parseFields(field.value));
     });
+  const activeLayer = uintField(fields, 6, false);
   return {
     demo: boolField(fields, 1, true)!,
     mode: enumField(fields, 2, KNOB_MODES, true)!,
     prefs,
+    ...(activeLayer !== undefined ? {activeLayer} : {}),
   };
 }
 

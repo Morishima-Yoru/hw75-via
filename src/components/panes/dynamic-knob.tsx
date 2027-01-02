@@ -81,9 +81,15 @@ export function DynamicKnobFields({
     config.prefs,
   );
   const canDrag = hasLayout && !control.layoutBusy;
+  const preserveActive = caps.knobPrefPatch;
   const selectKeycode = (code: number) => {
     if (!keyPicker) return;
-    const result = commitKnobPicker(config.prefs, keyPicker, code);
+    const result = commitKnobPicker(
+      config.prefs,
+      keyPicker,
+      code,
+      preserveActive,
+    );
     if (!result.ok) {
       if (result.reason === 'missingLayer') closeKeyPicker();
       return;
@@ -156,6 +162,7 @@ export function DynamicKnobFields({
                 <KnobPrefsEditor
                   pref={selectedPref}
                   modes={prefModes}
+                  preserveActive={preserveActive}
                   formatKeycode={formatKeycode}
                   onPickKey={(field) =>
                     setKeyPicker({layerId: selectedPref.layerId, field})

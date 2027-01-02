@@ -463,17 +463,87 @@ try {
   check('E-Ink live preview visible', results.eink.einkLiveOpacity === '1');
   await navigate();
   await clickByText('[role="tab"]', 'E-INK');
-  await sleep(900);
+  await waitUntil(
+    () =>
+      evaluate(`(() => {
+        const image = document.querySelector('#dynamic-eink-live image');
+        return (
+          (!!image && (image.getAttribute('href') ?? '').startsWith('data:image/png')) ||
+          document.body.innerText.includes('Image on device') ||
+          document.body.innerText.includes('hw75-eink-test.png')
+        );
+      })()`),
+    5000,
+  );
   const einkReload = await evaluate(`(() => {
     const image = document.querySelector('#dynamic-eink-live image');
     return {
       showsFileName: document.body.innerText.includes('hw75-eink-test.png'),
+      showsImageOnDevice: document.body.innerText.includes('Image on device'),
       einkLiveOpacity: document.querySelector('#dynamic-eink-live')?.style.opacity ?? null,
       hasPreviewImage: !!image && (image.getAttribute('href') ?? '').startsWith('data:image/png'),
+      alerts: [...document.querySelectorAll('[role="alert"]')].map((el) => el.innerText),
     };
   })()`);
-  check('E-Ink restores after reload', einkReload.showsFileName && einkReload.einkLiveOpacity === '1' && einkReload.hasPreviewImage, einkReload);
+  check(
+    'E-Ink restores after reload',
+    (einkReload.showsFileName || einkReload.showsImageOnDevice) &&
+      einkReload.einkLiveOpacity === '1' &&
+      einkReload.hasPreviewImage,
+    einkReload,
+  );
   results.eink.afterReload = einkReload;
+
+  if (process.env.VERIFY_EINK_UPLOAD === '1') {
+    const uploadDocument = await send('DOM.getDocument', {depth: -1});
+    const uploadInput = await send('DOM.querySelector', {
+      nodeId: uploadDocument.root.nodeId,
+      selector: 'input[type=file]',
+    });
+    if (!uploadInput.nodeId) throw new Error('E-Ink file input not found');
+    await send('DOM.setFileInputFiles', {nodeId: uploadInput.nodeId, files: [pngPath]});
+    await sleep(1400);
+    await clickByText('button', 'Upload Image');
+    let uploaded = false;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      await sleep(500);
+      uploaded = await evaluate(`document.body.innerText.includes('Uploaded') && !document.body.innerText.includes('Uploading image to the E-Ink panel')`);
+      if (uploaded) break;
+    }
+    const uploadAlerts = await evaluate(`[...document.querySelectorAll('[role="alert"]')].map((el) => el.innerText)`);
+    check('E-Ink upload completes', uploaded, {uploadAlerts});
+    await evaluate(`(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('hw75-dynamic:eink')) localStorage.removeItem(key);
+      }
+      return true;
+    })()`);
+    await navigate();
+    await clickByText('[role="tab"]', 'E-INK');
+    await sleep(1500);
+    const deviceReadback = await evaluate(`(() => {
+      const image = document.querySelector('#dynamic-eink-live image');
+      const button = [...document.querySelectorAll('button')]
+        .find((node) => node.innerText.trim() === 'Upload Image');
+      return {
+        showsImageOnDevice: document.body.innerText.includes('Image on device'),
+        einkLiveOpacity: document.querySelector('#dynamic-eink-live')?.style.opacity ?? null,
+        hasPreviewImage: !!image && (image.getAttribute('href') ?? '').startsWith('data:image/png'),
+        uploadDisabled: button?.disabled ?? null,
+        alerts: [...document.querySelectorAll('[role="alert"]')].map((el) => el.innerText),
+      };
+    })()`);
+    check(
+      'E-Ink device state restores without local source',
+      deviceReadback.showsImageOnDevice &&
+        deviceReadback.einkLiveOpacity === '1' &&
+        deviceReadback.hasPreviewImage &&
+        deviceReadback.uploadDisabled === true &&
+        deviceReadback.alerts.length === 0,
+      deviceReadback,
+    );
+    results.eink.deviceReadback = deviceReadback;
+  }
 
   await clickByText('[role="tab"]', 'RGB');
   await sleep(700);
@@ -499,24 +569,36 @@ try {
     return rows[0]?.querySelector('input[type=range]')?.value ?? null;
   })()`);
   await setRgbSpeed(5);
-  await sleep(400);
-  const rgbAfterSet = await evaluate(`(() => {
-    const keys = Object.keys(localStorage).filter((key) => key.startsWith('hw75-dynamic:rgb-speed'));
-    return {keys, stored: keys[0] ? localStorage.getItem(keys[0]) : null};
-  })()`);
-  check('RGB speed stored', rgbAfterSet.stored === '5', rgbAfterSet);
-  await navigate();
-  await clickByText('[role="tab"]', 'RGB');
-  await sleep(700);
-  const rgbReload = await evaluate(`(() => {
+  await sleep(500);
+  const readRgbSpeed = () => evaluate(`(() => {
     const rows = [...document.querySelectorAll('div')].filter((el) =>
       el.children.length >= 2 &&
       (el.children[0]?.innerText || '').trim() === 'Speed' &&
       el.querySelector('input[type=range]'));
     return rows[0]?.querySelector('input[type=range]')?.value ?? null;
   })()`);
+  const rgbAfterSet = await evaluate(`(() => {
+    const rows = [...document.querySelectorAll('div')].filter((el) =>
+      el.children.length >= 2 &&
+      (el.children[0]?.innerText || '').trim() === 'Speed' &&
+      el.querySelector('input[type=range]'));
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith('hw75-dynamic:rgb-speed'));
+    return {
+      value: rows[0]?.querySelector('input[type=range]')?.value ?? null,
+      keys,
+      stored: keys[0] ? localStorage.getItem(keys[0]) : null,
+    };
+  })()`);
+  check('RGB speed updates', rgbAfterSet.value === '5', rgbAfterSet);
+  await navigate();
+  await clickByText('[role="tab"]', 'RGB');
+  await sleep(700);
+  const rgbReload = await readRgbSpeed();
   check('RGB speed persists', rgbReload === '5', rgbReload);
-  if (originalSpeed !== null && originalSpeed !== '5') await setRgbSpeed(originalSpeed);
+  if (originalSpeed !== null && originalSpeed !== '5') {
+    await setRgbSpeed(originalSpeed);
+    await sleep(300);
+  }
   results.rgb = {originalSpeed, rgbAfterSet, rgbReload};
 
   const rowTexts = () =>

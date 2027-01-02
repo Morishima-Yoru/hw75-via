@@ -70,6 +70,16 @@ test('commits keybind picks for keyUp and keyDown against the exact layer', () =
   }
 });
 
+test('commits keybind picks without activating when preserving is supported', () => {
+  expect(
+    commitKnobPicker(prefs, {layerId: 2, field: 'keyUp'}, 0x10, true),
+  ).toEqual({
+    ok: true,
+    patch: {layerId: 2, active: false, keyUp: 0x10},
+    immediate: true,
+  });
+});
+
 test('refuses unsupported keycodes for an existing layer', () => {
   expect(commitKnobPicker(prefs, {layerId: 2, field: 'keyUp'}, 0x01)).toEqual({
     ok: false,

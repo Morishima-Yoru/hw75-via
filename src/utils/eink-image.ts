@@ -33,6 +33,18 @@ export async function loadImage(file: File) {
   }
 }
 
+export function frameFromBits(bits: Uint8Array) {
+  if (bits.length !== FRAME_BYTES) throw new Error('Invalid frame bits.');
+  const pixels = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+  for (let i = 0; i < WIDTH * HEIGHT; i++) {
+    const white = (bits[i >> 3] & (0x80 >> (i & 7))) !== 0;
+    const p = i * 4;
+    pixels[p] = pixels[p + 1] = pixels[p + 2] = white ? 255 : 0;
+    pixels[p + 3] = 255;
+  }
+  return {pixels, bits: new Uint8Array(bits)};
+}
+
 export function monochrome(
   source: Uint8ClampedArray,
   threshold: number,

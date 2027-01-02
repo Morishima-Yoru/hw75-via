@@ -1,4 +1,8 @@
-import {isIntegerInRange, RGB_INDICATOR_LIMITS} from './zmkx-schema';
+import {
+  isIntegerInRange,
+  RGB_INDICATOR_LIMITS,
+  RGB_SPEED_LIMITS,
+} from './zmkx-schema';
 import type {
   RgbColor,
   RgbCommand,
@@ -6,6 +10,8 @@ import type {
   RgbIndicator,
   RgbState,
 } from './zmkx-types';
+
+export {RGB_SPEED_LIMITS};
 
 export const PICKER_CHANNEL_MAX = 255;
 
@@ -149,10 +155,6 @@ export const RGB_COMMAND_IDS = {
   effectPrevious: 12,
 } as const satisfies Record<string, RgbCommand>;
 
-// The firmware stores animation speed as 1..5 and only exposes relative
-// speed commands, not an absolute setter.
-export const RGB_SPEED_LIMITS = {min: 1, max: 5, default: 3} as const;
-
 export function clampRgbSpeed(value: number): number {
   if (!Number.isFinite(value)) return RGB_SPEED_LIMITS.default;
   return Math.min(
@@ -193,6 +195,7 @@ export type RgbStatePatch = {
   on?: boolean;
   color?: Partial<RgbColor>;
   effect?: RgbEffect;
+  speed?: number;
 };
 
 export function applyRgbColorPatch(
@@ -221,6 +224,7 @@ export function applyRgbStatePatch(
     on: patch.on ?? base.on,
     ...(color !== undefined ? {color} : {}),
     ...(patch.effect !== undefined ? {effect: patch.effect} : {}),
+    ...(patch.speed !== undefined ? {speed: patch.speed} : {}),
   };
 }
 

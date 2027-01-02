@@ -4,6 +4,8 @@ import {zmkxCodec} from './zmkx-protocol';
 import type {
   DynamicFeature,
   DynamicVersion,
+  EinkImageOptions,
+  EinkState,
   KnobConfig,
   KnobDemoConfig,
   KnobLayout,
@@ -40,7 +42,11 @@ export type DynamicDriver = {
   upload(
     bits: Uint8Array,
     progress?: (percent: number) => void,
+    options?: EinkImageOptions,
   ): Promise<number>;
+  eink: {
+    getState(): Promise<EinkState>;
+  };
   motor: {
     getState(): Promise<MotorState>;
   };
@@ -101,15 +107,25 @@ export async function createDynamicDriver({
     features,
     rawFeatures,
     supports: (feature) => features.has(feature),
-    async upload(bits, progress) {
+    async upload(bits, progress, options) {
       requireFeature('eink');
       const id = crypto.getRandomValues(new Uint32Array(1))[0];
       return exchange(
-        zmkxCodec.image.request(id, bits),
+        zmkxCodec.image.request(id, bits, options),
         (body) => zmkxCodec.image.checkReply(body, id),
         UPLOAD_TIMEOUT_MS,
         progress,
       );
+    },
+    eink: {
+      async getState() {
+        requireFeature('einkReadback');
+        return exchange(
+          zmkxCodec.image.getStateRequest(),
+          zmkxCodec.image.readStateReply,
+          COMMAND_TIMEOUT_MS,
+        );
+      },
     },
     motor: {
       async getState() {

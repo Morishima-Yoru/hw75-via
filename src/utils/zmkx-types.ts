@@ -60,6 +60,7 @@ export type KnobConfig = {
   demo: boolean;
   mode: KnobMode;
   prefs: KnobPref[];
+  activeLayer?: number;
 };
 
 export type KnobLayout = {
@@ -87,7 +88,27 @@ export type RgbState = {
   on: boolean;
   color?: RgbColor;
   effect?: RgbEffect;
+  speed?: number;
 };
+
+export type EinkImageOptions = {
+  threshold?: number;
+  invert?: boolean;
+  dither?: boolean;
+};
+
+export type EinkState =
+  | {present: false}
+  | {
+      present: true;
+      id: number;
+      threshold: number;
+      invert: boolean;
+      dither: boolean;
+      width: number;
+      height: number;
+      bits: Uint8Array;
+    };
 
 export type RgbIndicator = {
   enable?: boolean;

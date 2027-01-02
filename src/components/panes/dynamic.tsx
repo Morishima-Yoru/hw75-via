@@ -41,6 +41,7 @@ import {
   type EinkJobSnapshot,
 } from 'src/utils/eink-job';
 import {loadEinkMemory, saveEinkMemory} from 'src/utils/eink-memory';
+import {einkRestoreFromState} from 'src/utils/eink-readback';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import {resolveKnobSelection} from 'src/utils/knob-picker';
 import type {DynamicDriver} from 'src/utils/zmkx';
@@ -133,9 +134,17 @@ function useEinkJob(
       beginActivity,
       job: createEinkJob({
         read: loadImage,
-        upload: (bits, onProgress) => driver.upload(bits, onProgress),
+        upload: (bits, onProgress, options) =>
+          driver.upload(bits, onProgress, options),
         beginActivity,
         isActive: () => !signal.aborted,
+        readback: driver.supports('einkReadback')
+          ? async () =>
+              einkRestoreFromState(
+                await driver.eink.getState(),
+                loadEinkMemory(driver.device),
+              )
+          : undefined,
         memory: {
           load: () => loadEinkMemory(driver.device),
           save: (memento) => saveEinkMemory(driver.device, memento),
@@ -150,6 +159,7 @@ function useEinkJob(
   }>();
   useEffect(() => {
     if (!job) return;
+    job.hydrate();
     const pending = pendingDispose.current;
     if (pending?.job === job) {
       clearTimeout(pending.timer);

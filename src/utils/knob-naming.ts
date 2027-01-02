@@ -84,6 +84,7 @@ export function editKnobLayerName(value: string): KnobLayerNameDraft {
 export function commitKnobLayerName(
   state: KnobLayerNameDraft,
   pref: KnobPref,
+  preserveActive = false,
 ): KnobLayerNameCommit {
   const check = checkKnobLayerName(state.draft);
   if (check.error) {
@@ -110,7 +111,7 @@ export function commitKnobLayerName(
   return {
     status: 'saved',
     state: normalized,
-    patch: knobPrefEditPatch(pref, {layerName: check.name}),
+    patch: knobPrefEditPatch(pref, {layerName: check.name}, preserveActive),
     immediate: true,
   };
 }

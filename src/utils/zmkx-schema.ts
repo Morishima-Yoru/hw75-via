@@ -13,6 +13,8 @@ export const RGB_INDICATOR_LIMITS = {
   saturation: {min: 0, max: 100, default: 100},
 } as const;
 
+export const RGB_SPEED_LIMITS = {min: 1, max: 5, default: 3} as const;
+
 export const SCREEN_LIMITS = {
   longPressMs: {min: 200, max: 2000, step: 50, default: 500},
   heatHalfLifeMs: {min: 100, max: 2000, step: 50, default: 400},
@@ -82,4 +84,8 @@ export function isValidIndicatorHue(value: unknown): value is number {
 
 export function isValidIndicatorSaturation(value: unknown): value is number {
   return isIntegerInRange(value, RGB_INDICATOR_LIMITS.saturation);
+}
+
+export function isValidRgbSpeed(value: unknown): value is number {
+  return isIntegerInRange(value, RGB_SPEED_LIMITS);
 }

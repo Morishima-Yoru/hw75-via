@@ -15,6 +15,10 @@ export const FEATURES = [
   {id: 14, key: 'rgbIndicatorEffect', label: 'RGB indicator effect'},
   {id: 15, key: 'screenPages', label: 'OLED pages'},
   {id: 16, key: 'knobDynamicKeybind', label: 'Knob dynamic keybind'},
+  {id: 17, key: 'knobPrefPatch', label: 'Knob preference patch'},
+  {id: 18, key: 'rgbSpeed', label: 'RGB speed'},
+  {id: 19, key: 'knobActiveLayer', label: 'Knob active layer'},
+  {id: 20, key: 'einkReadback', label: 'E-Ink readback'},
 ] as const;
 
 export type DynamicFeature = (typeof FEATURES)[number]['key'];

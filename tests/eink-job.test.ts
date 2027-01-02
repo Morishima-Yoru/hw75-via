@@ -1058,6 +1058,148 @@ test('adapter save failures do not break the job', async () => {
   expect(attempts).toBe(4);
 });
 
+test('upload sends the current options to the transport', async () => {
+  let sentOptions: unknown;
+  const job = createEinkJob({
+    read: async () => solidPixels(210),
+    upload: async (_bits, _onProgress, options) => {
+      sentOptions = options;
+      return 7;
+    },
+    beginActivity: () => () => {},
+    isActive: () => true,
+    initialOptions: {threshold: 200, invert: true, dither: true},
+  });
+  await job.chooseFile(imageFile());
+  await job.upload();
+  expect(sentOptions).toEqual({threshold: 200, invert: true, dither: true});
+});
+
+test('readback restores a device frame while upload stays disabled without a source', async () => {
+  const frame = monochrome(solidPixels(210), 90, true);
+  const pending = deferred<EinkRestore | undefined>();
+  let uploads = 0;
+  const job = createEinkJob({
+    read: async () => solidPixels(0),
+    upload: async () => {
+      uploads++;
+      return 1;
+    },
+    beginActivity: () => () => {},
+    isActive: () => true,
+    readback: () => pending.promise,
+  });
+  job.hydrate();
+  expect(job.getSnapshot()).toMatchObject({phase: 'idle', frame: undefined});
+  pending.resolve({
+    frame,
+    options: {threshold: 90, invert: true, dither: false},
+    ack: 7,
+  });
+  await pending.promise;
+  await Promise.resolve();
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'idle',
+    source: undefined,
+    frame,
+    options: {threshold: 90, invert: true, dither: false},
+    ack: 7,
+  });
+  await job.upload();
+  expect(uploads).toBe(0);
+  expect(job.getSnapshot().ack).toBe(7);
+});
+
+test('readback is ignored after the user starts choosing a file', async () => {
+  const pending = deferred<EinkRestore | undefined>();
+  const pixels = deferred<Uint8ClampedArray>();
+  const job = createEinkJob({
+    read: () => pixels.promise,
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    readback: () => pending.promise,
+  });
+  job.hydrate();
+  const choosing = job.chooseFile(imageFile('local.png'));
+  pending.resolve({
+    source: {name: 'device.png', pixels: solidPixels(10)},
+    options: {threshold: 50},
+    ack: 9,
+  });
+  await pending.promise;
+  await Promise.resolve();
+  pixels.resolve(solidPixels(210));
+  await choosing;
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'ready',
+    source: {name: 'local.png'},
+    options: {threshold: 128, invert: false, dither: false},
+    ack: undefined,
+  });
+});
+
+test('readback replaces the memory restore source when the device responds', async () => {
+  const fake = createFakeMemory({
+    source: {name: 'remembered.png', pixels: solidPixels(80)},
+    options: {threshold: 90, invert: false, dither: false},
+    ack: 9,
+  });
+  const pending = deferred<EinkRestore | undefined>();
+  const job = createEinkJob({
+    read: async () => solidPixels(0),
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    readback: () => pending.promise,
+    memory: fake.memory,
+  });
+  job.hydrate();
+  expect(fake.loads).toBe(0);
+  expect(job.getSnapshot().phase).toBe('idle');
+  pending.resolve({
+    frame: monochrome(solidPixels(210), 200, false),
+    options: {threshold: 200, invert: false, dither: false},
+    ack: 12,
+  });
+  await pending.promise;
+  await Promise.resolve();
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'idle',
+    ack: 12,
+    options: {threshold: 200, invert: false, dither: false},
+  });
+});
+
+test('explicit restore takes precedence over readback', async () => {
+  let readbacks = 0;
+  const job = createEinkJob({
+    read: async () => solidPixels(0),
+    upload: async () => 1,
+    beginActivity: () => () => {},
+    isActive: () => true,
+    restore: {
+      source: {name: 'explicit.png', pixels: solidPixels(210)},
+      options: {threshold: 50, invert: true, dither: false},
+      ack: 3,
+    },
+    readback: async () => {
+      readbacks++;
+      return {options: {threshold: 200}};
+    },
+  });
+  job.hydrate();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(readbacks).toBe(0);
+  expect(job.getSnapshot()).toMatchObject({
+    phase: 'ready',
+    source: {name: 'explicit.png'},
+    options: {threshold: 50, invert: true, dither: false},
+    ack: 3,
+  });
+});
+
 test('disposing mid-upload releases activity immediately and drops late results', async () => {
   const pixels = solidPixels(200);
   const pending = deferred<number>();

@@ -15,8 +15,8 @@ export function rgbSpeedStorageKey(identity: RgbSpeedDeviceIdentity) {
   return deviceStorageKey(RGB_SPEED_STORAGE_PREFIX, identity);
 }
 
-// shortcut: firmware has no RGB speed readback, so remember the last UI value
-// per device until RGB state exposes the current speed.
+// shortcut: legacy firmware has no RGB speed readback, so remember the last UI
+// value per device until the rgbSpeed feature is available.
 export function loadRgbSpeed(
   identity: RgbSpeedDeviceIdentity,
   storage: RgbSpeedStorage | undefined = defaultDeviceStorage(),

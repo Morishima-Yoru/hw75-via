@@ -27,6 +27,7 @@ export function DynamicEinkFields({job}: Props) {
   const {phase, source, options, frame, progress, ack, error} = snapshot;
   const reading = phase === 'reading';
   const uploading = phase === 'uploading';
+  const canUpload = phase === 'ready' && frame !== undefined;
 
   return (
     <>
@@ -37,7 +38,8 @@ export function DynamicEinkFields({job}: Props) {
           <FileName title={source?.name}>
             {reading
               ? t('Reading image…')
-              : (source?.name ?? t('No image selected'))}
+              : (source?.name ??
+                (frame ? t('Image on device') : t('No image selected')))}
           </FileName>
           <AccentUploadButton
             accept="image/png,image/jpeg,.png,.jpg,.jpeg"
@@ -79,7 +81,7 @@ export function DynamicEinkFields({job}: Props) {
         <FieldLabel>{t('Transfer')}</FieldLabel>
         <FieldDetail>
           <PrimaryAccentButton
-            disabled={!frame || reading || uploading}
+            disabled={!canUpload}
             onClick={() => void job.upload()}
           >
             {uploading ? t('Uploading…') : t('Upload Image')}

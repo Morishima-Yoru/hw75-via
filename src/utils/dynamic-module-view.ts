@@ -33,15 +33,14 @@ export function buildOledModel({
   const page = screen ? (screenView(screen).currentPage ?? 0) : 0;
   if (page !== 0) return {page};
   const prefs = knob ? splitKnobPrefs(knob.prefs).enabled : [];
+  const activeLayerId = knob?.activeLayer ?? selectedLayerId;
   return {
     page: 0,
-    // deferred: firmware does not expose the active knob layer; the preview
-    // follows the selected editor function until firmware readback exists.
     slots: prefs.slice(0, 4).map((pref, index) => ({
       index,
       layerId: pref.layerId,
       icon: knobIconGlyph(pref.icon),
-      selected: pref.layerId === selectedLayerId,
+      selected: pref.layerId === activeLayerId,
     })),
   };
 }

@@ -309,6 +309,24 @@ test('knob edit intent patches apply cleanly to the local pref', () => {
   });
 });
 
+test('knob edit intent patches preserve inactive prefs when firmware supports patching', () => {
+  for (const active of [false, true]) {
+    const pref: KnobPref = {...existingPref, active};
+    for (const [name, edit, field] of knobEditCases) {
+      const patch = knobPrefEditPatch(pref, edit, true);
+      expect(patch, `${name} active=${active}`).toEqual({
+        layerId: pref.layerId,
+        active,
+        ...edit,
+      });
+      expect(applyKnobPrefPatch(pref, patch).active, `${name}`).toBe(active);
+      expect(Object.keys(patch).sort(), `${name}`).toEqual(
+        ['active', 'layerId', field].sort(),
+      );
+    }
+  }
+});
+
 test('derives knob editor mode options from capabilities', () => {
   expect(knobModeOptions(() => false)).toEqual([
     {value: KNOB_MODE_IDS.disable, label: 'Disable'},

@@ -75,6 +75,21 @@ test('OLED follows the configured page for VU and Pet previews', () => {
   expect(buildOledModel({screen: screen(2), knob: knobConfig(), selectedLayerId: 0}).page).toBe(2);
 });
 
+test('OLED marks the firmware active knob layer over the editor selection', () => {
+  const model = buildOledModel({
+    screen: screen(0),
+    knob: {...knobConfig(), activeLayer: 2},
+    selectedLayerId: 0,
+  });
+  if (model.page !== 0) throw new Error('expected page 0');
+  expect(model.slots.map((slot) => slot.selected)).toEqual([
+    false,
+    true,
+    false,
+    false,
+  ]);
+});
+
 test('RGB diagram model reflects connected underglow state and effects', () => {
   const model = buildRgbDiagramModel({
     connected: true,
