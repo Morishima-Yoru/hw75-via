@@ -7,17 +7,12 @@ import {
 import styled from 'styled-components';
 import type {OledModel, RgbDiagramModel} from 'src/utils/dynamic-module-view';
 import type {DynamicTab} from 'src/utils/dynamic-sections';
+import {buildGlowLayer, prepareModuleArt} from 'src/utils/dynamic-stage';
 import {
-  STAGE_ANNOTATIONS,
-  STAGE_CAMERAS,
-  buildAnnotations,
-  buildCameraTransform,
-  buildEinkLayer,
-  buildGlowLayer,
-  buildOledContent,
-  buildOledLayer,
-  prepareModuleArt,
-} from 'src/utils/dynamic-stage';
+  createStageController,
+  type StageController,
+  type StageSurface,
+} from 'src/utils/dynamic-stage-controller';
 import moduleArt from './hw75-dynamic-module.svg?raw';
 
 const BASE_SVG = prepareModuleArt(moduleArt);
@@ -246,12 +241,6 @@ const ArtRoot = styled.div`
   }
 `;
 
-const CAMERA_TRANSITION_MS = 600;
-const ANNOTATION_FADE_OUT_MS = 160;
-const ANNOTATION_FADE_IN_MS = 260;
-const ANNOTATION_FADE_IN_DELAY_MS =
-  CAMERA_TRANSITION_MS - ANNOTATION_FADE_IN_MS - 40;
-
 type Props = {
   connected: boolean;
   section: DynamicTab;
@@ -259,6 +248,85 @@ type Props = {
   rgb: RgbDiagramModel;
   previewUrl: string | undefined;
 };
+
+type SurfaceElements = {
+  readonly root: HTMLDivElement;
+  readonly module: SVGGElement | null;
+  readonly annotations: SVGGElement | null;
+  readonly live: SVGGElement | null;
+  readonly glow: SVGGElement | null;
+};
+
+function liveGroup(live: SVGGElement, id: string) {
+  let group = live.querySelector<SVGGElement>(`#${id}`);
+  if (!group) {
+    group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    group.setAttribute('id', id);
+    live.appendChild(group);
+  }
+  return group;
+}
+
+function createDomSurface({
+  root,
+  module,
+  annotations,
+  live,
+  glow,
+}: SurfaceElements): StageSurface {
+  return {
+    showRoot() {
+      root.style.visibility = 'visible';
+    },
+    setViewBox(width, height) {
+      root
+        .querySelector('svg')
+        ?.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    },
+    setCamera({transition, transform}) {
+      if (!module) return;
+      module.style.transition = transition;
+      module.style.transform = transform;
+    },
+    reflowCamera() {
+      if (!module) return;
+      void module.getBoundingClientRect();
+    },
+    setAnnotations({markup, transition, opacity}) {
+      if (!annotations) return;
+      if (markup !== undefined) annotations.innerHTML = markup;
+      annotations.style.transition = transition;
+      annotations.style.opacity = String(opacity);
+    },
+    reflowAnnotations() {
+      if (!annotations) return;
+      void annotations.getBoundingClientRect();
+    },
+    setOled({markup, visible}) {
+      if (!live) return;
+      const group = liveGroup(live, 'dynamic-oled-live');
+      if (markup !== undefined) group.innerHTML = markup;
+      group.style.opacity = visible ? '1' : '0';
+    },
+    setEink({markup, visible}) {
+      if (!live) return;
+      const group = liveGroup(live, 'dynamic-eink-live');
+      if (markup !== undefined) group.innerHTML = markup;
+      group.style.opacity = visible ? '1' : '0';
+    },
+    setGlow({opacity, layerClass, duration}) {
+      if (!glow) return;
+      glow.style.opacity = opacity;
+      const layer = glow.querySelector(
+        '.dynamic-glow-layer',
+      ) as SVGElement | null;
+      if (layer) {
+        layer.setAttribute('class', layerClass);
+        layer.style.animationDuration = duration;
+      }
+    },
+  };
+}
 
 export function DynamicModuleDiagram({
   connected,
@@ -268,14 +336,7 @@ export function DynamicModuleDiagram({
   previewUrl,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const liveRef = useRef<SVGGElement | null>(null);
-  const oledMarkupRef = useRef('');
-  const annotationsRef = useRef<SVGGElement | null>(null);
-  const glowRef = useRef<SVGGElement | null>(null);
-  const renderedSectionRef = useRef<DynamicTab | null>(null);
-  const renderedCameraRef = useRef<DynamicTab | null>(null);
-  const annotationTimerRef = useRef<number | null>(null);
-  const annotationFrameRef = useRef<number | null>(null);
+  const controllerRef = useRef<StageController | null>(null);
   const [size, setSize] = useState({w: 0, h: 0});
 
   useLayoutEffect(() => {
@@ -283,44 +344,49 @@ export function DynamicModuleDiagram({
     if (!root) return;
     root.innerHTML = BASE_SVG;
     const svg = root.querySelector('svg');
-    const module = root.querySelector('#module');
+    const module = root.querySelector('#module') as SVGGElement | null;
     const annotations = root.querySelector('#annotations');
+    let live: SVGGElement | null = null;
+    let annotationsGroup: SVGGElement | null = null;
+    let glowGroup: SVGGElement | null = null;
+
     if (svg && module && annotations) {
       svg.setAttribute('preserveAspectRatio', 'none');
-      const live = document.createElementNS(
-        'http://www.w3.org/2000/svg',
-        'g',
-      );
+      live = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       live.setAttribute('id', 'dynamic-live');
       module.insertBefore(live, annotations);
-      liveRef.current = live;
 
-      const annotationsGroup = document.createElementNS(
+      annotationsGroup = document.createElementNS(
         'http://www.w3.org/2000/svg',
         'g',
       );
       annotationsGroup.setAttribute('id', 'dynamic-annotations');
       svg.appendChild(annotationsGroup);
-      annotationsRef.current = annotationsGroup;
 
       const armor = root.querySelector('#button-armor');
       const indicatorGroup = root.querySelector('#indicator');
       if (armor && indicatorGroup) {
-        const glowGroup = document.createElementNS(
-          'http://www.w3.org/2000/svg',
-          'g',
-        );
+        glowGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         glowGroup.setAttribute('id', 'dynamic-glow');
         glowGroup.style.opacity = '0';
         glowGroup.innerHTML = buildGlowLayer();
         armor.after(glowGroup);
-        glowRef.current = glowGroup;
       }
     }
+
+    const controller = createStageController(
+      createDomSurface({
+        root,
+        module,
+        annotations: annotationsGroup,
+        live,
+        glow: glowGroup,
+      }),
+    );
+    controllerRef.current = controller;
     return () => {
-      liveRef.current = null;
-      annotationsRef.current = null;
-      glowRef.current = null;
+      controller.dispose();
+      controllerRef.current = null;
     };
   }, []);
 
@@ -342,149 +408,17 @@ export function DynamicModuleDiagram({
     return () => observer.disconnect();
   }, []);
 
-  const effectiveSection = connected ? section : 'device';
-  const camera = STAGE_CAMERAS[effectiveSection];
-
   useLayoutEffect(() => {
-    const group = glowRef.current;
-    if (!group) return;
-    group.style.opacity = rgb.glowOpacity.toFixed(2);
-    const layer = group.querySelector(
-      '.dynamic-glow-layer',
-    ) as SVGElement | null;
-    if (layer) {
-      layer.setAttribute('class', `dynamic-glow-layer ${rgb.glowClass}`.trim());
-      layer.style.animationDuration = rgb.glowDuration;
-    }
-  }, [rgb.glowOpacity, rgb.glowClass, rgb.glowDuration]);
-
-  useLayoutEffect(() => {
-    const root = containerRef.current;
-    if (!root || !size.w || !size.h) return;
-    root
-      .querySelector('svg')
-      ?.setAttribute('viewBox', `0 0 ${size.w} ${size.h}`);
-  }, [size.w, size.h]);
-
-  useLayoutEffect(() => {
-    const root = containerRef.current;
-    const module = root?.querySelector('#module') as SVGGElement | null;
-    if (!root || !module || !size.w || !size.h) return;
-    const target = buildCameraTransform(camera, size.w, size.h).transform;
-    const previousSection = renderedCameraRef.current;
-    const transition = `transform ${CAMERA_TRANSITION_MS}ms cubic-bezier(0.22, 0.82, 0.24, 1)`;
-    const animateOnConnect =
-      previousSection === null && connected && effectiveSection !== 'device';
-
-    if (animateOnConnect) {
-      const origin = STAGE_CAMERAS.device;
-      module.style.transition = 'none';
-      module.style.transform = buildCameraTransform(
-        origin,
-        size.w,
-        size.h,
-      ).transform;
-      root.style.visibility = 'visible';
-      void module.getBoundingClientRect();
-      module.style.transition = transition;
-      module.style.transform = target;
-    } else {
-      const cameraChanged =
-        previousSection !== null && previousSection !== effectiveSection;
-      module.style.transition = cameraChanged ? transition : 'none';
-      module.style.transform = target;
-      root.style.visibility = 'visible';
-    }
-    renderedCameraRef.current = effectiveSection;
-  }, [camera, connected, effectiveSection, size.w, size.h]);
-
-  useLayoutEffect(() => {
-    const live = liveRef.current;
-    if (!live) return;
-    let group = live.querySelector<SVGGElement>('#dynamic-eink-live');
-    if (!group) {
-      group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      group.setAttribute('id', 'dynamic-eink-live');
-      live.appendChild(group);
-    }
-    if (connected && previewUrl) {
-      group.innerHTML = buildEinkLayer(previewUrl);
-      group.style.opacity = '1';
-    } else {
-      group.style.opacity = '0';
-    }
-  }, [connected, previewUrl]);
-
-  useLayoutEffect(() => {
-    const live = liveRef.current;
-    if (!live) return;
-    let group = live.querySelector<SVGGElement>('#dynamic-oled-live');
-    if (!group) {
-      group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      group.setAttribute('id', 'dynamic-oled-live');
-      live.appendChild(group);
-    }
-    const content = connected ? buildOledContent(oled) : oledMarkupRef.current;
-    if (connected) oledMarkupRef.current = content;
-    if (connected || !group.firstChild) {
-      group.innerHTML = buildOledLayer(content);
-    }
-    group.style.opacity = connected ? '1' : '0';
-  }, [connected, oled]);
-
-  useLayoutEffect(() => {
-    const group = annotationsRef.current;
-    if (!group || !size.w || !size.h) return;
-    const markup = buildAnnotations(
-      STAGE_ANNOTATIONS[effectiveSection],
-      camera,
-      size.w,
-      size.h,
-    );
-    const previousSection = renderedSectionRef.current;
-    renderedSectionRef.current = effectiveSection;
-
-    const clearPending = () => {
-      if (annotationTimerRef.current !== null) {
-        window.clearTimeout(annotationTimerRef.current);
-        annotationTimerRef.current = null;
-      }
-      if (annotationFrameRef.current !== null) {
-        window.cancelAnimationFrame(annotationFrameRef.current);
-        annotationFrameRef.current = null;
-      }
-    };
-    const fadeIn = () => {
-      group.innerHTML = markup;
-      group.style.transition = 'none';
-      group.style.opacity = '0';
-      void group.getBoundingClientRect();
-      annotationFrameRef.current = window.requestAnimationFrame(() => {
-        annotationFrameRef.current = null;
-        group.style.transition = `opacity ${ANNOTATION_FADE_IN_MS}ms ease`;
-        group.style.opacity = '1';
-      });
-    };
-
-    if (previousSection === null) {
-      group.innerHTML = markup;
-      group.style.transition = 'none';
-      group.style.opacity = '1';
-    } else if (previousSection !== effectiveSection) {
-      group.style.transition = `opacity ${ANNOTATION_FADE_OUT_MS}ms ease`;
-      group.style.opacity = '0';
-      annotationTimerRef.current = window.setTimeout(() => {
-        annotationTimerRef.current = null;
-        fadeIn();
-      }, ANNOTATION_FADE_IN_DELAY_MS);
-    } else {
-      group.innerHTML = markup;
-      group.style.transition = 'none';
-      group.style.opacity = '1';
-    }
-
-    return clearPending;
-  }, [camera, effectiveSection, size.w, size.h]);
+    controllerRef.current?.update({
+      connected,
+      section,
+      oled,
+      rgb,
+      previewUrl,
+      width: size.w,
+      height: size.h,
+    });
+  }, [connected, section, oled, rgb, previewUrl, size.w, size.h]);
 
   return (
     <ArtRoot
