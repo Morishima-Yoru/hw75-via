@@ -12,6 +12,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -20,16 +21,20 @@ import {
 } from 'react';
 import {useTranslation} from 'react-i18next';
 import styled, {css} from 'styled-components';
+import {
+  DYNAMIC_DEFAULT_SPLIT_RATIO as DEFAULT_RATIO,
+  DYNAMIC_MAX_SPLIT_RATIO as MAX_RATIO,
+  DYNAMIC_MIN_SPLIT_RATIO as MIN_RATIO,
+  clampSplitRatio,
+  loadSplitRatio,
+  saveSplitRatio,
+} from 'src/utils/dynamic-layout-prefs';
 import type {DynamicTab} from 'src/utils/dynamic-session';
 import {AccentButton, PrimaryAccentButton} from '../inputs/accent-button';
 import {MenuCell} from './grid';
 
-const DEFAULT_RATIO = 0.52;
-const MIN_RATIO = 0.25;
-const MAX_RATIO = 0.8;
-const MIN_CONTROLS_PX = 340;
-const MIN_STAGE_PX = 340;
 const COMPACT_MENU_QUERY = '(max-width: 980px)';
+const STACKED_LAYOUT_QUERY = '(max-width: 720px)';
 
 type SectionMeta = {
   key: DynamicTab;
@@ -89,17 +94,6 @@ function useMediaQuery(query: string) {
     return () => media.removeEventListener('change', update);
   }, [query]);
   return matches;
-}
-
-function clampRatio(value: number, width: number) {
-  if (width <= 0) return Math.min(MAX_RATIO, Math.max(MIN_RATIO, value));
-  const min = Math.max(MIN_RATIO, Math.min(MAX_RATIO, MIN_CONTROLS_PX / width));
-  const max = Math.min(
-    MAX_RATIO,
-    Math.max(MIN_RATIO, 1 - MIN_STAGE_PX / width),
-  );
-  if (min > max) return (min + max) / 2;
-  return Math.min(max, Math.max(min, value));
 }
 
 const Layout = styled.div`
@@ -433,13 +427,39 @@ export function DynamicLayout({
   diagram,
 }: Props) {
   const {t} = useTranslation();
-  const [ratio, setRatio] = useState(DEFAULT_RATIO);
+  const [ratio, setRatio] = useState(() => loadSplitRatio());
   const [dragging, setDragging] = useState(false);
   const compactViewport = useMediaQuery(COMPACT_MENU_QUERY);
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
   const collapsed = userCollapsed ?? compactViewport;
   const splitRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{rect: DOMRect} | null>(null);
+
+  useLayoutEffect(() => {
+    const area = splitRef.current;
+    if (!area) return;
+    const clampToWidth = () => {
+      if (window.matchMedia(STACKED_LAYOUT_QUERY).matches) return;
+      const width = area.getBoundingClientRect().width;
+      if (width <= 0) return;
+      setRatio((current) => {
+        const next = clampSplitRatio(current, width);
+        return Math.abs(next - current) < 0.0001 ? current : next;
+      });
+    };
+    clampToWidth();
+    const observer = new ResizeObserver(clampToWidth);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
+
+  function applyRatio(next: number, width?: number) {
+    const resolvedWidth =
+      width ?? splitRef.current?.getBoundingClientRect().width ?? 0;
+    const clamped = clampSplitRatio(next, resolvedWidth);
+    setRatio(clamped);
+    saveSplitRatio(clamped);
+  }
 
   const visibleSections = SECTIONS.filter((item) =>
     sections.includes(item.key),
@@ -463,7 +483,7 @@ export function DynamicLayout({
     const drag = dragRef.current;
     if (!drag) return;
     const next = (event.clientX - drag.rect.left) / drag.rect.width;
-    setRatio(clampRatio(next, drag.rect.width));
+    applyRatio(next, drag.rect.width);
   }
 
   function handlePointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
@@ -478,16 +498,13 @@ export function DynamicLayout({
   function handleDividerKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Home') {
       event.preventDefault();
-      setRatio(DEFAULT_RATIO);
+      applyRatio(DEFAULT_RATIO);
       return;
     }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     const step = event.shiftKey ? 0.08 : 0.02;
-    const width = splitRef.current?.getBoundingClientRect().width ?? 0;
-    setRatio((current) =>
-      clampRatio(current + (event.key === 'ArrowLeft' ? -step : step), width),
-    );
+    applyRatio(ratio + (event.key === 'ArrowLeft' ? -step : step));
   }
 
   return (
@@ -598,7 +615,7 @@ export function DynamicLayout({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
-          onDoubleClick={() => setRatio(DEFAULT_RATIO)}
+          onDoubleClick={() => applyRatio(DEFAULT_RATIO)}
           onKeyDown={handleDividerKeyDown}
         />
         <StagePane>{diagram}</StagePane>
