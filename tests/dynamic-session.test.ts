@@ -4,21 +4,15 @@ import {
   DynamicFailure,
   type DynamicErrorCode,
 } from '../src/utils/dynamic-failure';
+import {dynamicTabs, resolveDynamicTab} from '../src/utils/dynamic-sections';
 import {
   createDynamicSession,
   createWebHidPort,
-  dynamicTabs,
-  resolveDynamicTab,
   type DynamicConnectPort,
 } from '../src/utils/dynamic-session';
-import type {DynamicDriver, DynamicFeature} from '../src/utils/zmkx';
+import type {DynamicDriver} from '../src/utils/zmkx';
 import {deferred} from './deferred';
-
-function driverWith(...supported: DynamicFeature[]) {
-  return {
-    supports: (feature: DynamicFeature) => supported.includes(feature),
-  } as unknown as DynamicDriver;
-}
+import {driverWith} from './driver-fixture';
 
 function fakePort({
   available = true,

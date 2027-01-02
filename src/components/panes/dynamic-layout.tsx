@@ -411,7 +411,6 @@ export function DynamicLayout({
   );
   const controlsWidth = snapshot.width;
   const dragging = snapshot.dragging;
-  const ariaWidths = controller.getAriaWidths();
   const compactViewport = useMediaQuery(COMPACT_MENU_QUERY);
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
   const collapsed = userCollapsed ?? compactViewport;
@@ -559,9 +558,9 @@ export function DynamicLayout({
           role="separator"
           aria-orientation="vertical"
           aria-label={t('Resize settings panel')}
-          aria-valuemin={ariaWidths.min}
-          aria-valuemax={ariaWidths.max}
-          aria-valuenow={ariaWidths.now}
+          aria-valuemin={snapshot.aria.min}
+          aria-valuemax={snapshot.aria.max}
+          aria-valuenow={snapshot.aria.now}
           title={t('Drag to resize · double-click to reset')}
           tabIndex={0}
           $dragging={dragging}

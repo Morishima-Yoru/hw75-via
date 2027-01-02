@@ -1,5 +1,5 @@
 import type {OledModel} from './dynamic-module-view';
-import type {DynamicTab} from './dynamic-session';
+import type {DynamicTab} from './dynamic-sections';
 
 export type StageCamera = {
   readonly x: number;
@@ -350,13 +350,14 @@ export function buildOledContent(oled: OledModel): string {
   }
   if (oled.page === 1) {
     const heights = [26, 44, 70, 52, 34];
-    const bottom = 220;
-    const max = 84;
+    const bottom = screen.y + screen.height - 25;
+    const max = screen.height - 50;
     const barWidth = 4.6;
     const gap = 3.4;
+    const centerX = screen.x + screen.width / 2;
+    const railHalf = screen.width / 2 - 3;
     const startX =
-      screen.x +
-      screen.width / 2 -
+      centerX -
       (heights.length * barWidth + (heights.length - 1) * gap) / 2;
     const bars = heights
       .map((height, index) => {
@@ -364,7 +365,7 @@ export function buildOledContent(oled: OledModel): string {
         return `<rect x="${x.toFixed(2)}" y="${bottom - max}" width="${barWidth}" height="${max}" rx="1.4" fill="none" stroke="#515c70" stroke-width="1"/><rect x="${x.toFixed(2)}" y="${bottom - height}" width="${barWidth}" height="${height}" rx="1.4" fill="#eef3fb"/>`;
       })
       .join('');
-    return `<g>${bars}<line x1="546" y1="${bottom - 82}" x2="586" y2="${bottom - 82}" stroke="#eef3fb" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/></g>`;
+    return `<g>${bars}<line x1="${centerX - railHalf}" y1="${bottom - 82}" x2="${centerX + railHalf}" y2="${bottom - 82}" stroke="#eef3fb" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/></g>`;
   }
   return `<g transform="translate(-6 -26)" fill="none" stroke="#eef3fb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M 558 194 L 555 182 L 567 190 Z"/><path d="M 586 194 L 589 182 L 577 190 Z"/><circle cx="572" cy="210" r="20"/><circle cx="565" cy="206" r="2.2" fill="#eef3fb" stroke="none"/><circle cx="579" cy="206" r="2.2" fill="#eef3fb" stroke="none"/><path d="M 563 216 Q 572 224 581 216"/></g>`;
 }

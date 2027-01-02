@@ -3,7 +3,7 @@ import {EINK_DECODE_ERROR, monochrome} from './eink-image';
 
 export {EINK_DECODE_ERROR};
 export const EINK_UPLOAD_ERROR = 'Cannot upload image.';
-export const EINK_MEMORY_SAVE_DELAY_MS = 180;
+const EINK_MEMORY_SAVE_DELAY_MS = 180;
 
 export const EINK_DEFAULT_OPTIONS: EinkOptions = {
   threshold: 128,
@@ -59,7 +59,6 @@ export type EinkMemoryScheduler = {
 export type EinkMemoryAdapter = {
   load(): EinkRestore | undefined;
   save(memento: EinkMemento): void;
-  saveDelayMs?: number;
   scheduler?: EinkMemoryScheduler;
 };
 
@@ -96,7 +95,6 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
   const listeners = new Set<() => void>();
   const memory = options.memory;
   const memoryScheduler = memory?.scheduler ?? defaultMemoryScheduler;
-  const saveDelayMs = memory?.saveDelayMs ?? EINK_MEMORY_SAVE_DELAY_MS;
   let disposed = false;
   let readToken = 0;
   let uploadToken = 0;
@@ -185,7 +183,7 @@ export function createEinkJob(options: EinkJobOptions): EinkJob {
       const {phase, source, options: currentOptions, ack} = snapshot;
       if (phase !== 'ready' || !source) return;
       saveMemento(source, currentOptions, ack);
-    }, saveDelayMs);
+    }, EINK_MEMORY_SAVE_DELAY_MS);
   }
 
   function syncPersistence(previous: EinkJobSnapshot) {

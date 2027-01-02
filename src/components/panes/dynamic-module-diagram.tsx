@@ -6,7 +6,7 @@ import {
 } from 'react';
 import styled from 'styled-components';
 import type {OledModel, RgbDiagramModel} from 'src/utils/dynamic-module-view';
-import type {DynamicTab} from 'src/utils/dynamic-session';
+import type {DynamicTab} from 'src/utils/dynamic-sections';
 import {
   STAGE_ANNOTATIONS,
   STAGE_CAMERAS,

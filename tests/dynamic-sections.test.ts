@@ -7,13 +7,7 @@ import {
   dynamicVisibleSections,
   resolveDynamicTab,
 } from '../src/utils/dynamic-sections';
-import type {DynamicDriver, DynamicFeature} from '../src/utils/zmkx';
-
-function driverWith(...supported: DynamicFeature[]) {
-  return {
-    supports: (feature: DynamicFeature) => supported.includes(feature),
-  } as unknown as DynamicDriver;
-}
+import {driverWith} from './driver-fixture';
 
 test('orders the section catalog from E-Ink through Device', () => {
   const expected = ['eink', 'rgb', 'knob', 'screen', 'settings', 'device'];

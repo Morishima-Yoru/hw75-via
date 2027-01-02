@@ -40,6 +40,11 @@ test('starts unmeasured with loaded preference and no active drag', () => {
     width: null,
     dragging: false,
     maxWidth: DYNAMIC_MAX_CONTROLS_WIDTH,
+    aria: {
+      min: DYNAMIC_MIN_CONTROLS_WIDTH,
+      max: DYNAMIC_MAX_CONTROLS_WIDTH,
+      now: DYNAMIC_MIN_CONTROLS_WIDTH,
+    },
   });
   expect(controller.getSnapshot()).toBe(snapshot);
 });
@@ -263,14 +268,14 @@ test('notifies subscribers only when the snapshot changes', () => {
 
 test('reports rounded aria widths with the minimum fallback', () => {
   const controller = createSplitController(new FakeStorage());
-  expect(controller.getAriaWidths()).toEqual({
+  expect(controller.getSnapshot().aria).toEqual({
     min: DYNAMIC_MIN_CONTROLS_WIDTH,
     max: DYNAMIC_MAX_CONTROLS_WIDTH,
     now: DYNAMIC_MIN_CONTROLS_WIDTH,
   });
 
   controller.setContainerWidth(1000.7);
-  expect(controller.getAriaWidths()).toEqual({
+  expect(controller.getSnapshot().aria).toEqual({
     min: DYNAMIC_MIN_CONTROLS_WIDTH,
     max: 661,
     now: 520,

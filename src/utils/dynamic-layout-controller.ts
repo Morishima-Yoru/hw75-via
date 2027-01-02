@@ -13,18 +13,19 @@ export type SplitRect = {
   readonly width: number;
 };
 
+export type SplitAriaWidths = {
+  readonly min: number;
+  readonly max: number;
+  readonly now: number;
+};
+
 export type SplitSnapshot = {
   readonly preferredWidth: number | null;
   readonly containerWidth: number;
   readonly width: number | null;
   readonly dragging: boolean;
   readonly maxWidth: number;
-};
-
-export type SplitAriaWidths = {
-  readonly min: number;
-  readonly max: number;
-  readonly now: number;
+  readonly aria: SplitAriaWidths;
 };
 
 export function createSplitController(storage?: LayoutPrefsStorage) {
@@ -36,17 +37,24 @@ export function createSplitController(storage?: LayoutPrefsStorage) {
   let snapshot = buildSnapshot();
 
   function buildSnapshot(): SplitSnapshot {
+    const width =
+      containerWidth > 0
+        ? preferredWidth === null
+          ? defaultControlsWidth(containerWidth)
+          : clampControlsWidth(preferredWidth, containerWidth)
+        : null;
+    const maxWidth = maxControlsWidthFor(containerWidth);
     return {
       preferredWidth,
       containerWidth,
-      width:
-        containerWidth > 0
-          ? preferredWidth === null
-            ? defaultControlsWidth(containerWidth)
-            : clampControlsWidth(preferredWidth, containerWidth)
-          : null,
+      width,
       dragging,
-      maxWidth: maxControlsWidthFor(containerWidth),
+      maxWidth,
+      aria: {
+        min: DYNAMIC_MIN_CONTROLS_WIDTH,
+        max: Math.round(maxWidth),
+        now: Math.round(width ?? DYNAMIC_MIN_CONTROLS_WIDTH),
+      },
     };
   }
 
@@ -129,17 +137,8 @@ export function createSplitController(storage?: LayoutPrefsStorage) {
     return true;
   }
 
-  function getAriaWidths(): SplitAriaWidths {
-    return {
-      min: DYNAMIC_MIN_CONTROLS_WIDTH,
-      max: Math.round(snapshot.maxWidth),
-      now: Math.round(snapshot.width ?? DYNAMIC_MIN_CONTROLS_WIDTH),
-    };
-  }
-
   return {
     getSnapshot: () => snapshot,
-    getAriaWidths,
     subscribe,
     setContainerWidth,
     beginDrag,

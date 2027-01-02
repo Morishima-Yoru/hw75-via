@@ -1,13 +1,8 @@
 import {expect, test} from 'bun:test';
 import {dynamicCapabilities} from '../src/utils/dynamic-capabilities';
-import {dynamicTabs} from '../src/utils/dynamic-session';
+import {dynamicTabs} from '../src/utils/dynamic-sections';
 import {FEATURES, type DynamicFeature} from '../src/utils/zmkx-features';
-
-function driverWith(...supported: DynamicFeature[]) {
-  return {
-    supports: (feature: DynamicFeature) => supported.includes(feature),
-  };
-}
+import {driverWith} from './driver-fixture';
 
 const ALL_FEATURES = FEATURES.map(({key}) => key);
 

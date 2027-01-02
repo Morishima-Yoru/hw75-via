@@ -6,9 +6,6 @@ import {
 import type {DynamicDriver} from './zmkx-driver';
 import {connectDynamic, connectGrantedDynamic} from './zmkx-webhid';
 
-export {dynamicTabs, resolveDynamicTab} from './dynamic-sections';
-export type {DynamicTab} from './dynamic-sections';
-
 export type DynamicConnectPort = {
   readonly available: boolean;
   connect(session: AbortController): Promise<DynamicDriver>;

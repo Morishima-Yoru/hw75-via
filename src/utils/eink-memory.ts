@@ -7,6 +7,7 @@ import {
 } from './device-storage';
 import {
   EINK_DEFAULT_OPTIONS,
+  type EinkMemento,
   type EinkOptions,
   type EinkSource,
 } from './eink-job';
@@ -27,11 +28,7 @@ export type EinkMemory = {
   readonly ack?: number;
 };
 
-export type EinkMemorySave = {
-  readonly source: EinkSource;
-  readonly options: EinkOptions;
-  readonly ack?: number;
-};
+export type EinkMemorySave = EinkMemento;
 
 export type EinkStorage = RemovableDeviceStorage;
 
