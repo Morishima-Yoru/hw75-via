@@ -54,8 +54,6 @@ function createHarness({
       return updatePref
         ? updatePref(patch)
         : Promise.resolve({
-            layerId: patch.layerId,
-            active: patch.active,
             ...patch,
           });
     },

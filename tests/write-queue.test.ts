@@ -5,7 +5,7 @@ import {
 } from '../src/utils/write-queue';
 import {deferred} from './deferred';
 
-type Patch = {a?: number; b?: number; layerId?: number};
+type Patch = {a?: number; b?: number; c?: number; layerId?: number};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

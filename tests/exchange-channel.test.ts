@@ -121,7 +121,7 @@ test('timeout aborts the session and rejects queued exchanges', async () => {
   for (const error of errors) {
     expect(error).toBeInstanceOf(DynamicFailure);
     expect((error as DynamicFailure).code).toBe('timedOut');
-    expect(error.message).toBe('HW-75 Dynamic timed out.');
+    expect((error as Error).message).toBe('HW-75 Dynamic timed out.');
   }
   expect(session.signal.aborted).toBe(true);
   expect(session.signal.reason).toBeInstanceOf(DynamicFailure);
@@ -296,7 +296,7 @@ test('checks the port once per exchange and aborts on interface failure', async 
   for (const error of errors) {
     expect(error).toBeInstanceOf(DynamicFailure);
     expect((error as DynamicFailure).code).toBe('invalidInterface');
-    expect(error.message).toBe('Invalid HW-75 Dynamic interface.');
+    expect((error as Error).message).toBe('Invalid HW-75 Dynamic interface.');
   }
   expect(mock.checks()).toBe(1);
   expect(mock.writes).toHaveLength(0);

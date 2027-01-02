@@ -138,8 +138,6 @@ function createFakeDriver({
           ? knobUpdatePref(pref)
           : Promise.resolve({
               ...knobConfig().prefs[0],
-              layerId: pref.layerId,
-              active: pref.active,
               ...pref,
             });
       },
@@ -709,7 +707,7 @@ test('control flushes pending state edits and keeps the command reply authoritat
 });
 
 test('control flushes a queued effect edit before the command', async () => {
-  const reply = {...rgbState(), effect: 3};
+  const reply: RgbState = {...rgbState(), effect: 3};
   const {driver, calls} = createFakeDriver({
     rgbControl: async () => reply,
   });

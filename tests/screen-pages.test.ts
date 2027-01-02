@@ -283,7 +283,9 @@ test('codec rejects invalid page layouts when encoding', () => {
     }),
   ).toThrow('Invalid screen page disabled list.');
   expect(() =>
-    screenCodec.setConfigRequest({pageDisabled: [3] as ScreenPage[]}),
+    screenCodec.setConfigRequest({
+      pageDisabled: [3] as unknown as ScreenPage[],
+    }),
   ).toThrow('Invalid screen page disabled list.');
   expect(() => screenCodec.setConfigRequest({pageDisabled: [0, 1, 2]})).toThrow(
     'At least one screen page must be enabled.',

@@ -40,7 +40,7 @@ const layout = {
 const customKeycodes = [{name: 'Custom', title: 'Custom'}];
 
 function v2Definition(
-  lighting: VIADefinitionV2['lighting'],
+  lighting: string,
   options: {customKeycodes?: typeof customKeycodes} = {},
 ) {
   return {

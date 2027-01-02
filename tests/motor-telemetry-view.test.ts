@@ -85,7 +85,12 @@ test('labels control mode metrics and falls back for unknown modes', () => {
     kind: 'label',
     key: 'Angle',
   });
-  expect(metricValue(motorState({controlMode: 3}), 'controlMode')).toEqual({
+  expect(
+    metricValue(
+      motorState({controlMode: 3 as MotorState['controlMode']}),
+      'controlMode',
+    ),
+  ).toEqual({
     kind: 'text',
     text: '---',
   });
