@@ -3,16 +3,12 @@ import {useTranslation} from 'react-i18next';
 import {getBasicKeyToByte} from 'src/store/definitionsSlice';
 import {useAppSelector} from 'src/store/hooks';
 import {dynamicCapabilities} from 'src/utils/dynamic-capabilities';
-import {useDynamicOperation} from 'src/utils/dynamic-resource';
 import {
   useKnobConfig,
+  useKnobControl,
   type DynamicResourceHost,
 } from 'src/utils/dynamic-resource-host';
-import {
-  knobModeOptions,
-  packKnobLayout,
-  splitKnobPrefs,
-} from 'src/utils/knob-domain';
+import {knobModeOptions, splitKnobPrefs} from 'src/utils/knob-domain';
 import {formatKnobKeycode} from 'src/utils/knob-keycode-format';
 import {knobLayerDisplayName} from 'src/utils/knob-naming';
 import {
@@ -52,22 +48,9 @@ export function DynamicKnobFields({
   const hasPrefs = caps.knobPrefs;
   const hasLayout = caps.knobLayout;
   const {resource, prefUpdates: prefWrites} = useKnobConfig(host);
-  const layoutOperation = useDynamicOperation(resource, {
-    queue: prefWrites,
-    errorMessage: 'Cannot update knob layout.',
-  });
+  const control = useKnobControl(host);
   const [keyPicker, setKeyPicker] = useState<KnobPickerTarget | null>(null);
   const view = resourceView(resource);
-
-  async function applyLayout(
-    nextEnabled: KnobPref[],
-    nextDisabled: KnobPref[],
-  ) {
-    if (!hasLayout || layoutOperation.busy) return;
-    await layoutOperation.run(() =>
-      driver.knob.setLayout(packKnobLayout(nextEnabled, nextDisabled)),
-    );
-  }
 
   function formatKeycode(code?: number) {
     return formatKnobKeycode(code, basicKeyToByte, byteToKey, t('Unassigned'));
@@ -97,7 +80,7 @@ export function DynamicKnobFields({
   const {enabled: enabledPrefs, disabled: disabledPrefs} = splitKnobPrefs(
     config.prefs,
   );
-  const canDrag = hasLayout && !layoutOperation.busy;
+  const canDrag = hasLayout && !control.layoutBusy;
   const selectKeycode = (code: number) => {
     if (!keyPicker) return;
     const result = commitKnobPicker(config.prefs, keyPicker, code);
@@ -154,7 +137,7 @@ export function DynamicKnobFields({
                   emptyDisabled: t('All functions active'),
                 }}
                 onCommit={(nextEnabled, nextDisabled) => {
-                  void applyLayout(nextEnabled, nextDisabled);
+                  void control.applyLayout(nextEnabled, nextDisabled);
                 }}
                 renderEnabled={(pref, state) => renderPrefRow(pref, state)}
                 renderDisabled={(pref, state) =>
