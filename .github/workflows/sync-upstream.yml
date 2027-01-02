@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -16,13 +20,21 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - uses: oven-sh/setup-bun@v1
       - name: Configure Git
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      - name: Sync with upstream
+      - name: Merge upstream
         run: |
           git remote add upstream https://github.com/the-via/app.git
           git fetch upstream main
           git merge --no-edit upstream/main
-          git push origin main
+      - name: Install dependencies
+        run: |
+          bun install
+          bun run refresh-kbs
+      - name: Verify merged fork
+        run: node scripts/check-fork.mjs --full
+      - name: Push
+        run: git push origin main
