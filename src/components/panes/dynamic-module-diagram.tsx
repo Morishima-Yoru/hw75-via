@@ -7,80 +7,20 @@ import {
 import styled from 'styled-components';
 import type {OledModel, RgbDiagramModel} from 'src/utils/dynamic-module-view';
 import type {DynamicTab} from 'src/utils/dynamic-session';
+import {
+  STAGE_ANNOTATIONS,
+  STAGE_CAMERAS,
+  buildAnnotations,
+  buildCameraTransform,
+  buildEinkLayer,
+  buildGlowLayer,
+  buildOledContent,
+  buildOledLayer,
+  prepareModuleArt,
+} from 'src/utils/dynamic-stage';
 import moduleArt from './hw75-dynamic-module.svg?raw';
 
-type CameraTarget = {x: number; y: number; w: number; h: number};
-
-const CAMERAS: Record<DynamicTab, CameraTarget> = {
-  eink: {x: 525, y: 500, w: 375, h: 555},
-  rgb: {x: 500, y: 300, w: 420, h: 620},
-  knob: {x: 422, y: 179, w: 280, h: 375},
-  screen: {x: 571, y: 178, w: 280, h: 270},
-  settings: {x: 571, y: 178, w: 380, h: 330},
-  device: {x: 500, y: 400, w: 620, h: 765},
-};
-
-type AnnotationSpec = {
-  text: string;
-  left: [number, number];
-  right: [number, number];
-  prefer: 'left' | 'right';
-  dy: -1 | 1;
-  diag: number;
-  run: number;
-};
-
-const ANNOTATIONS: Record<DynamicTab, AnnotationSpec[]> = {
-  device: [
-    {text: 'FOC KNOB', left: [385, 179], right: [521, 179], prefer: 'left', dy: -1, diag: 20, run: 34},
-    {text: 'OLED', left: [526.5, 178], right: [615, 178], prefer: 'right', dy: -1, diag: 18, run: 10},
-    {text: 'BUTTONS', left: [406.85, 290.07], right: [524.15, 290.07], prefer: 'left', dy: 1, diag: 20, run: 34},
-    {text: 'SWD', left: [411.45, 341], right: [611.55, 341], prefer: 'left', dy: 1, diag: 34, run: 14},
-    {text: 'INDICATOR', left: [533.35, 294.67], right: [591, 294.67], prefer: 'right', dy: 1, diag: 28, run: 72},
-    {text: 'E-INK', left: [435, 514], right: [589, 514], prefer: 'right', dy: 1, diag: 24, run: 46},
-  ],
-  knob: [
-    {text: 'FOC KNOB', left: [385, 179], right: [521, 179], prefer: 'left', dy: -1, diag: 26, run: 24},
-  ],
-  screen: [
-    {text: 'OLED', left: [526.5, 178], right: [615, 178], prefer: 'right', dy: -1, diag: 28, run: 36},
-  ],
-  eink: [
-    {text: 'E-INK', left: [435, 514], right: [589, 514], prefer: 'right', dy: -1, diag: 20, run: 26},
-  ],
-  rgb: [
-    {text: 'FOC KNOB', left: [405, 238], right: [521, 238], prefer: 'left', dy: 1, diag: 18, run: 20},
-    {text: 'BUTTONS', left: [406.85, 290.07], right: [524.15, 290.07], prefer: 'left', dy: 1, diag: 20, run: 30},
-    {text: 'INDICATOR', left: [533.35, 294.67], right: [591, 294.67], prefer: 'right', dy: 1, diag: 16, run: 14},
-  ],
-  settings: [
-    {text: 'OLED', left: [526.5, 178], right: [615, 178], prefer: 'right', dy: -1, diag: 32, run: 40},
-    {text: 'BUTTONS', left: [406.85, 290.07], right: [524.15, 290.07], prefer: 'right', dy: 1, diag: 24, run: 32},
-    {text: 'INDICATOR', left: [533.35, 294.67], right: [591, 294.67], prefer: 'right', dy: -1, diag: 36, run: 56},
-  ],
-};
-
-const GLOW_SVG = `
-  <defs>
-    <clipPath id="dynamic-housing-clip">
-      <rect x="411.45" y="71" width="200.1" height="632.5" rx="18" />
-    </clipPath>
-    <radialGradient id="dynamic-glow-grad">
-      <stop offset="0%" class="dynamic-glow-stop-0" />
-      <stop offset="45%" class="dynamic-glow-stop-1" />
-      <stop offset="100%" class="dynamic-glow-stop-2" />
-    </radialGradient>
-  </defs>
-  <g class="dynamic-glow-layer" clip-path="url(#dynamic-housing-clip)">
-    <circle cx="442.5" cy="290.07" r="22" fill="url(#dynamic-glow-grad)" />
-    <circle cx="489.65" cy="290.07" r="22" fill="url(#dynamic-glow-grad)" />
-  </g>
-`;
-
-const BASE_SVG = moduleArt
-  .replace(/<\?xml[^>]*\?>\s*/, '')
-  .replace(/<style>[\s\S]*?<\/style>\s*/, '')
-  .trim();
+const BASE_SVG = prepareModuleArt(moduleArt);
 
 const ArtRoot = styled.div`
   position: relative;
@@ -306,238 +246,6 @@ const ArtRoot = styled.div`
   }
 `;
 
-export function computeZoom(cam: CameraTarget, width: number, height: number) {
-  if (width <= 0 || height <= 0) return 1;
-  const zoom = Math.min(width / cam.w, height / cam.h);
-  return Math.min(6, Math.max(0.15, zoom));
-}
-
-function escapeXml(value: string) {
-  return value.replace(/[<>&"']/g, (char) => {
-    switch (char) {
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '&':
-        return '&amp;';
-      case '"':
-        return '&quot;';
-      default:
-        return '&apos;';
-    }
-  });
-}
-
-const GLYPH_WIDTH_EM = 0.56;
-const MAX_ANNOTATION_FONT = 13;
-const MIN_ANNOTATION_FONT = 10.5;
-const LINE_HEIGHT_EM = 1.16;
-
-type AnnotationSide = 'left' | 'right';
-
-function annotationTextWidth(text: string, fontSize: number) {
-  return text.length * fontSize * GLYPH_WIDTH_EM + 1;
-}
-
-function wrapAnnotationText(text: string, fontSize: number, maxWidth: number) {
-  if (annotationTextWidth(text, fontSize) <= maxWidth) return [text];
-  const words = text.split(' ');
-  if (words.length < 2) return [text];
-  let best: string[] | null = null;
-  let bestWidth = Infinity;
-  for (let cut = 1; cut < words.length; cut++) {
-    const lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
-    const widest = Math.max(
-      ...lines.map((line) => annotationTextWidth(line, fontSize)),
-    );
-    if (widest <= maxWidth && widest < bestWidth) {
-      best = lines;
-      bestWidth = widest;
-    }
-  }
-  if (best) return best;
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (!current || annotationTextWidth(candidate, fontSize) <= maxWidth) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      current = word;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
-function buildAnnotations(
-  specs: AnnotationSpec[],
-  camera: CameraTarget,
-  zoom: number,
-  width: number,
-  height: number,
-) {
-  if (width <= 0 || height <= 0) return '';
-  const pad = Math.max(3, Math.min(8, width * 0.012));
-  const baseFont = MAX_ANNOTATION_FONT;
-
-  return specs
-    .map((spec) => {
-      const anchorPoint = (side: AnnotationSide) => {
-        const [mx, my] = side === 'left' ? spec.left : spec.right;
-        return {
-          x: width / 2 + (mx - camera.x) * zoom,
-          y: height / 2 + (my - camera.y) * zoom,
-        };
-      };
-      const layout = (side: AnnotationSide, fontSize: number) => {
-        const flow = fontSize / 10;
-        const anchor = anchorPoint(side);
-        const gap = 5 * flow;
-        const minLead = 8 * flow;
-        const available =
-          side === 'right' ? width - pad - anchor.x : anchor.x - pad;
-        const maxTextWidth = available - gap - minLead;
-        const lines =
-          maxTextWidth > 0
-            ? wrapAnnotationText(spec.text, fontSize, maxTextWidth)
-            : [spec.text];
-        const textWidth = Math.max(
-          ...lines.map((line) => annotationTextWidth(line, fontSize)),
-        );
-        const usable = available - textWidth - gap;
-        const fullLead = (spec.diag + spec.run) * flow;
-        const lead = Math.max(0, Math.min(fullLead, usable));
-        return {
-          side,
-          fontSize,
-          flow,
-          anchor,
-          gap,
-          lines,
-          usable,
-          lead,
-          fits: usable >= 0,
-        };
-      };
-
-      let state = layout(spec.prefer, baseFont);
-      if (!state.fits) {
-        const otherSide: AnnotationSide =
-          spec.prefer === 'left' ? 'right' : 'left';
-        const other = layout(otherSide, baseFont);
-        if (other.fits || other.usable > state.usable) {
-          state = other;
-        }
-      }
-      if (!state.fits) {
-        for (
-          let fontSize = baseFont - 0.5;
-          fontSize >= MIN_ANNOTATION_FONT;
-          fontSize -= 0.5
-        ) {
-          const left = layout('left', fontSize);
-          const right = layout('right', fontSize);
-          const best = left.usable >= right.usable ? left : right;
-          if (best.fits) {
-            state = best;
-            break;
-          }
-          if (best.usable > state.usable) {
-            state = best;
-          }
-        }
-      }
-
-      const {fontSize, flow, anchor, gap, lines, lead} = state;
-      const dx = state.side === 'right' ? 1 : -1;
-      const diag = Math.min(spec.diag * flow, lead);
-      const lineHeight = fontSize * LINE_HEIGHT_EM;
-      const firstBaselineFor = (dir: number) =>
-        anchor.y +
-        dir * diag +
-        fontSize * 0.35 -
-        ((lines.length - 1) * lineHeight) / 2;
-      const topNeed = fontSize * 0.8;
-      const bottomNeed = fontSize * 0.25;
-      const fitsVertically = (first: number) =>
-        first - topNeed >= pad &&
-        first + (lines.length - 1) * lineHeight + bottomNeed <=
-          height - pad;
-      let firstBaseline = firstBaselineFor(spec.dy);
-      if (!fitsVertically(firstBaseline)) {
-        const flipped = firstBaselineFor(spec.dy === 1 ? -1 : 1);
-        if (fitsVertically(flipped)) {
-          firstBaseline = flipped;
-        } else {
-          const minFirst = pad + topNeed;
-          const maxFirst =
-            height -
-            pad -
-            bottomNeed -
-            (lines.length - 1) * lineHeight;
-          firstBaseline = Math.min(maxFirst, Math.max(minFirst, firstBaseline));
-        }
-      }
-      const ey =
-        firstBaseline +
-        ((lines.length - 1) * lineHeight) / 2 -
-        fontSize * 0.35;
-      const verticalDiag = Math.abs(ey - anchor.y);
-      const ex = anchor.x + dx * verticalDiag;
-      const elbowX = ex + dx * Math.max(0, lead - verticalDiag);
-      const textX = elbowX + dx * gap;
-      const textAnchor = dx > 0 ? 'start' : 'end';
-      const tspans = lines
-        .map(
-          (line, index) =>
-            `<tspan x="${textX.toFixed(2)}" y="${(firstBaseline + index * lineHeight).toFixed(2)}">${escapeXml(line)}</tspan>`,
-        )
-        .join('');
-      return `<polyline class="dynamic-ann-line" points="${anchor.x.toFixed(2)},${anchor.y.toFixed(2)} ${ex.toFixed(2)},${ey.toFixed(2)} ${elbowX.toFixed(2)},${ey.toFixed(2)}" /><circle class="dynamic-ann-dot" cx="${anchor.x.toFixed(2)}" cy="${anchor.y.toFixed(2)}" r="${(3.2 * flow).toFixed(2)}" /><text class="dynamic-ann-text" font-size="${fontSize.toFixed(2)}" text-anchor="${textAnchor}">${tspans}</text>`;
-    })
-    .join('');
-}
-
-function buildOledSvg(oled: OledModel) {
-  if (oled.page === 0) {
-    const slotSize = 134 / 4;
-    const slotX = 543 + (46 - slotSize) / 2;
-    const iconSize = 26;
-    const bg = '#14161a';
-    const fg = '#eef3fb';
-    return oled.slots
-      .map((slot) => {
-        const top = 111 + slotSize * slot.index;
-        const rect = slot.selected
-          ? `<rect x="${slotX.toFixed(2)}" y="${top.toFixed(2)}" width="${slotSize.toFixed(2)}" height="${slotSize.toFixed(2)}" fill="${fg}"/>`
-          : '';
-        const baseline = top + slotSize / 2 + iconSize * 0.35;
-        return `<g>${rect}<text x="566" y="${baseline.toFixed(2)}" text-anchor="middle" font-family="'HW75 Icons'" font-size="${iconSize}" fill="${slot.selected ? bg : fg}">${slot.icon}</text></g>`;
-      })
-      .join('');
-  }
-  if (oled.page === 1) {
-    const heights = [26, 44, 70, 52, 34];
-    const bottom = 220;
-    const max = 84;
-    const barWidth = 4.6;
-    const gap = 3.4;
-    const startX =
-      566 - (heights.length * barWidth + (heights.length - 1) * gap) / 2;
-    const bars = heights
-      .map((height, index) => {
-        const x = startX + index * (barWidth + gap);
-        return `<rect x="${x.toFixed(2)}" y="${bottom - max}" width="${barWidth}" height="${max}" rx="1.4" fill="none" stroke="#515c70" stroke-width="1"/><rect x="${x.toFixed(2)}" y="${bottom - height}" width="${barWidth}" height="${height}" rx="1.4" fill="#eef3fb"/>`;
-      })
-      .join('');
-    return `<g>${bars}<line x1="546" y1="${bottom - 82}" x2="586" y2="${bottom - 82}" stroke="#eef3fb" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/></g>`;
-  }
-  return `<g transform="translate(-6 -26)" fill="none" stroke="#eef3fb" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M 558 194 L 555 182 L 567 190 Z"/><path d="M 586 194 L 589 182 L 577 190 Z"/><circle cx="572" cy="210" r="20"/><circle cx="565" cy="206" r="2.2" fill="#eef3fb" stroke="none"/><circle cx="579" cy="206" r="2.2" fill="#eef3fb" stroke="none"/><path d="M 563 216 Q 572 224 581 216"/></g>`;
-}
-
 const CAMERA_TRANSITION_MS = 600;
 const ANNOTATION_FADE_OUT_MS = 160;
 const ANNOTATION_FADE_IN_MS = 260;
@@ -604,7 +312,7 @@ export function DynamicModuleDiagram({
         );
         glowGroup.setAttribute('id', 'dynamic-glow');
         glowGroup.style.opacity = '0';
-        glowGroup.innerHTML = GLOW_SVG;
+        glowGroup.innerHTML = buildGlowLayer();
         armor.after(glowGroup);
         glowRef.current = glowGroup;
       }
@@ -635,7 +343,7 @@ export function DynamicModuleDiagram({
   }, []);
 
   const effectiveSection = connected ? section : 'device';
-  const camera = CAMERAS[effectiveSection];
+  const camera = STAGE_CAMERAS[effectiveSection];
 
   useLayoutEffect(() => {
     const group = glowRef.current;
@@ -662,22 +370,20 @@ export function DynamicModuleDiagram({
     const root = containerRef.current;
     const module = root?.querySelector('#module') as SVGGElement | null;
     if (!root || !module || !size.w || !size.h) return;
-    const zoom = computeZoom(camera, size.w, size.h);
-    const target = `translate(${(size.w / 2 - camera.x * zoom).toFixed(
-      2,
-    )}px, ${(size.h / 2 - camera.y * zoom).toFixed(2)}px) scale(${zoom.toFixed(4)})`;
+    const target = buildCameraTransform(camera, size.w, size.h).transform;
     const previousSection = renderedCameraRef.current;
     const transition = `transform ${CAMERA_TRANSITION_MS}ms cubic-bezier(0.22, 0.82, 0.24, 1)`;
     const animateOnConnect =
       previousSection === null && connected && effectiveSection !== 'device';
 
     if (animateOnConnect) {
-      const origin = CAMERAS.device;
-      const originZoom = computeZoom(origin, size.w, size.h);
+      const origin = STAGE_CAMERAS.device;
       module.style.transition = 'none';
-      module.style.transform = `translate(${(size.w / 2 - origin.x * originZoom).toFixed(
-        2,
-      )}px, ${(size.h / 2 - origin.y * originZoom).toFixed(2)}px) scale(${originZoom.toFixed(4)})`;
+      module.style.transform = buildCameraTransform(
+        origin,
+        size.w,
+        size.h,
+      ).transform;
       root.style.visibility = 'visible';
       void module.getBoundingClientRect();
       module.style.transition = transition;
@@ -702,7 +408,7 @@ export function DynamicModuleDiagram({
       live.appendChild(group);
     }
     if (connected && previewUrl) {
-      group.innerHTML = `<g clip-path="url(#eink-screen-clip)"><rect x="440" y="347" width="144" height="333" fill="#ffffff"/><image href="${previewUrl}" x="440" y="347" width="144" height="333" preserveAspectRatio="none" style="image-rendering: pixelated"/></g>`;
+      group.innerHTML = buildEinkLayer(previewUrl);
       group.style.opacity = '1';
     } else {
       group.style.opacity = '0';
@@ -718,10 +424,10 @@ export function DynamicModuleDiagram({
       group.setAttribute('id', 'dynamic-oled-live');
       live.appendChild(group);
     }
-    const content = connected ? buildOledSvg(oled) : oledMarkupRef.current;
+    const content = connected ? buildOledContent(oled) : oledMarkupRef.current;
     if (connected) oledMarkupRef.current = content;
     if (connected || !group.firstChild) {
-      group.innerHTML = `<g clip-path="url(#oled-screen-clip)"><rect x="543" y="111" width="46" height="134" fill="#14161a"/><g class="dynamic-oled-content">${content}</g></g>`;
+      group.innerHTML = buildOledLayer(content);
     }
     group.style.opacity = connected ? '1' : '0';
   }, [connected, oled]);
@@ -729,11 +435,9 @@ export function DynamicModuleDiagram({
   useLayoutEffect(() => {
     const group = annotationsRef.current;
     if (!group || !size.w || !size.h) return;
-    const zoom = computeZoom(camera, size.w, size.h);
     const markup = buildAnnotations(
-      ANNOTATIONS[effectiveSection],
+      STAGE_ANNOTATIONS[effectiveSection],
       camera,
-      zoom,
       size.w,
       size.h,
     );
