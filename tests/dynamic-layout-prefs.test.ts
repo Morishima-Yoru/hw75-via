@@ -1,10 +1,13 @@
 import {expect, test} from 'bun:test';
 import {
   DYNAMIC_DEFAULT_SPLIT_RATIO,
-  DYNAMIC_SPLIT_RATIO_KEY,
-  clampSplitRatio,
-  loadSplitRatio,
-  saveSplitRatio,
+  DYNAMIC_MAX_CONTROLS_WIDTH,
+  DYNAMIC_MIN_CONTROLS_WIDTH,
+  DYNAMIC_SPLIT_WIDTH_KEY,
+  clampControlsWidth,
+  defaultControlsWidth,
+  loadControlsWidth,
+  saveControlsWidth,
   type LayoutPrefsStorage,
 } from '../src/utils/dynamic-layout-prefs';
 
@@ -24,57 +27,60 @@ class FakeStorage implements LayoutPrefsStorage {
   }
 }
 
-test('uses the default split ratio when no valid value is stored', () => {
+test('has no saved width when storage is empty or invalid', () => {
   const storage = new FakeStorage();
-  expect(loadSplitRatio(storage)).toBe(DYNAMIC_DEFAULT_SPLIT_RATIO);
+  expect(loadControlsWidth(storage)).toBeNull();
 
   for (const raw of ['', '   ', 'abc', 'NaN', 'Infinity']) {
-    storage.values.set(DYNAMIC_SPLIT_RATIO_KEY, raw);
-    expect(loadSplitRatio(storage)).toBe(DYNAMIC_DEFAULT_SPLIT_RATIO);
+    storage.values.set(DYNAMIC_SPLIT_WIDTH_KEY, raw);
+    expect(loadControlsWidth(storage)).toBeNull();
   }
 
-  expect(loadSplitRatio(undefined)).toBe(DYNAMIC_DEFAULT_SPLIT_RATIO);
+  expect(loadControlsWidth(undefined)).toBeNull();
 });
 
-test('round-trips a saved split ratio', () => {
+test('round-trips a saved controls width', () => {
   const storage = new FakeStorage();
-  saveSplitRatio(0.67, storage);
-  expect(storage.values.get(DYNAMIC_SPLIT_RATIO_KEY)).toBe('0.67');
-  expect(loadSplitRatio(storage)).toBe(0.67);
+  saveControlsWidth(664, storage);
+  expect(storage.values.get(DYNAMIC_SPLIT_WIDTH_KEY)).toBe('664');
+  expect(loadControlsWidth(storage)).toBe(664);
 });
 
-test('clamps saved ratios to the supported range', () => {
+test('clamps saved widths to the supported range', () => {
   const storage = new FakeStorage();
-  storage.values.set(DYNAMIC_SPLIT_RATIO_KEY, '0.1');
-  expect(loadSplitRatio(storage)).toBe(0.25);
-  storage.values.set(DYNAMIC_SPLIT_RATIO_KEY, '0.95');
-  expect(loadSplitRatio(storage)).toBe(0.8);
+  storage.values.set(DYNAMIC_SPLIT_WIDTH_KEY, '100');
+  expect(loadControlsWidth(storage)).toBe(DYNAMIC_MIN_CONTROLS_WIDTH);
+  storage.values.set(DYNAMIC_SPLIT_WIDTH_KEY, '5000');
+  expect(loadControlsWidth(storage)).toBe(DYNAMIC_MAX_CONTROLS_WIDTH);
 
-  saveSplitRatio(0.95, storage);
-  expect(storage.values.get(DYNAMIC_SPLIT_RATIO_KEY)).toBe('0.8');
-  saveSplitRatio(-1, storage);
-  expect(storage.values.get(DYNAMIC_SPLIT_RATIO_KEY)).toBe('0.25');
+  saveControlsWidth(5000, storage);
+  expect(storage.values.get(DYNAMIC_SPLIT_WIDTH_KEY)).toBe(String(DYNAMIC_MAX_CONTROLS_WIDTH));
+  saveControlsWidth(-1, storage);
+  expect(storage.values.get(DYNAMIC_SPLIT_WIDTH_KEY)).toBe(String(DYNAMIC_MIN_CONTROLS_WIDTH));
 });
 
-test('clamps ratio to keep minimum controls and stage widths', () => {
-  expect(clampSplitRatio(0.8, 1000)).toBeCloseTo(0.66);
-  expect(clampSplitRatio(0.1, 1000)).toBeCloseTo(0.34);
-  expect(clampSplitRatio(0.6, 1000)).toBeCloseTo(0.6);
-  expect(clampSplitRatio(1.2, 0)).toBe(0.8);
-  expect(clampSplitRatio(-1, 0)).toBe(0.25);
+test('keeps widths readable and the diagram pane usable', () => {
+  expect(clampControlsWidth(664, 2602)).toBe(664);
+  expect(clampControlsWidth(2088, 2602)).toBe(DYNAMIC_MAX_CONTROLS_WIDTH);
+  expect(clampControlsWidth(3000, 5000)).toBe(DYNAMIC_MAX_CONTROLS_WIDTH);
+  expect(clampControlsWidth(900, 1000)).toBe(660);
+  expect(clampControlsWidth(100, 1000)).toBe(DYNAMIC_MIN_CONTROLS_WIDTH);
+  expect(clampControlsWidth(664, 0)).toBe(664);
+  expect(defaultControlsWidth(1267)).toBeCloseTo(1267 * DYNAMIC_DEFAULT_SPLIT_RATIO);
+  expect(defaultControlsWidth(2602)).toBe(DYNAMIC_MAX_CONTROLS_WIDTH);
 });
 
 test('ignores non-finite saves and storage failures', () => {
   const storage = new FakeStorage();
-  saveSplitRatio(Number.NaN, storage);
-  saveSplitRatio(Number.POSITIVE_INFINITY, storage);
+  saveControlsWidth(Number.NaN, storage);
+  saveControlsWidth(Number.POSITIVE_INFINITY, storage);
   expect(storage.values.size).toBe(0);
 
-  storage.values.set(DYNAMIC_SPLIT_RATIO_KEY, '0.65');
+  storage.values.set(DYNAMIC_SPLIT_WIDTH_KEY, '664');
   storage.failGet = true;
-  expect(loadSplitRatio(storage)).toBe(DYNAMIC_DEFAULT_SPLIT_RATIO);
+  expect(loadControlsWidth(storage)).toBeNull();
 
   storage.failGet = false;
   storage.failSet = true;
-  expect(() => saveSplitRatio(0.7, storage)).not.toThrow();
+  expect(() => saveControlsWidth(700, storage)).not.toThrow();
 });

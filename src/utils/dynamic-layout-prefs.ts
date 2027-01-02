@@ -1,10 +1,8 @@
 export const DYNAMIC_DEFAULT_SPLIT_RATIO = 0.52;
-export const DYNAMIC_MIN_SPLIT_RATIO = 0.25;
-export const DYNAMIC_MAX_SPLIT_RATIO = 0.8;
-export const DYNAMIC_SPLIT_RATIO_KEY = 'hw75-dynamic:split-ratio';
-
-const MIN_CONTROLS_PX = 340;
-const MIN_STAGE_PX = 340;
+export const DYNAMIC_MIN_CONTROLS_WIDTH = 340;
+export const DYNAMIC_MAX_CONTROLS_WIDTH = 992;
+export const DYNAMIC_MIN_STAGE_WIDTH = 340;
+export const DYNAMIC_SPLIT_WIDTH_KEY = 'hw75-dynamic:split-width';
 
 export type LayoutPrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -17,50 +15,56 @@ function defaultStorage(): LayoutPrefsStorage | undefined {
   }
 }
 
-function clampBounds(value: number) {
+function clampStoredWidth(value: number) {
   return Math.min(
-    DYNAMIC_MAX_SPLIT_RATIO,
-    Math.max(DYNAMIC_MIN_SPLIT_RATIO, value),
+    DYNAMIC_MAX_CONTROLS_WIDTH,
+    Math.max(DYNAMIC_MIN_CONTROLS_WIDTH, value),
   );
 }
 
-export function clampSplitRatio(value: number, width: number) {
-  if (width <= 0) return clampBounds(value);
-  const min = Math.max(
-    DYNAMIC_MIN_SPLIT_RATIO,
-    Math.min(DYNAMIC_MAX_SPLIT_RATIO, MIN_CONTROLS_PX / width),
+export function clampControlsWidth(value: number, containerWidth: number) {
+  if (!Number.isFinite(value)) return DYNAMIC_MIN_CONTROLS_WIDTH;
+  const maxAvailable =
+    containerWidth > 0
+      ? containerWidth - DYNAMIC_MIN_STAGE_WIDTH
+      : DYNAMIC_MAX_CONTROLS_WIDTH;
+  const max = Math.max(
+    DYNAMIC_MIN_CONTROLS_WIDTH,
+    Math.min(DYNAMIC_MAX_CONTROLS_WIDTH, maxAvailable),
   );
-  const max = Math.min(
-    DYNAMIC_MAX_SPLIT_RATIO,
-    Math.max(DYNAMIC_MIN_SPLIT_RATIO, 1 - MIN_STAGE_PX / width),
-  );
-  if (min > max) return (min + max) / 2;
-  return Math.min(max, Math.max(min, value));
+  return Math.min(max, Math.max(DYNAMIC_MIN_CONTROLS_WIDTH, value));
 }
 
-export function loadSplitRatio(
+export function defaultControlsWidth(containerWidth: number) {
+  return clampControlsWidth(
+    containerWidth * DYNAMIC_DEFAULT_SPLIT_RATIO,
+    containerWidth,
+  );
+}
+
+export function loadControlsWidth(
   storage: LayoutPrefsStorage | undefined = defaultStorage(),
-): number {
-  if (!storage) return DYNAMIC_DEFAULT_SPLIT_RATIO;
+): number | null {
+  if (!storage) return null;
   try {
-    const raw = storage.getItem(DYNAMIC_SPLIT_RATIO_KEY);
-    if (raw === null || raw.trim() === '') return DYNAMIC_DEFAULT_SPLIT_RATIO;
+    const raw = storage.getItem(DYNAMIC_SPLIT_WIDTH_KEY);
+    if (raw === null || raw.trim() === '') return null;
     const value = Number(raw);
-    if (!Number.isFinite(value)) return DYNAMIC_DEFAULT_SPLIT_RATIO;
-    return clampBounds(value);
+    if (!Number.isFinite(value)) return null;
+    return clampStoredWidth(value);
   } catch {
-    return DYNAMIC_DEFAULT_SPLIT_RATIO;
+    return null;
   }
 }
 
-export function saveSplitRatio(
-  ratio: number,
+export function saveControlsWidth(
+  width: number,
   storage: LayoutPrefsStorage | undefined = defaultStorage(),
 ): void {
-  if (!Number.isFinite(ratio) || !storage) return;
+  if (!Number.isFinite(width) || !storage) return;
   try {
-    storage.setItem(DYNAMIC_SPLIT_RATIO_KEY, String(clampBounds(ratio)));
+    storage.setItem(DYNAMIC_SPLIT_WIDTH_KEY, String(clampStoredWidth(width)));
   } catch {
-    // Storage may be unavailable or full; keep the in-memory ratio usable.
+    // Storage may be unavailable or full; keep the in-memory width usable.
   }
 }
