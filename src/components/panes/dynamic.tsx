@@ -34,7 +34,7 @@ import {
   type EinkJob,
   type EinkJobSnapshot,
 } from 'src/utils/eink-job';
-import {loadEinkMemory} from 'src/utils/eink-memory';
+import {loadEinkMemory, saveEinkMemory} from 'src/utils/eink-memory';
 import {HEIGHT, WIDTH} from 'src/utils/hw75-constants';
 import {resolveKnobSelection} from 'src/utils/knob-picker';
 import type {DynamicDriver} from 'src/utils/zmkx';
@@ -141,7 +141,6 @@ function useEinkJob(
     jobRef.current.signal !== signal ||
     jobRef.current.beginActivity !== beginActivity
   ) {
-    const memory = loadEinkMemory(driver.device);
     jobRef.current = {
       driver,
       signal,
@@ -151,13 +150,10 @@ function useEinkJob(
         upload: (bits, onProgress) => driver.upload(bits, onProgress),
         beginActivity,
         isActive: () => !signal.aborted,
-        restore: memory
-          ? {
-              source: memory.source,
-              options: memory.options,
-              ack: memory.source ? memory.ack : undefined,
-            }
-          : undefined,
+        memory: {
+          load: () => loadEinkMemory(driver.device),
+          save: (memento) => saveEinkMemory(driver.device, memento),
+        },
       }),
     };
   }
@@ -268,7 +264,7 @@ function DynamicWorkspace({
     switch (activeTab) {
       case 'eink':
         if (einkJob) {
-          controls = <DynamicEinkFields driver={driver} job={einkJob} />;
+          controls = <DynamicEinkFields job={einkJob} />;
         }
         break;
       case 'rgb':
