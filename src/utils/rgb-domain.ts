@@ -304,3 +304,101 @@ export function rgbIndicatorView(
     effect: indicator?.effect ?? RGB_EFFECT_IDS.solid,
   };
 }
+
+export type RgbEditGates = {
+  readonly stateReady: boolean;
+  readonly enabled: boolean;
+  readonly hue: boolean;
+  readonly saturation: boolean;
+  readonly brightness: boolean;
+  readonly effect: boolean;
+  readonly speed: boolean;
+  readonly indicatorReady: boolean;
+  readonly indicatorEnabled: boolean;
+  readonly indicatorEffect: boolean;
+  readonly indicatorColor: boolean;
+  readonly indicatorBrightness: boolean;
+};
+
+export function rgbEditGates(
+  state: RgbState | undefined,
+  indicator: RgbIndicator | undefined,
+): RgbEditGates {
+  const stateReady = !!state;
+  const enabled = !!state?.on;
+  const {hueAdjustable, brightnessAdjustable} = rgbEffectCapabilities(
+    state?.effect,
+  );
+  const hue = enabled && hueAdjustable;
+  const indicatorEnabled = rgbIndicatorView(indicator).on;
+  return {
+    stateReady,
+    enabled,
+    hue,
+    saturation: hue,
+    brightness: enabled && brightnessAdjustable,
+    effect: enabled,
+    speed: enabled,
+    indicatorReady: !!indicator,
+    indicatorEnabled,
+    indicatorEffect: indicatorEnabled,
+    indicatorColor: indicatorEnabled,
+    indicatorBrightness: indicatorEnabled,
+  };
+}
+
+export type RgbFallbackRowId = 'hue' | 'saturation' | 'brightness' | 'effect';
+
+type RgbFallbackGate = 'hue' | 'brightness' | 'effect';
+
+export type RgbFallbackControl = {
+  readonly id: RgbFallbackRowId;
+  readonly decrease: RgbCommand;
+  readonly increase: RgbCommand;
+  readonly enabled: boolean;
+};
+
+type RgbFallbackSpec = {
+  readonly id: RgbFallbackRowId;
+  readonly gate: RgbFallbackGate;
+  readonly decrease: RgbCommand;
+  readonly increase: RgbCommand;
+};
+
+const RGB_FALLBACK_SPECS: readonly RgbFallbackSpec[] = [
+  {
+    id: 'hue',
+    gate: 'hue',
+    decrease: RGB_COMMAND_IDS.hueDecrease,
+    increase: RGB_COMMAND_IDS.hueIncrease,
+  },
+  {
+    id: 'saturation',
+    gate: 'hue',
+    decrease: RGB_COMMAND_IDS.saturationDecrease,
+    increase: RGB_COMMAND_IDS.saturationIncrease,
+  },
+  {
+    id: 'brightness',
+    gate: 'brightness',
+    decrease: RGB_COMMAND_IDS.brightnessDecrease,
+    increase: RGB_COMMAND_IDS.brightnessIncrease,
+  },
+  {
+    id: 'effect',
+    gate: 'effect',
+    decrease: RGB_COMMAND_IDS.effectPrevious,
+    increase: RGB_COMMAND_IDS.effectNext,
+  },
+];
+
+export function rgbFallbackControls(
+  gates: Pick<RgbEditGates, RgbFallbackGate>,
+): RgbFallbackControl[] {
+  return RGB_FALLBACK_SPECS.map(({id, gate, decrease, increase}) => ({
+    id,
+    decrease,
+    increase,
+    enabled: gates[gate],
+  }));
+}
